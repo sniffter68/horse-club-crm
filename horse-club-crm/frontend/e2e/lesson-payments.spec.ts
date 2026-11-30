@@ -59,6 +59,43 @@ for (const width of [1440, 390]) test(`optional horse creates an unpaid individu
   await page.screenshot({ path: `test-results/optional-horse-${width}.png`, animations: 'disabled' })
 })
 
+for (const width of [1440, 390]) test(`cash desk resolves a prefilled client outside the first page at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 1000 })
+  const state = await setup(page, 0)
+  state.lesson!.status = 'COMPLETED'
+  const firstPage = Array.from({ length: 8 }, (_, index) => ({ ...client, id: id(80 + index), name: `Другой клиент ${index}` }))
+  await page.route('**/api/clients?*', route => route.fulfill({ json: firstPage, headers: { 'x-total-count': '100' } }))
+  let releaseClient: (() => void) | undefined
+  const clientReady = new Promise<void>(resolve => { releaseClient = resolve })
+  await page.route(`**/api/clients/${client.id}`, async route => {
+    await clientReady
+    await route.fulfill({ json: { ...client, memberships: [] } })
+  })
+  await page.route(`**/api/payments/cash-desk/options/${client.id}`, route => route.fulfill({ json: {
+    memberships: [], bookings: [{ id: id(5), startTime: state.lesson!.startTime, remainingAmount: 1500, lesson: { id: id(4), service } }],
+  } }))
+  await page.route(`**/api/lessons/${id(4)}`, route => route.fulfill({ json: state.lesson }))
+  await page.goto('/schedule')
+  await page.locator('.fc-event').first().click()
+  await page.getByRole('dialog', { name: 'Карточка занятия', exact: true }).getByRole('button', { name: 'Принять оплату в кассу' }).click()
+  const cash = page.getByRole('dialog', { name: 'Принять оплату / Касса' })
+  const clientField = cash.locator('.ant-form-item').first()
+  await expect(clientField).toContainText('Загрузка клиента...')
+  await expect(clientField).not.toContainText(client.id)
+  releaseClient!()
+  await expect(clientField).toContainText(client.name)
+  await expect(clientField).not.toContainText(client.id)
+  await expect(cash.getByRole('spinbutton', { name: 'Сумма чека, ₽', exact: true })).toHaveValue('1500.00')
+  const submit = cash.getByRole('button', { name: 'Провести платёж', exact: true })
+  await expect(submit).toBeDisabled()
+  await cash.getByRole('button', { name: 'Без сдачи', exact: true }).click()
+  await expect(submit).toBeEnabled()
+  await cash.getByRole('spinbutton', { name: 'Внесено клиентом, ₽', exact: true }).fill('0')
+  await expect(submit).toBeDisabled()
+  await cash.getByText('Безнал', { exact: true }).click()
+  await expect(submit).toBeEnabled()
+})
+
 test('completed debt opens cash desk with the current client and lesson selected', async ({ page }) => {
   const state = await setup(page, 0)
   state.lesson!.status = 'COMPLETED'

@@ -34,7 +34,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
   const { message, modal } = App.useApp()
   const invalidate = useInvalidate()
   const [choices, setChoices] = useState<Choice[]>([])
-  const [optionsLoading, setOptionsLoading] = useState(false)
+  const [optionsLoading, setOptionsLoading] = useState(Boolean(initialClientId))
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [locked, setLocked] = useState(false)
@@ -59,7 +59,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
   }, [lessonId])
   const change = (Math.round(cashGiven * 100) - Math.round(amount * 100)) / 100
   useEffect(() => {
-    if (!clientId) return
+    if (!clientId || !isUuid(clientId)) return
     const controller = new AbortController()
     Promise.all([
       httpClient.get(`${API_URL}/services`, { params: { _start: 0, _end: 100 }, signal: controller.signal }),
@@ -70,11 +70,14 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
       for (const row of linked.data.bookings) options.unshift({ value: `booking:${row.id}`, label: `Занятие · ${cashTime(row.startTime)} · ${row.lesson?.service?.title || row.lesson?.service?.name || row.serviceType || 'Тренировка'}`, price: Number(row.remainingAmount ?? row.costAmount ?? row.lesson?.service?.price ?? 0), bookingId: row.id, lessonId: row.lesson?.id })
       for (const row of linked.data.memberships) if ((row.type !== 'fixed_lessons' || !row.payments.some((p: { status: string }) => p.status === 'PAID')) && row.status !== 'frozen') options.push({ value: `membership:${row.id}`, label: `Абонемент · ${row.title || row.pricingPlan?.name || row.type}`, price: Number(row.payments.find((p: { status: string }) => p.status === 'PENDING')?.amount || row.pricingPlan?.price || 0), membershipId: row.id })
       options.push({ value: 'manual', label: 'Другая услуга — указать сумму', price: 0, serviceType: 'Другая услуга' })
-      setChoices(options)
       if (oneOffPrice != null && initialBookingId && !options.some(row => row.bookingId === initialBookingId)) options.unshift({ value: `booking:${initialBookingId}`, label: 'Разовое занятие', price: oneOffPrice, bookingId: initialBookingId })
+      setChoices(options)
       if ((initialBookingId || initialMembershipId) && clientId === initialClientId && !form.isFieldTouched('choice')) {
         const selected = options.find(row => initialBookingId ? row.bookingId === initialBookingId : row.membershipId === initialMembershipId)
-        if (selected) form.setFieldsValue({ choice: selected.value, amount: oneOffPrice ?? selected.price })
+        if (selected) {
+          form.setFieldValue('choice', selected.value)
+          form.setFieldValue('amount', oneOffPrice ?? selected.price)
+        }
       }
     }).catch(cause => { if (!controller.signal.aborted) setError(toHttpError(cause).message) })
       .finally(() => { if (!controller.signal.aborted) setOptionsLoading(false) })
@@ -117,7 +120,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
     } finally { pending.current = false; setBusy(false) }
   }
   return <><EntryOverlay variant={variant} className="cash-desk-modal" forceRender open title="Принять оплату / Касса" onCancel={close} maskClosable={false} width={600}
-    footer={<Space><Button disabled={busy} onClick={close}>Отмена</Button><Button type="primary" loading={busy} disabled={trainerBusy || Boolean(lessonId && lesson?.id !== lessonId) || optionsLoading || !choice || amount <= 0 || (method === 'CASH' && change < 0)} onClick={() => form.submit()}>Провести платёж</Button></Space>}>
+    footer={<Space><Button disabled={busy} onClick={close}>Отмена</Button><Button type="primary" loading={busy} disabled={trainerBusy || Boolean(lessonId && lesson?.id !== lessonId) || optionsLoading || !isUuid(clientId) || !choices.some(row => row.value === choice) || amount <= 0 || (method === 'CASH' && change < 0)} onClick={() => form.submit()}>Провести платёж</Button></Space>}>
     {error && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
     <Form form={form} layout="vertical" noValidate initialValues={{ clientId: initialClientId, method: 'CASH', nonCash: 'CARD_TERMINAL' }} onFinish={pay} disabled={busy || locked} scrollToFirstError>
       <Form.Item name="clientId" label="Клиент" rules={[{ required: true, message: 'Выберите клиента' }]}>

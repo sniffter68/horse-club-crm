@@ -56,7 +56,13 @@ export function ClientSelectWithCreate({ value, onChange, onCreated, excludedIds
     return () => controller.abort()
   }, [value, cache, revision])
   const choices = new Map((resultSearch === search ? rows : []).map(row => [row.id, row]))
-  if (!search && value && cache.has(value)) choices.set(value, cache.get(value)!)
+  // Keep the selected option outside the search-result limit, including while loading.
+  const selectedClient = value ? cache.get(value) : undefined
+  const options = [...choices.values()].slice(0, 8).map(row => ({ value: row.id, disabled: row.id !== value && excludedIds.includes(row.id),
+    label: <Space wrap><SearchHighlight text={row.name} query={search} /> · <SearchHighlight text={row.phone || 'без телефона'} query={search} />{row.clientType === 'ONE_TIME' && <OneTimeBadge />}</Space> }))
+  if (value && !options.some(option => option.value === value)) options.push({
+    value, disabled: false, label: <Space>{selectedClient?.name ?? (error ? 'Не удалось загрузить клиента' : 'Загрузка клиента...')}</Space>,
+  })
   const restoreFocus = () => { setCreating(undefined); requestAnimationFrame(() => select.current?.focus()) }
   return <div onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
     <Select<string> {...props} ref={select} value={value} disabled={disabled} showSearch allowClear filterOption={false}
@@ -64,8 +70,7 @@ export function ClientSelectWithCreate({ value, onChange, onCreated, excludedIds
       open={!creating && open} onOpenChange={setOpen} searchValue={search} onSearch={query => { setLoading(true); setSearch(query) }} onClear={() => setSearch('')}
       onInputKeyDown={event => { if (event.key === 'Escape') event.stopPropagation() }}
       loading={loading} onChange={id => { setSearch(''); onChange?.(id) }}
-      options={[...choices.values()].slice(0, 8).map(row => ({ value: row.id, disabled: row.id !== value && excludedIds.includes(row.id),
-        label: <Space wrap><SearchHighlight text={row.name} query={search} /> · <SearchHighlight text={row.phone || 'без телефона'} query={search} />{row.clientType === 'ONE_TIME' && <OneTimeBadge />}</Space> }))}
+      options={options}
       notFoundContent={loading ? 'Загрузка…' : 'Клиенты не найдены'}
       popupRender={menu => <>{menu}{error && <Alert role="alert" type="error" message={error} action={<Button onClick={() => retry(n => n + 1)}>Повторить</Button>} />}
         {search && <Button type="link" onClick={() => { setSearch(''); select.current?.focus() }}>Очистить поиск</Button>}
