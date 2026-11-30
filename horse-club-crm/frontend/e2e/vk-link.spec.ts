@@ -4,64 +4,53 @@ const id = '11111111-1111-4111-8111-111111111111'
 const profile = { id, name: 'Анна Орлова', firstName: 'Анна', lastName: 'Орлова', phone: null, vkId: null as string | null,
   membership: null, isRider: true, isPayer: false, createdAt: '2026-10-08T10:00:00Z', preferences: '' }
 
-for (const width of [1280, 390]) test(`trainer binds directly in its card without codes at ${width}px`, async ({ page }) => {
+for (const width of [1280, 390]) test(`trainer VK binding uses unified staff form with conflict recovery at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 })
-  let vkId: string | null = null
-  let fail = true
-  const trainer = () => ({ id, name: 'Анна Орлова', phone: null, vkId, isActive: true, isPublic: true, order: 0, baseRate: 0, maxDailyLoad: 480, maxParallelLessons: 4 })
-  await page.route('**/api/trainers?*', route => route.fulfill({ json: [trainer()], headers: { 'x-total-count': '1' } }))
-  await page.route(`**/api/trainers/${id}`, route => route.fulfill({ json: trainer() }))
-  await page.route(`**/api/trainers/${id}/vk`, async route => {
-    const input = route.request().postDataJSON()
-    expect(Object.keys(input)).toEqual(['vkId'])
-    if (fail) return route.fulfill({ status: 409, json: { message: 'Этот VK ID уже привязан к другому клиенту или сотруднику' } })
-    vkId = input.vkId ? '42' : null
-    await route.fulfill({ json: trainer() })
+  let vkId: string | null = null, fail = true
+  const person = () => ({ id, userId: id, fullName: 'Анна Орлова', roleTitle: 'Тренер', phone: null, isActive: true,
+    shiftRate: null, lessonRate: null, groupLessonRate: null, lessonPercentage: null,
+    user: { role: 'TRAINER', trainerId: id, crmAccess: false, vkId, trainer: { id, name: 'Анна Орлова', isActive: true } } })
+  await page.route('**/api/staff?*', route => route.fulfill({ json: { data: [person()], total: 1 } }))
+  await page.route('**/api/staff/candidates', route => route.fulfill({ json: [] }))
+  await page.route(`**/api/staff/${id}`, route => {
+    if (fail) return route.fulfill({ status: 409, json: { message: 'Этот VK ID уже привязан к другому профилю' } })
+    const body = route.request().postDataJSON() as { vkId: string | null }
+    vkId = body.vkId ? '42' : null
+    return route.fulfill({ json: person() })
   })
   await page.goto('/trainers')
-  await page.getByRole('button', { name: 'Анна Орлова', exact: true }).click()
-  const card = page.getByRole('dialog', { name: 'Карточка тренера' })
-  await expect(card.getByRole('button', { name: 'Получить код для бота' })).toHaveCount(0)
-  await card.getByRole('button', { name: 'Привязать VK', exact: true }).click()
-  const drawer = page.getByRole('dialog', { name: 'Привязка VK · Анна Орлова' })
-  await drawer.getByLabel('VK ID', { exact: true }).fill('vk.com/id42')
+  await expect(page).toHaveURL(/\/staff\?role=TRAINER$/)
+  const edit = page.getByRole('button', { name: 'Редактировать', exact: true })
+  const openEdit = async () => {
+    if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
+    await edit.click()
+  }
+  await openEdit()
+  const drawer = page.getByRole('dialog', { name: 'Редактирование сотрудника: Анна Орлова' })
+  const input = drawer.getByLabel('VK ID или ссылка на страницу')
+  await input.fill('vk.com/id42')
   await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
-  await expect(drawer.getByRole('alert')).toContainText('уже привязан')
-  await expect(drawer.getByLabel('VK ID', { exact: true })).toHaveValue('vk.com/id42')
+  await expect(drawer.getByRole('alert')).toContainText('VK ID уже привязан')
+  await expect(input).toHaveValue('vk.com/id42')
+  await expect(page.locator('.ant-message-error')).toHaveText('Этот VK ID уже привязан к другому профилю')
   fail = false
-  await drawer.getByRole('button', { name: 'Сохранить', exact: true }).focus()
-  await page.keyboard.press('Enter')
-  await expect(drawer).not.toBeVisible()
-  await expect(card.getByRole('link', { name: 'Страница ВКонтакте' })).toHaveAttribute('href', 'https://vk.com/id42')
-  await page.screenshot({ path: test.info().outputPath('trainer-vk-card.png') })
-  await card.getByRole('button', { name: 'Изменить VK', exact: true }).click()
-  await drawer.getByLabel('VK ID', { exact: true }).fill('')
   await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(drawer).not.toBeVisible()
-  await expect(card.getByText('VK не привязан', { exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/\/trainers/)
+  await openEdit()
+  await expect(drawer.getByRole('link', { name: /Страница ВКонтакте/ })).toHaveAttribute('href', 'https://vk.com/id42')
+  await input.fill('')
+  await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(drawer).not.toBeVisible()
+  await openEdit()
+  await expect(drawer.getByText('VK не привязан', { exact: true })).toBeVisible()
 })
 
-test('trainer edit form saves its single VK field directly', async ({ page }) => {
-  const trainer = { id, name: 'Анна', phone: null, vkId: '41', isActive: true, isPublic: true, order: 0, baseRate: 0, maxDailyLoad: 480, maxParallelLessons: 4 }
-  let saved = false
-  await page.route(`**/api/trainers/${id}`, async route => {
-    if (route.request().method() === 'PATCH') {
-      expect(route.request().postDataJSON().vkId).toBe('https://vk.com/id42')
-      saved = true
-    }
-    await route.fulfill({ json: trainer })
-  })
-  await page.route('**/api/trainers?*', route => route.fulfill({ json: [trainer], headers: { 'x-total-count': '1' } }))
+test('legacy trainer edit route opens unified staff management', async ({ page }) => {
+  await page.route('**/api/staff?*', route => route.fulfill({ json: { data: [], total: 0 } }))
   await page.goto(`/trainers/edit/${id}`)
-  await expect(page.getByLabel('VK ID', { exact: true })).toHaveValue('41')
-  await page.getByLabel('VK ID', { exact: true }).fill('https://vk.com/id42')
-  await expect(page.getByRole('button', { name: 'Получить код для бота' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
-  await expect(page).toHaveURL(/\/trainers$/)
-  expect(saved).toBe(true)
+  await expect(page).toHaveURL(/\/staff\?role=TRAINER$/)
+  await expect(page.getByRole('button', { name: '+ Добавить сотрудника', exact: true })).toBeVisible()
 })
-
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('horsecrm.access_token', 'cookie-session')
@@ -115,6 +104,7 @@ test('all employee roles support direct binding from user cards', async ({ page 
     await route.fulfill({ json: { id, vkId } })
   })
   await page.goto('/users')
+  await page.getByRole('button', { name: /^Действия/ }).click()
   await page.getByRole('button', { name: 'Привязать VK', exact: true }).click()
   const drawer = page.getByRole('dialog')
   await drawer.getByLabel('VK ID или ссылка на страницу').fill('@trainer')
@@ -135,6 +125,7 @@ test('staff drawer saves VK with the employee profile and displays its existing 
     await route.fulfill({ json: person })
   })
   await page.goto('/staff?tab=rates')
+  await page.getByRole('button', { name: /^Действия/ }).click()
   await page.getByRole('button', { name: /Редактировать/ }).click()
   const drawer = page.getByRole('dialog')
   await expect(drawer.getByRole('link', { name: 'Страница ВКонтакте' })).toHaveAttribute('href', 'https://vk.com/id77')

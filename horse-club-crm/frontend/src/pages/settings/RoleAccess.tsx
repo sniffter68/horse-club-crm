@@ -87,7 +87,7 @@ function RoleAccessEditor() {
               rules={key === 'lessonCreateAny' ? [{ validator: (_, value: boolean) => !value || form.getFieldValue('lessonCreateOwn') ? Promise.resolve() : Promise.reject(new Error('Сначала включите создание записей в своё расписание')) }] : key === 'horseReplaceAny' ? [{ validator: (_, value: boolean) => !value || form.getFieldValue('horseReplaceOwn') ? Promise.resolve() : Promise.reject(new Error('Сначала включите замену лошади в своих занятиях')) }] : key === 'healthWrite' ? [{ validator: (_, value: boolean) => !value || form.getFieldValue('healthRead') ? Promise.resolve() : Promise.reject(new Error('Сначала включите просмотр журнала здоровья')) }] : []} dependencies={key === 'lessonCreateAny' ? ['lessonCreateOwn'] : key === 'horseReplaceAny' ? ['horseReplaceOwn'] : key === 'healthWrite' ? ['healthRead'] : []}>
               <Switch aria-label={`Тренер: ${label}`} disabled={busy || loading} />
             </Form.Item>)}
-            <Button type="primary" htmlType="submit" loading={busy}>Сохранить права</Button>
+            <Button disabled={busy} type="primary" htmlType="submit" loading={busy}>Сохранить права</Button>
           </Form>
         </Card></Col>
       </Row>
@@ -104,7 +104,7 @@ function RoleAccessEditor() {
         <Form.Item name="trainerId" label="Тренер в расписании">
           <Select aria-label="Тренер в расписании" allowClear showSearch optionFilterProp="label" placeholder="Без привязки" options={trainers.map(trainer => ({ value: trainer.id, label: trainer.fullName || trainer.name }))} />
         </Form.Item>
-        <Button type="primary" htmlType="submit" loading={busy}>Сохранить привязку</Button>
+        <Button disabled={busy} type="primary" htmlType="submit" loading={busy}>Сохранить привязку</Button>
       </Form>
     </Card>
   </Space>

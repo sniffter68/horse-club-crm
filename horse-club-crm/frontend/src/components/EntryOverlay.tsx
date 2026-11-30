@@ -3,7 +3,7 @@ import { entryDrawerTheme } from './entryDrawerTheme'
 
 // The same form can keep its domain behavior in a modal or a dashboard drawer.
 export function EntryOverlay({ variant = 'modal', ...props }: ModalProps & { variant?: 'modal' | 'drawer' }) {
-  if (variant === 'modal') return <Modal {...props} />
+  if (variant === 'modal') return <Modal {...props} okButtonProps={{ ...props.okButtonProps, disabled: props.confirmLoading || props.okButtonProps?.disabled }} />
   const cancel = () => props.onCancel?.({} as Parameters<NonNullable<ModalProps['onCancel']>>[0])
   return <ConfigProvider theme={entryDrawerTheme}>
     <Drawer open={props.open} title={props.title} placement="right" width={typeof props.width === 'number' || typeof props.width === 'string' ? props.width : 560}
@@ -13,6 +13,7 @@ export function EntryOverlay({ variant = 'modal', ...props }: ModalProps & { var
     footer={props.footer === undefined ? <Space wrap>
       <Button {...props.cancelButtonProps} onClick={cancel}>{props.cancelText ?? 'Отмена'}</Button>
       <Button type="primary" {...props.okButtonProps} loading={props.confirmLoading}
+        disabled={props.confirmLoading || props.okButtonProps?.disabled}
         onClick={() => props.onOk?.({} as Parameters<NonNullable<ModalProps['onOk']>>[0])}>{props.okText ?? 'Сохранить'}</Button>
     </Space> : typeof props.footer === 'function' ? undefined : props.footer}>
     {props.children}

@@ -12,7 +12,7 @@ export function requestLimits() {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
       const origin = req.headers.origin;
       if ((origin && origin !== `${req.protocol}://${req.get('host')}` && !isTrustedOrigin(origin)) || ((sessionCookie(req) || refreshCookie(req)) && !origin)) {
-        res.status(403).json({ statusCode: 403, message: 'Недопустимый источник запроса' });
+        res.status(403).json({ statusCode: 403, error: 'Forbidden', message: 'Недопустимый источник запроса' });
         return;
       }
     }
@@ -31,7 +31,7 @@ export function requestLimits() {
     const bucket = buckets.get(key);
     if ((!bucket && buckets.size >= 10_000) || (bucket && bucket.until > now && bucket.count >= limit)) {
       res.setHeader('Retry-After', String(Math.max(1, Math.ceil(((bucket?.until ?? now + duration) - now) / 1000))));
-      res.status(429).json({ statusCode: 429, message: 'Слишком много запросов. Повторите позже.' });
+      res.status(429).json({ statusCode: 429, error: 'Too Many Requests', message: 'Слишком много запросов. Повторите позже.' });
       return;
     }
     if (!bucket || bucket.until <= now) buckets.set(key, { count: 1, until: now + duration });

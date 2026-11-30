@@ -24,6 +24,7 @@ export function StallDeleteAction({ id, name, onDeleted, disabled }: { id: strin
         } catch (cause) {
           const failure = toHttpError(cause); setError(failure.message)
           if (failure.statusCode === 401) onError(failure)
+          throw failure
         } finally { lock.current = false; setBusy(false) }
       },
     })}>Удалить денник</Button>

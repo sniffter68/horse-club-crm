@@ -3,7 +3,7 @@ import { recordSuggestion } from '../../components/searchText'
 import { isUuid } from '../../uuid'
 import { ServiceCancellationAction } from '../../components/ServiceCancellationAction'
 import type { ReactNode } from 'react'
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { CatalogDrawerForm } from './EditDrawer'
 import { CatalogEditContext } from './editContext'
 import { CatalogFormActivity } from './CatalogFormActivity'
@@ -13,6 +13,8 @@ import { Alert, Button, Checkbox, Form, Input, InputNumber, Result, Select, Spac
 import { useCatalogPermissions } from './permissions'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { ConfigurableTable } from '../../components/ConfigurableTable'
+import { toHttpError } from '../../httpClient'
+import { notifyApiFailure } from '../../apiFeedback'
 
 export function CatalogList<T extends BaseRecord>({ resource, title, columns, extraActions, editAction, layout, toolbar, storageKey, defaultHiddenColumns, onSearchSelect }: {
   resource: string; title: string; columns: TableColumnsType<T>; extraActions?: (record: T) => ReactNode; layout?: 'clients'; toolbar?: ReactNode
@@ -98,14 +100,26 @@ function WritableCatalogForm<T extends BaseRecord, V extends object>({ resource,
   resource: string; action: 'create' | 'edit'; title: string; defaults?: Partial<V>; toPayload?: (values: V) => V; children: ReactNode
 }) {
   const [uploading, setUploading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string>()
+  const pending = useRef(false)
   const { formProps, saveButtonProps, formLoading, query } = useForm<T, HttpError, V>({ resource, action, redirect: 'list',
+    successNotification: { type: 'success', message: action === 'create' ? 'Запись создана' : 'Изменения сохранены' },
     queryOptions: { retry: (count, error) => (error.statusCode === 0 || error.statusCode >= 500) && count < 2 },
   })
+  const submit = async (values: V) => {
+    if (pending.current || uploading) return
+    pending.current = true; setSaving(true); setSaveError(undefined)
+    try { await formProps.onFinish?.(toPayload ? toPayload(values) : values) }
+    catch (cause) { const failure = toHttpError(cause); setSaveError(failure.message); notifyApiFailure(failure) }
+    finally { pending.current = false; setSaving(false) }
+  }
   const Wrapper = action === 'create' ? Create : Edit
   return <CatalogFormActivity.Provider value={setUploading}><Wrapper title={title} isLoading={formLoading} canDelete={false}
-    saveButtonProps={{ ...saveButtonProps, children: 'Сохранить', 'aria-label': 'Сохранить', disabled: saveButtonProps.disabled || !!query?.error || uploading }}>
+    saveButtonProps={{ ...saveButtonProps, children: 'Сохранить', 'aria-label': 'Сохранить', loading: saving || saveButtonProps.loading, disabled: saving || saveButtonProps.disabled || !!query?.error || uploading }}>
+    {saveError && <Alert type="error" role="alert" showIcon message={saveError} />}
     {query?.error ? <Alert type="error" showIcon message="Не удалось загрузить запись" description={query.error.message} /> :
-      <Form<V> {...formProps} noValidate onFinish={values => !uploading && formProps.onFinish?.(toPayload ? toPayload(values) : values)} layout="vertical" style={{ maxWidth: 720 }}
+      <Form<V> {...formProps} noValidate disabled={saving} onFinish={submit} layout="vertical" style={{ maxWidth: 720 }}
         initialValues={action === 'create' ? defaults : formProps.initialValues}>
         {children}
       </Form>}

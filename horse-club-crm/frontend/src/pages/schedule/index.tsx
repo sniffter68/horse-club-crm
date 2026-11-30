@@ -273,6 +273,7 @@ export function SchedulePage() {
     if (!detail || savingRef.current) return
     savingRef.current = true; setSaving(true); setError(undefined)
     try {
+      if (!isUuid(detail.id)) throw new Error('Некорректный идентификатор занятия. Обновите расписание')
       const response = await httpClient.patch<Lesson>(`${API_URL}/lessons/${detail.id}/status`, { status })
       setDetail(response.data); setLessons(rows => rows.map(row => row.id === response.data.id ? response.data : row))
       setRevision(value => value + 1)

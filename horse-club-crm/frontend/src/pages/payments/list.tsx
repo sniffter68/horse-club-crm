@@ -3,11 +3,12 @@ import { PeriodClosingButton } from '../cash-desk/PeriodClosingModal'
 import { CashDeskPaymentModal } from '../cash-desk/CashDeskPaymentModal'
 import { recordSuggestion } from '../../components/searchText'
 import { usePermissions } from '../../modulePermissions'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useUpdate, type HttpError } from '@refinedev/core'
 import { List, useTable } from '@refinedev/antd'
-import { Alert, Button, Descriptions, Form, Space, Tag, Tabs } from 'antd'
+import { Alert, App, Button, Descriptions, Form, Space, Tag, Tabs } from 'antd'
+import { isUuid } from '../../uuid'
 import { money } from '../catalogs/format'
 import { dateTime, personName } from '../cards/format'
 import { CardLink, DetailsModal } from '../cards/shared'
@@ -33,6 +34,8 @@ export function PaymentList() {
   const { canWrite } = usePermissions()
   const writable = canWrite('CASHBOX')
   const [updatingId, setUpdatingId] = useState<string>()
+  const pending = useRef(false)
+  const { message } = App.useApp()
   const [selectedId, setSelectedId] = useState<string>()
   const [collecting, setCollecting] = useState<Payment>()
   const [editing, setEditing] = useState<Payment>()
@@ -44,13 +47,15 @@ export function PaymentList() {
   })
   useEffect(() => { setCurrentPage(1) }, [cashboxType, setCurrentPage])
   const setPaid = (payment: Payment, paid: boolean) => {
+    if (!writable || pending.current) return
+    if (!isUuid(payment.id)) { void message.error('Некорректный идентификатор оплаты. Обновите список'); return }
     if (paid && (payment.bookingId || payment.membershipId)) { setCollecting(payment); return }
-    setUpdatingId(payment.id)
+    pending.current = true; setUpdatingId(payment.id)
     update({
       resource: 'payments', id: payment.id,
       values: { status: paid ? 'PAID' : 'PENDING', paidAt: paid ? new Date().toISOString() : null },
       successNotification: { message: paid ? 'Оплата отмечена' : 'Отметка оплаты снята', type: 'success' },
-    }, { onSuccess: () => window.dispatchEvent(new Event('cash-desk-paid')), onSettled: () => setUpdatingId(undefined) })
+    }, { onSuccess: () => window.dispatchEvent(new Event('cash-desk-paid')), onSettled: () => { pending.current = false; setUpdatingId(undefined) } })
   }
 
   return <>
@@ -77,7 +82,7 @@ export function PaymentList() {
         { key: 'method', title: 'Способ оплаты', render: (_: unknown, row) => <Tag color={row.method === 'CASH' ? 'green' : 'blue'}>{paymentMethods.find(item => item.value === row.method)?.label || 'Не указан'}</Tag> },
         { key: 'status', dataIndex: 'status', title: 'Оплата', sorter: true, render: (_: PaymentStatus, record) => <Space>
           <Tag color={colors[record.status]}>{statuses[record.status]}</Tag>
-          {record.status === 'PENDING' && <Button disabled={!writable} type="primary" size="small" loading={updatingId === record.id} onClick={() => setPaid(record, true)}>Оплачено</Button>}
+          {record.status === 'PENDING' && <Button disabled={!writable || !!updatingId} type="primary" size="small" loading={updatingId === record.id} onClick={() => setPaid(record, true)}>Оплачено</Button>}
         </Space> },
         { key: 'paidAt', dataIndex: 'paidAt', title: 'Дата оплаты', sorter: true, render: dateTime },
         { key: 'edit', title: 'Действия', render: (_: unknown, row) => writable && row.status === 'PAID' && <Button size="small" onClick={() => setEditing(row)}>Изменить</Button> },

@@ -8,6 +8,7 @@ import { DateTime } from 'luxon'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { cashTime, currency } from './shared'
+import { isUuid } from '../../uuid'
 
 const expenseCategories = { FEED: 'Сено и корма', BEDDING: 'Опилки', VET_FARRIER: 'Коваль/Ветврач', AMMUNITION: 'Амуниция', MAINTENANCE: 'Хознужды/Ремонт', SALARY: 'Зарплата', OTHER: 'Прочее' }
 const categoryOptions = Object.entries(expenseCategories).map(([value, label]) => ({ value, label }))
@@ -62,6 +63,8 @@ export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => vo
 }
 
 export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: string | null; to?: string | null; shiftId?: string; refresh: number; admin: boolean }) {
+  const cancelPending = useRef(false)
+  const [cancelling, setCancelling] = useState(false)
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('expensePage')) || 1)
   const paymentMethod = params.get('expenseMethod') || undefined, category = params.get('expenseCategory') || undefined
@@ -93,8 +96,11 @@ export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: s
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, shiftId, paymentMethod, category, page, refresh, revision])
   const cancel = (row: Expense) => modal.confirm({ title: 'Отменить расход?', content: `${row.description} · ${currency(row.amount)}. Сумма вернётся в баланс, запись сохранится в учёте как отменённая.`, okText: 'Отменить расход', okButtonProps: { danger: true }, cancelText: 'Сохранить запись', autoFocusButton: 'cancel', onOk: async () => {
-    try { await httpClient.delete(`${API_URL}/finance/expenses/${row.id}`); setRevision(value => value + 1); window.dispatchEvent(new Event('cash-desk-paid')); void message.success('Расход отменён') }
+    if (cancelPending.current) return
+    cancelPending.current = true; setCancelling(true)
+    try { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор расхода. Обновите список'); await httpClient.delete(`${API_URL}/finance/expenses/${row.id}`); setRevision(value => value + 1); window.dispatchEvent(new Event('cash-desk-paid')); void message.success('Расход отменён') }
     catch (cause) { setError(toHttpError(cause).message); throw cause }
+    finally { cancelPending.current = false; setCancelling(false) }
   } })
   return <Card title="История расходов">
     <Space wrap style={{ marginBottom: 16 }}>
@@ -111,7 +117,7 @@ export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: s
         { key: 'method', title: 'Способ оплаты', render: (_, row) => <Tag>{row.paymentMethod === 'CASH' ? 'Наличные' : 'Безнал'}</Tag> },
         { key: 'amount', title: 'Сумма', render: (_, row) => <Typography.Text type="danger">−{currency(row.amount)}</Typography.Text> },
         { key: 'author', title: 'Автор записи', render: (_, row) => row.createdBy.email },
-        ...(admin ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Button danger onClick={() => cancel(row)}>Удалить расход</Button> }] : []),
+        ...(admin ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Button danger disabled={cancelling} onClick={() => cancel(row)}>Удалить расход</Button> }] : []),
       ]} />
   </Card>
 }

@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 
 // Trigger failures contain SQL and row data. Expose only the known business
 // message; leave unrelated database failures to the standard exception handler.
-const messages = [
+export const financialPeriodMessages = [
   'Финансовый период закрыт. Изменение проводок запрещено',
   'Выплаченная ведомость неизменяема',
   'Период уже оплачен',
@@ -19,7 +19,7 @@ const messages = [
 @Catch(Prisma.PrismaClientKnownRequestError, Prisma.PrismaClientUnknownRequestError)
 export class FinancialPeriodFilter extends BaseExceptionFilter {
   catch(error: Error, host: ArgumentsHost) {
-    const message = messages.find(value => error.message.includes(value));
+    const message = financialPeriodMessages.find(value => error.message.includes(value));
     if (!message) return super.catch(error, host);
     host.switchToHttp().getResponse().status(409).json({ statusCode: 409, error: 'Conflict', message });
   }

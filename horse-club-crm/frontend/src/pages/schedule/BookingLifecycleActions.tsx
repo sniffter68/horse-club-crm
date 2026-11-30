@@ -69,7 +69,7 @@ export function BookingLifecycleActions({ booking, report, onSaved, onBusyChange
           <Input.TextArea rows={3} maxLength={1000} showCount placeholder="Например: изменение планов клиента" />
         </Form.Item>
         {error && <Alert type="error" role="alert" showIcon message={error} style={{ marginBottom: 16 }} />}
-        <Space wrap><Button type="primary" htmlType="submit" loading={busy} aria-busy={busy}>Подтвердить отмену</Button>
+        <Space wrap><Button disabled={busy} type="primary" htmlType="submit" loading={busy} aria-busy={busy}>Подтвердить отмену</Button>
           <Button disabled={busy || disabled} onClick={() => setCancelOpen(false)}>Назад</Button></Space>
       </Form>
     </Modal>

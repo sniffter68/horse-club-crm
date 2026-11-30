@@ -1,5 +1,7 @@
 import { withDeadline } from '../../../tma/src/deadline'
 import { getApiBaseUrl } from '../apiUrl'
+import { apiErrorMessage } from '../httpClient'
+import { notifyApiFailure } from '../apiFeedback'
 
 export type LessonStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW'
 export interface TrainerLesson {
@@ -31,7 +33,7 @@ export class TmaApiError extends Error {
 }
 
 export async function tmaRequest<T>(path: string, token: string | null, options: RequestInit = {}): Promise<T> {
-  return withDeadline(async signal => {
+  try { return await withDeadline(async signal => {
     const response = await fetch(`${getApiBaseUrl()}/tma/${path}`, { ...options, credentials: 'omit', cache: 'no-store',
       signal,
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })
@@ -39,11 +41,16 @@ export async function tmaRequest<T>(path: string, token: string | null, options:
       let body: unknown
       try { body = await response.json() } catch { /* Proxy failures can return HTML. */ }
       const message = body && typeof body === 'object' && 'message' in body ? body.message : undefined
-      throw new TmaApiError(typeof message === 'string' ? message : Array.isArray(message) && message.every(item => typeof item === 'string')
-        ? message.join('. ') : 'Не удалось выполнить запрос. Проверьте соединение и повторите', response.status)
+      throw new TmaApiError(apiErrorMessage(message, response.status), response.status)
     }
     return response.json() as Promise<T>
-  }, options.signal ?? undefined);
+  }, options.signal ?? undefined) }
+  catch (cause: unknown) {
+    if (options.signal?.aborted) throw cause
+    const failure = cause instanceof TmaApiError ? cause : new TmaApiError(apiErrorMessage(undefined, 0), 0)
+    notifyApiFailure({ message: failure.message, statusCode: failure.status })
+    throw failure
+  }
 }
 
 export type TmaBootstrapResponse =

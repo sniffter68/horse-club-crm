@@ -92,7 +92,7 @@ export class MembershipsService {
 
   async findOne(id: string): Promise<MembershipDetails & { isActive: boolean; recognizedRevenue: Prisma.Decimal }> {
     const membership = await this.prisma.membership.findUnique({ where: { id }, include: membershipDetailsInclude });
-    if (!membership) throw new NotFoundException('Membership not found');
+    if (!membership) throw new NotFoundException('Абонемент не найден');
     const revenue = await this.prisma.revenueRecognition.aggregate({ where: { membershipId: id }, _sum: { amount: true } });
     return { ...this.withActive(membership), recognizedRevenue: revenue._sum.amount ?? new Prisma.Decimal(0) };
   }

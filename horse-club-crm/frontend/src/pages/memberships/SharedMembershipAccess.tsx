@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useInvalidate } from '@refinedev/core'
 import { Alert, App, Button, List, Popconfirm, Space, Typography } from 'antd'
 import { ClientSelectWithCreate } from '../../components/ClientSelectWithCreate'
@@ -16,11 +16,12 @@ export function SharedMembershipAccess({ membershipId, ownerClientId, members = 
   const [clientId, setClientId] = useState<string>()
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   const [error, setError] = useState<string>()
   async function save(id: string, remove = false) {
-    if (busy) return
+    if (pending.current) return
     if (!isUuid(membershipId) || !isUuid(id)) { setError('Выберите клиента из списка.'); return }
-    setBusy(true); setError(undefined)
+    pending.current = true; setBusy(true); setError(undefined)
     try {
       if (remove) await httpClient.delete(`${API_URL}/memberships/${membershipId}/members/${id}`)
       else await httpClient.post(`${API_URL}/memberships/${membershipId}/members`, { clientId: id })
@@ -29,7 +30,7 @@ export function SharedMembershipAccess({ membershipId, ownerClientId, members = 
       onChanged?.()
       void message.success(remove ? 'Совместный доступ отключён' : 'Совместный доступ добавлен')
     } catch (cause) { setError(toHttpError(cause).message) }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false) }
   }
   return <section aria-label="Совместный доступ">
     <Typography.Title level={5}>Совместный доступ</Typography.Title>

@@ -122,18 +122,29 @@ export function StaffPage() {
     finally { lock.current = false; setBusy(false) }
   }
   const closedPeriod = (shift: Shift) => paidPeriodFor(paidPeriods, shift.staffId, shift.date.slice(0, 10))
+  const confirmMutation = async (work: () => Promise<void>) => {
+    if (lock.current) return
+    lock.current = true; setBusy(true); setError(undefined)
+    try { await work() }
+    catch (cause) { const failure = toHttpError(cause); setError(failure.message); throw failure }
+    finally { lock.current = false; setBusy(false) }
+  }
   const closedLabel = (period: PaidPeriod) => `Период закрыт ведомостью от ${DateTime.fromISO(period.createdAt, { zone: 'Europe/Moscow' }).toFormat('dd.MM.yyyy')}`
   const reopen = (row: PayrollStatement) => modal.confirm({ title: 'Отменить оплату ведомости?', content: `${row.staff.fullName} · ${dayjs(row.periodStart.slice(0, 10)).format('DD.MM.YYYY')}–${dayjs(row.periodEnd.slice(0, 10)).format('DD.MM.YYYY')}. Связанный расход зарплаты будет отменён в кассе, ведомость станет черновиком, даты смен будут разблокированы. История отмены сохранится.`, okText: 'Отменить оплату', cancelText: 'Назад', autoFocusButton: 'cancel', okButtonProps: { danger: true, 'aria-label': 'Отменить оплату' }, onOk: async () => {
-    if (!isUuid(row.id)) throw new Error('Некорректный идентификатор ведомости')
-    try { await httpClient.post(`${API_URL}/payroll/calculations/${row.id}/reopen`); changed(); void message.success('Оплата отменена, ведомость переведена в черновик') }
-    catch (cause) { const failure = toHttpError(cause); setError(failure.message); throw failure }
+    await confirmMutation(async () => {
+      if (!isUuid(row.id)) throw new Error('Некорректный идентификатор ведомости')
+      await httpClient.post(`${API_URL}/payroll/calculations/${row.id}/reopen`); changed(); void message.success('Оплата отменена, ведомость переведена в черновик')
+    })
   } })
-  const complete = (shift: Shift) => run(async () => { await httpClient.patch(`${API_URL}/staff/shifts/${shift.id}`, { status: 'COMPLETED' }); void message.success('Смена отмечена отработанной') })
+  const complete = (shift: Shift) => run(async () => { if (!isUuid(shift.id)) throw new Error('Некорректный идентификатор смены'); await httpClient.patch(`${API_URL}/staff/shifts/${shift.id}`, { status: 'COMPLETED' }); void message.success('Смена отмечена отработанной') })
   const remove = (shift: Shift) => modal.confirm({ title: 'Удалить смену?', content: `${staff.find(person => person.id === shift.staffId)?.fullName} · ${dayjs(shift.date.slice(0, 10)).format('DD.MM.YYYY')}. Смена будет удалена из табеля.`, okText: 'Удалить смену', cancelText: 'Отмена', okButtonProps: { danger: true }, autoFocusButton: 'cancel', onOk: async () => {
-    try { await httpClient.delete(`${API_URL}/staff/shifts/${shift.id}`); changed(); void message.success('Смена удалена') }
-    catch (cause) { const failure = toHttpError(cause); setError(failure.message); throw failure }
+    await confirmMutation(async () => {
+      if (!isUuid(shift.id)) throw new Error('Некорректный идентификатор смены')
+      await httpClient.delete(`${API_URL}/staff/shifts/${shift.id}`); changed(); void message.success('Смена удалена')
+    })
   } })
   const preparePayout = (row: Payroll) => run(async () => {
+    if (!isUuid(row.staffId)) throw new Error('Некорректный идентификатор сотрудника')
     const saved = await httpClient.post(`${API_URL}/payroll/calculations`, { staffId: row.staffId, from, to, bonuses: Number(row.bonuses), penalties: Number(row.penalties), expectedUpdatedAt: row.updatedAt ?? null })
     if (Number(saved.data.totalAmount) !== Number(row.totalAmount)) throw new Error('Начисления изменились. Нажмите «Обновить» и проверьте расчет перед выплатой')
     setPayout({ ...row, ...saved.data })
@@ -161,7 +172,7 @@ export function StaffPage() {
       {canManage && <><Button type="primary" disabled={!staff.some(person => person.isActive) || loading || busy} onClick={() => setShiftModal('new')}>Запланировать смену</Button><Button disabled={!staff.some(person => person.isActive) || loading || busy} onClick={() => setTemplateOpen(true)}>Применить шаблон</Button></>}</>}
     {tab === 'payroll' && <><DatePicker.RangePicker aria-label="Период расчета" locale={ruDatePicker} format="DD.MM.YYYY" allowClear={false} value={[dayjs(from), dayjs(to)]} onChange={values => values?.[0] && values[1] && update({ from: values[0].format('YYYY-MM-DD'), to: values[1].format('YYYY-MM-DD'), page: '1' })} />
       <Button onClick={() => periodPreset(0)}>Текущий месяц</Button><Button onClick={() => periodPreset(-1)}>Прошлый месяц</Button></>}
-    {canManage && <Button type="primary" onClick={() => setProfileModal('new')}>+ Добавить сотрудника</Button>}
+    {canManage && <Button type="primary" disabled={busy} onClick={() => setProfileModal('new')}>+ Добавить сотрудника</Button>}
     <Button disabled={loading || busy} onClick={() => refresh(value => value + 1)}>{error ? 'Повторить' : 'Обновить'}</Button>
   </Space>
   if (roleLoading) return <div className="loading-page"><Spin aria-label="Загрузка прав" /></div>
@@ -170,7 +181,7 @@ export function StaffPage() {
     <Typography.Paragraph type="secondary">График работы, табель и зарплата · время Москвы</Typography.Paragraph>
     <Tabs activeKey={tab} onChange={key => update({ tab: key, page: '1' })} items={[{ key: 'employees', label: 'Сотрудники' }, { key: 'shifts', label: 'График смен' }, { key: 'payroll', label: 'Табель и расчет зарплаты' }, ...(canViewTrainers ? [{ key: 'trainers', label: 'Выплаты тренерам' }] : []), ...(canManage ? [{ key: 'rates', label: 'Настройки ставок' }, { key: 'statements', label: 'Сформированные ведомости' }] : [])]} />
     {tab === 'trainers' ? <TrainerStatements /> : <Card>
-      {tab !== 'employees' && toolbar}
+      {(tab !== 'employees' || loading || !total) && toolbar}
       {error && <Alert className="staff-feedback" showIcon type="error" message="Не удалось выполнить операцию" description={error} />}
       {tab === 'shifts' && !screens.md && <Space wrap className="staff-toolbar"><Typography.Text>Компактный график</Typography.Text><DatePicker aria-label="День графика" placeholder="Все дни месяца" locale={ruDatePicker} format="DD.MM.YYYY" value={mobileDay ? dayjs(mobileDay) : null} disabledDate={date => date.format('YYYY-MM') !== month.slice(0, 7)} onChange={date => update({ day: date?.format('YYYY-MM-DD') ?? '' })} /></Space>}
       {loading ? <div className="stable-loading"><Spin aria-label="Загрузка персонала" /></div> : !total ? <Empty description={tab === 'statements' ? 'Сформированных ведомостей пока нет' : canManage ? 'Сотрудников пока нет. Нажмите «+ Добавить сотрудника».' : 'Профиль сотрудника пока не создан. Обратитесь к администратору.'} /> : <>
@@ -200,8 +211,8 @@ export function StaffPage() {
           })} /> },
           { key: 'actions', width: 180, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Space wrap>
             {canManage && <Button onClick={() => setProfileModal(row)}>Редактировать</Button>}
-            {modules.canWrite('STAFF_PAYROLL') && row.isActive && (role === 'ADMIN' || row.user?.email === getIdentity()?.email) && <Button disabled={busy} onClick={() => run(() => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); return httpClient.post(`${API_URL}/shifts/${row.shifts?.length ? 'end' : 'start'}`, { staffId: row.id }) })}>{row.shifts?.length ? 'Закончить смену' : 'Начать смену'}</Button>}
-            {canManage && row.isActive && <Button danger disabled={busy} onClick={() => modal.confirm({ title: `Архивировать: ${row.fullName}?`, content: 'Доступ в CRM будет отключен. История тренировок и начислений сохранится.', okText: 'Архивировать', cancelText: 'Отмена', autoFocusButton: 'cancel', okButtonProps: { danger: true }, onOk: async () => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); await httpClient.post(`${API_URL}/staff/${row.id}/archive`); changed() } })}>Архивировать</Button>}
+            {modules.canWrite('STAFF_PAYROLL') && row.isActive && (role === 'ADMIN' || row.user?.email === getIdentity()?.email) && <Button disabled={busy} onClick={() => run(() => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); return httpClient.post(`${API_URL}/shifts/${row.shifts?.length ? 'end' : 'start'}`, { staffId: row.id }).then(() => { void message.success(row.shifts?.length ? 'Смена завершена' : 'Смена начата') }) })}>{row.shifts?.length ? 'Закончить смену' : 'Начать смену'}</Button>}
+            {canManage && row.isActive && <Button danger disabled={busy} onClick={() => modal.confirm({ title: `Архивировать: ${row.fullName}?`, content: 'Доступ в CRM будет отключен. История тренировок и начислений сохранится.', okText: 'Архивировать', cancelText: 'Отмена', autoFocusButton: 'cancel', okButtonProps: { danger: true }, onOk: () => confirmMutation(async () => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); await httpClient.post(`${API_URL}/staff/${row.id}/archive`); changed(); void message.success('Сотрудник архивирован') }) })}>Архивировать</Button>}
           </Space> },
         ]} />}
         {tab === 'payroll' && <ConfigurableTable<Payroll> storageKey="horse_crm_staff_payroll_columns_v1" defaultHiddenColumns={['roleTitle', 'shiftsTotal', 'lessonsTotal', 'bonuses', 'penalties']} rowKey="staffId" dataSource={payroll} pagination={false} columns={[

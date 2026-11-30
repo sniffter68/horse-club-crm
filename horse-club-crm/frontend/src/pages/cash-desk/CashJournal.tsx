@@ -9,6 +9,7 @@ import { isUuid } from '../../uuid'
 import { PaymentEditDrawer } from '../payments/PaymentEditDrawer'
 import type { Payment } from '../payments/types'
 import { usePermissions } from '../../modulePermissions'
+import { wasApiFailureNotified } from '../../apiFeedback'
 
 interface JournalRow {
   id: string; kind: 'INCOME' | 'EXPENSE'; at: string; amount: string; method: string
@@ -27,7 +28,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
     if (!isUuid(id) || editingId) return
     setEditingId(id)
     try { const { data } = await httpClient.get<Payment>(`${API_URL}/payments/${id}`); setEditing(data) }
-    catch (cause) { void message.error(toHttpError(cause).message) }
+    catch (cause) { const failure = toHttpError(cause); if (!wasApiFailureNotified(failure.message)) void message.error(failure.message) }
     finally { setEditingId(undefined) }
   }
   const [params, setParams] = useSearchParams()

@@ -54,7 +54,7 @@ export function ReplaceHorseAction({ bookingId, trainerId, disabled, report, onS
       setOpen(false); void message.success('Лошадь заменена'); onSaved(); window.dispatchEvent(new Event('horse-assignment-changed'))
     } catch (cause) {
       const failure = toHttpError(cause)
-      setError(failure.message); void message.error(failure.message)
+      setError(failure.message)
       if (failure.statusCode === 401) report(cause)
     } finally { lock.current = false; setBusy(false); onBusyChange(false) }
   }

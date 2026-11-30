@@ -51,7 +51,7 @@ function CashManagementForm({ action, onClose, onReset }: { action: 'reset' | 'w
   if (action === 'reset') return <Modal open title="Обнулить кассу?" maskClosable={false} closable={!busy} keyboard={!busy}
     onCancel={() => { if (!pending.current) onClose() }} footer={<Space wrap>
       <Button autoFocus disabled={busy} onClick={onClose}>Сохранить кассу</Button>
-      <Button danger type="primary" disabled={word !== 'СБРОСИТЬ'} loading={busy} onClick={() => void submit()}>Обнулить кассу</Button>
+      <Button danger type="primary" disabled={busy || word !== 'СБРОСИТЬ'} loading={busy} onClick={() => void submit()}>Обнулить кассу</Button>
     </Space>}>
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Alert type="warning" showIcon message="Внимание! Все записи прихода, расхода и кассовых смен будут убраны из журнала. Баланс кассы станет 0 ₽." description="Операции сохранятся в архиве для аудита. Оплаты занятий, абонементы и выплаченные зарплаты сохранятся. Это действие нельзя отменить из интерфейса." />
@@ -62,7 +62,7 @@ function CashManagementForm({ action, onClose, onReset }: { action: 'reset' | 'w
     </Space>
   </Modal>
   return <EntryOverlay open variant="drawer" title="Инкассация / Снятие выручки" closable={!busy} keyboard={!busy} maskClosable={false} onCancel={() => { if (!pending.current) onClose() }}
-    footer={<Space><Button disabled={busy} onClick={onClose}>Отмена</Button><Button type="primary" loading={busy} onClick={() => form.submit()}>Передать выручку</Button></Space>}>
+    footer={<Space><Button disabled={busy} onClick={onClose}>Отмена</Button><Button disabled={busy} type="primary" loading={busy} onClick={() => form.submit()}>Передать выручку</Button></Space>}>
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Alert type="info" showIcon message="Передача наличной выручки владельцу" description="Сумма будет вычтена из наличного остатка и сохранена в истории расходов. Смена закрывается отдельно." />
       {failure}

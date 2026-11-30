@@ -1,5 +1,30 @@
 import { test, expect, type Page } from './fixtures'
 
+test('user creation shares pending guard and success notifications with catalog forms', async ({ page }) => {
+  await login(page)
+  await page.addInitScript(() => localStorage.setItem('horsecrm.role', 'ADMIN'))
+  let posts = 0
+  let release: () => void = () => {}
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/users?*', route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
+  await page.route('**/api/users', async route => { posts++; await pending; await route.fulfill({ status: 201, json: { id } }) })
+  await page.goto('/users/new')
+  await page.getByLabel('Email', { exact: true }).fill('new@example.com')
+  await page.getByLabel('Пароль', { exact: true }).fill('strong-password-123')
+  await page.getByRole('combobox', { name: 'Роль', exact: true }).press('ArrowDown')
+  await page.getByRole('combobox', { name: 'Роль', exact: true }).press('ArrowDown')
+  await page.getByRole('combobox', { name: 'Роль', exact: true }).press('Enter')
+  const save = page.getByRole('button', { name: 'Сохранить', exact: true })
+  await save.click()
+  await expect(save).toBeDisabled()
+  await save.evaluate(element => { if (element instanceof HTMLButtonElement) element.click() })
+  await expect.poll(() => posts).toBe(1)
+  release()
+  await expect(page).toHaveURL(/\/users$/)
+  await expect(page.locator('.ant-notification-notice-description')).toHaveText('Запись создана')
+  expect(posts).toBe(1)
+})
+
 for (const width of [320, 390, 1440]) {
   for (const resource of ['clients', 'horses'] as const) test(`${resource}: grouped profile stays readable at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
@@ -79,7 +104,7 @@ async function login(page: Page, readOnly = false) {
     ['SCHEDULE', 'STABLES', 'STAFF_PAYROLL', 'CASHBOX', 'VETERINARY'].map(module => ({ module, isEnabled: true, accessLevel: readOnly ? 'READ_ONLY' : 'FULL' })) } }))
 }
 
-for (const resource of ['clients', 'horses', 'trainers'] as const) {
+for (const resource of ['clients', 'horses'] as const) {
   for (const width of [1440, 390]) test(`${resource}: edit drawer, failed save and live refresh at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await login(page)
@@ -123,7 +148,7 @@ for (const resource of ['clients', 'horses', 'trainers'] as const) {
       await drawer.getByRole('combobox', { name: 'Статус', exact: true }).locator('xpath=ancestor::div[contains(@class,"ant-select-selector")]').click()
       await page.getByTitle('Отдых', { exact: true }).click()
     }
-    if (resource === 'trainers') await drawer.getByLabel('Цвет в расписании', { exact: true }).fill('#724C39')
+
     await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
     await expect(drawer.getByRole('alert')).toContainText('Запись изменилась')
     await expect(drawer.getByLabel(label, { exact: true })).toHaveValue('Обновленная')
@@ -139,7 +164,7 @@ for (const resource of ['clients', 'horses', 'trainers'] as const) {
   })
 }
 
-for (const resource of ['clients', 'horses', 'trainers']) test(`read-only ${resource} card does not expose editing`, async ({ page }) => {
+for (const resource of ['clients', 'horses']) test(`read-only ${resource} card does not expose editing`, async ({ page }) => {
   await login(page, true)
   await page.route(`**/api/${resource}?*`, route => route.fulfill({ json: [{ id, name: 'Клиент', createdAt: '2026-10-01' }], headers: { 'x-total-count': '1' } }))
   await page.route(`**/api/${resource}/${id}`, route => route.fulfill({ json: { id, name: 'Клиент', memberships: [], boardingContracts: [], bookings: [], payments: [], healthLogs: [] } }))
@@ -160,6 +185,7 @@ for (const width of [1440, 390]) test(`staff profile edits update the list at ${
     return route.fulfill({ json: record })
   })
   await page.goto('/staff?tab=rates')
+  if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
   await page.getByRole('button', { name: /Редактировать/, exact: false }).click()
   const drawer = page.getByRole('dialog', { name: /Редактирование сотрудника/ })
   await drawer.getByLabel('ФИО', { exact: true }).fill('Новый сотрудник')

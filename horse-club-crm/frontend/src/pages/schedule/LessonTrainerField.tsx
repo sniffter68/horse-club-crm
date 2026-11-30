@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Alert, Button, Select, Typography } from 'antd'
+import { Alert, App, Button, Select, Typography } from 'antd'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { usePermissions } from '../../modulePermissions'
 import { useRoleAccess } from '../../access'
@@ -15,6 +15,7 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
   lesson: Lesson; disabled?: boolean; onSaved: (lesson: Lesson) => void; onBusyChange?: (busy: boolean) => void
 }) {
   const modules = usePermissions()
+  const { message } = App.useApp()
   const access = useRoleAccess()
   const id = useId()
   const [trainers, setTrainers] = useState<Trainer[]>([])
@@ -40,6 +41,7 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
     try {
       const { data } = await httpClient.patch<Lesson>(`${API_URL}/lessons/${lesson.id}/trainer`, { trainerId })
       onSaved(data)
+      void message.success('Тренер занятия изменён')
       window.dispatchEvent(new Event('lesson-trainer-changed'))
     } catch (cause) { setError(toHttpError(cause).message) }
     finally { pending.current = false; setBusy(false); onBusyChange?.(false) }

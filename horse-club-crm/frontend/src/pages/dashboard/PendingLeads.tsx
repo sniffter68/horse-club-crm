@@ -123,7 +123,8 @@ export function PendingLeads({ leads, loading, onProcessed }: {
           setSelected(undefined)
           void message.success('Заявка отклонена')
         } catch (cause) {
-          void message.error(toHttpError(cause).message)
+          setFailure(toHttpError(cause).message)
+          throw cause
         } finally {
           setSaving(false)
           lock.current = false

@@ -202,7 +202,7 @@ const service = { id: id(3), title: 'Разовая тренировка', name:
 test('trainer can be replaced inside cash payment before receipt is posted', async ({ page }) => {
   const state = await setup(page, 0)
   const replacement = { ...trainer, id: id(99), name: 'Ольга' }
-  await page.route('**/api/trainers?*', route => route.fulfill({ json: [trainer, replacement] }))
+  await page.route('**/api/trainers?*', route => route.fulfill({ json: [trainer, replacement], headers: { 'x-total-count': '2' } }))
   await page.route(`**/api/lessons/${id(4)}`, route => route.fulfill({ json: state.lesson }))
   await page.route(`**/api/lessons/${id(4)}/trainer`, async route => {
     state.lesson = { ...state.lesson!, trainer: replacement }
@@ -221,7 +221,10 @@ test('trainer can be replaced inside cash payment before receipt is posted', asy
   const detail = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
   await detail.getByRole('button', { name: 'Принять оплату в кассу' }).click()
   const cash = page.getByRole('dialog', { name: 'Принять оплату / Касса' })
-  await choose(page, cash, 'Тренер', 'Ольга')
+  const trainerSelect = cash.getByRole('combobox', { name: 'Тренер', exact: true })
+  await trainerSelect.fill('Ольга')
+  await trainerSelect.press('ArrowDown')
+  await trainerSelect.press('Enter')
   await expect(cash.getByText('Начисление получит: Ольга.', { exact: false })).toBeVisible()
   await expect(detail.getByText('Начисление получит: Ольга.', { exact: false })).toHaveCount(1)
   await cash.getByText('Безнал', { exact: true }).click()
@@ -463,7 +466,7 @@ test('completion retains payment choice on error and fully prepaid lessons need 
   await dialog.getByText('Оплачено картой', { exact: true }).click()
   state.fail = true
   await dialog.getByRole('button', { name: 'Завершить занятие' }).click()
-  await expect(dialog.getByRole('alert')).toContainText('Не удалось провести доплату')
+  await expect(dialog.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(dialog.getByRole('radio', { name: 'Оплачено картой' })).toBeChecked()
   state.fail = false
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
@@ -576,7 +579,7 @@ test('lesson deletion preserves the dialog on error and blocks duplicate request
   const confirm = page.getByRole('dialog', { name: 'Удалить занятие?', exact: true })
   const remove = confirm.getByRole('button', { name: 'Удалить занятие', exact: true })
   await remove.click()
-  await expect(confirm.getByRole('alert')).toContainText('Не удалось сохранить изменения')
+  await expect(confirm.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(page.locator('.fc-event')).toHaveCount(1)
   await remove.click()
   await expect(confirm.getByRole('button', { name: 'Отмена', exact: true })).toBeDisabled()

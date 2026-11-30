@@ -106,7 +106,6 @@ export function TriadBookingModal({ initial, booking, clients, horses, trainers,
       const error = toHttpError(cause), reason = bookingFailure(error)
       setFailure(reason.message)
       if (reason.field) { form.setFields([{ name: reason.field, errors: [reason.message] }]); form.scrollToField(reason.field, { focus: true, block: 'center' }) }
-      void message.error({ key: 'triad-booking-failure', content: reason.message })
       if (error.statusCode === 401) report(cause)
       if (error.statusCode === 409) setRevision(r => r + 1)
     } finally { lock.current = false; if (mounted.current) setBusy(false) }

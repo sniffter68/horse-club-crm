@@ -23,6 +23,7 @@ export function TelegramProfileLink({ id, name, kind, telegramUserId, telegramUs
   const [open, setOpen] = useState(false)
   const [unlinkOpen, setUnlinkOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   const [error, setError] = useState<string>()
   const trigger = useRef<HTMLButtonElement>(null)
   const restoreFocus = () => { requestAnimationFrame(() => trigger.current?.focus()) }
@@ -39,22 +40,22 @@ export function TelegramProfileLink({ id, name, kind, telegramUserId, telegramUs
     if (failure.statusCode === 401) onError(failure)
   }
   const save = async ({ username }: { username: string }) => {
-    if (busy || !canWrite) return
+    if (pending.current || !canWrite) return
     if (!isUuid(id)) { setError('Некорректный идентификатор. Обновите страницу.'); return }
-    setBusy(true); setError(undefined)
+    pending.current = true; setBusy(true); setError(undefined)
     try {
       const { data } = await httpClient.patch<Identity>(base, { username })
       setIdentity(data); setOpen(false); refresh(); void message.success('Telegram сохранён')
     } catch (cause) { fail(cause) }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false) }
   }
   const unlink = async () => {
-    if (busy || !canWrite) return
+    if (pending.current || !canWrite) return
     if (!isUuid(id)) { setError('Некорректный идентификатор. Обновите страницу.'); return }
-    setBusy(true); setError(undefined)
+    pending.current = true; setBusy(true); setError(undefined)
     try { await httpClient.delete(base); setIdentity({}); setUnlinkOpen(false); refresh(); void message.success('Telegram отвязан') }
     catch (cause) { fail(cause) }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false) }
   }
   const linked = Boolean(identity.telegramUserId || identity.telegramUsername)
   return <Space direction="vertical" size={4}>
@@ -62,7 +63,7 @@ export function TelegramProfileLink({ id, name, kind, telegramUserId, telegramUs
       {linked ? identity.telegramUsername ? `Telegram: @${identity.telegramUsername}` : `ID: ${identity.telegramUserId}` : 'Telegram не привязан'}
     </Tag>
     {identity.telegramUsername && <a href={`https://t.me/${identity.telegramUsername}`} target="_blank" rel="noopener noreferrer">@{identity.telegramUsername}</a>}
-    {canWrite && <Button ref={trigger} size="small" loading={busy} onClick={linked ? () => { setError(undefined); setUnlinkOpen(true) } : () => { form.resetFields(); setError(undefined); setOpen(true) }}>{linked ? 'Отвязать' : 'Привязать Telegram'}</Button>}
+    {canWrite && <Button disabled={busy} ref={trigger} size="small" loading={busy} onClick={linked ? () => { setError(undefined); setUnlinkOpen(true) } : () => { form.resetFields(); setError(undefined); setOpen(true) }}>{linked ? 'Отвязать' : 'Привязать Telegram'}</Button>}
     <Modal title={`Отвязать Telegram · ${name}?`} open={unlinkOpen} destroyOnHidden
       okText="Отвязать" cancelText="Отмена" okButtonProps={{ danger: true, 'aria-label': 'Отвязать', 'aria-busy': busy }} cancelButtonProps={{ disabled: busy, autoFocus: true }} confirmLoading={busy}
       closable={!busy} maskClosable={!busy} keyboard={!busy} onOk={() => void unlink()} onCancel={() => { if (!busy) setUnlinkOpen(false) }} afterClose={() => trigger.current?.focus()}>

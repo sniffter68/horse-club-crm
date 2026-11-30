@@ -11,15 +11,15 @@ export function verifyVkLaunchParams(input: string, secret: string, appId?: stri
   if (!secret) throw new ServiceUnavailableException('VK Mini App не настроено');
   const params = new URLSearchParams(input.replace(/^\?/, ''));
   const keys = [...params.keys()];
-  if (new Set(keys).size !== keys.length) throw new UnauthorizedException('Duplicate launch parameters');
+  if (new Set(keys).size !== keys.length) throw new UnauthorizedException('Параметры запуска VK содержат повторы');
   const sign = params.get('sign') ?? '';
   const canonical = new URLSearchParams([...params.entries()].filter(([key]) => key.startsWith('vk_')).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)).toString();
   const expected = createHmac('sha256', secret).update(canonical).digest('base64url');
-  if (!/^[A-Za-z0-9_-]{43}$/.test(sign) || !timingSafeEqual(Buffer.from(expected), Buffer.from(sign))) throw new UnauthorizedException('Invalid VK signature');
+  if (!/^[A-Za-z0-9_-]{43}$/.test(sign) || !timingSafeEqual(Buffer.from(expected), Buffer.from(sign))) throw new UnauthorizedException('Не удалось проверить подпись VK. Откройте приложение заново');
   const userId = params.get('vk_user_id') ?? '';
   const timestamp = Number(params.get('vk_ts'));
   if (!/^[1-9]\d{0,15}$/.test(userId) || !Number.isSafeInteger(Number(userId)) || !Number.isSafeInteger(timestamp)
-    || Math.abs(Date.now() / 1000 - timestamp) > 86400 || (appId && params.get('vk_app_id') !== appId)) throw new UnauthorizedException('Invalid VK launch parameters');
+    || Math.abs(Date.now() / 1000 - timestamp) > 86400 || (appId && params.get('vk_app_id') !== appId)) throw new UnauthorizedException('Недействительные параметры запуска VK. Откройте приложение заново');
   return userId;
 }
 

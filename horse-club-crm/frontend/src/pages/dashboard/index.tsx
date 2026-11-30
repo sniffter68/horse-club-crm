@@ -179,6 +179,7 @@ export function DashboardPage() {
     setUpdatingIds(current => new Set(current).add(lessonId))
     setError(undefined)
     try {
+      if (!isUuid(lessonId)) throw new Error('Некорректный идентификатор занятия. Обновите расписание.')
       if (status === 'COMPLETED') {
         if (!isUuid(lessonId)) throw new Error('Некорректный идентификатор занятия. Обновите расписание.')
         const response = await httpClient.get<Lesson>(`${API_URL}/lessons/${lessonId}`)

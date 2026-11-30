@@ -3,6 +3,7 @@ import { test, expect } from './fixtures'
 const id = '11111111-1111-4111-8111-111111111111'
 for (const width of [1440, 390]) test(`advance, final and closing reconciliation at ${width}px`, async ({ page }, info) => {
   test.setTimeout(60000)
+  await page.clock.setFixedTime(new Date('2026-11-20T09:00:00Z'))
   await page.setViewportSize({ width, height: 844 })
   await page.addInitScript(() => {
     localStorage.setItem('horsecrm.access_token', 'cookie-session')

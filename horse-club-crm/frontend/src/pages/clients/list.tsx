@@ -6,7 +6,7 @@ import { deferredBalance } from '../memberships/deferredBalance'
 import { ArchiveAction } from './ArchiveAction'
 import { ClientForm } from './form'
 import { CatalogEditAction } from '../catalogs/EditDrawer'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ClientColumnSettings } from './columnSettings'
 import { useClientColumns } from './useClientColumns'
@@ -66,20 +66,21 @@ function ClientNotes({ value }: { value: string | null }) {
 }
 
 function ConvertClient({ client }: { client: Client }) {
+  const pending = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const invalidate = useInvalidate()
   const { message } = App.useApp()
-  return <Space direction="vertical"><Button size="small" loading={busy} onClick={async () => {
-    if (busy) return
+  return <Space direction="vertical"><Button disabled={busy} size="small" loading={busy} onClick={async () => {
+    if (pending.current) return
     if (!isUuid(client.id)) { setError('Некорректный идентификатор клиента. Обновите список.'); return }
-    setBusy(true); setError(undefined)
+    pending.current = true; setBusy(true); setError(undefined)
     try {
       await httpClient.patch(`${API_URL}/clients/${client.id}/convert-to-regular`)
       await invalidate({ resource: 'clients', invalidates: ['all'] })
       void message.success('Клиент стал постоянным')
     } catch (cause) { setError(toHttpError(cause).message) }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false) }
   }}>Сделать постоянным</Button>{error && <Alert type="error" role="alert" message={error} />}</Space>
 }
 

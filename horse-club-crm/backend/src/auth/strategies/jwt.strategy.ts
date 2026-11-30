@@ -33,12 +33,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: unknown): Promise<AuthUser> {
-    if (!isJwtPayload(payload)) throw new UnauthorizedException('Invalid token payload');
-    if (typeof payload.sub !== 'string' || !payload.authVersion) throw new UnauthorizedException('Session expired');
+    if (!isJwtPayload(payload)) throw new UnauthorizedException('Недействительная сессия. Войдите снова');
+    if (typeof payload.sub !== 'string' || !payload.authVersion) throw new UnauthorizedException('Сессия истекла. Войдите снова');
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub },
       select: { id: true, email: true, role: true, trainerId: true, crmAccess: true, tokenVersion: true } });
     if (!user || user.crmAccess === false || String(user.tokenVersion) !== payload.authVersion || user.role !== payload.role) {
-      throw new UnauthorizedException('Session revoked');
+      throw new UnauthorizedException('Сессия отозвана. Войдите снова');
     }
     return { id: user.id, email: user.email, role: user.role, trainerId: user.trainerId ?? null };
   }

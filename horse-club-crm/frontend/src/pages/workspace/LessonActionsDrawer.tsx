@@ -81,7 +81,7 @@ export function LessonActionsDrawer({ lessonId, tmaToken, onClose, onSaved }: {
     styles={{ body: { maxHeight: '72dvh', overflowY: 'auto' } }} onClose={() => { if (!lock.current) onClose() }} maskClosable={!busy} keyboard={!busy}
     afterOpenChange={open => { if (!open) trigger.current?.focus() }}
     footer={step !== 'details' && <Space wrap><Button disabled={busy} onClick={() => setStep('details')}>Назад</Button><Button type="primary" danger={step === 'cancel'} loading={busy}
-      disabled={step === 'move' ? !time || !slots : !reason.trim()} onClick={() => void save()}>{step === 'move' ? 'Подтвердить перенос' : 'Подтвердить отмену'}</Button></Space>}>
+      disabled={busy || (step === 'move' ? !time || !slots : !reason.trim())} onClick={() => void save()}>{step === 'move' ? 'Подтвердить перенос' : 'Подтвердить отмену'}</Button></Space>}>
     <div className="lesson-actions-content">
       {error && <Alert type="error" showIcon message={error} action={<Button disabled={busy} onClick={() => { setError(''); setRetry(value => value + 1) }}>Повторить</Button>} />}
       {!details ? !error && <Spin aria-label="Загрузка занятия" /> : <>

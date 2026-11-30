@@ -30,13 +30,14 @@ export function VkProfileLink({ id, name, vkId, vkUserId, kind, readOnly }: Prof
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const linkedId = vkId || vkUserId
+  const pending = useRef(false)
   const profileUrl = vkProfileUrl(linkedId)
   const resource = kind === 'CLIENT' ? 'clients' : kind === 'TRAINER' ? 'trainers' : 'users'
   const close = () => { if (!busy) setOpen(false) }
   const save = async ({ vkId: input }: { vkId: string }) => {
-    if (busy) return
+    if (pending.current) return
     if (!isUuid(id)) { setError('Некорректный идентификатор. Обновите страницу.'); return }
-    setBusy(true); setError(undefined)
+    pending.current = true; setBusy(true); setError(undefined)
     try {
       await httpClient.patch(`${API_URL}/${resource}/${id}${kind === 'TRAINER' ? '/vk' : ''}`, vkProfilePayload(input))
       await invalidate({ resource, id, invalidates: ['list', 'detail'] })
@@ -46,7 +47,7 @@ export function VkProfileLink({ id, name, vkId, vkUserId, kind, readOnly }: Prof
       const failure = toHttpError(cause)
       setError(failure.message)
       if (failure.statusCode === 401) onError(failure)
-    } finally { setBusy(false) }
+    } finally { pending.current = false; setBusy(false) }
   }
   return <Space direction="vertical" size={4} className="vk-profile">
     <Tag className={`crm-tag ${linkedId ? 'vk-chip--connected' : 'vk-chip--disconnected'}`}>{linkedId ? 'VK привязан' : 'VK не привязан'}</Tag>

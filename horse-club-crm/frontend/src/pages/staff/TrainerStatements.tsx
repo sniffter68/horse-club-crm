@@ -85,7 +85,7 @@ export function TrainerStatements() {
   </Card>
     <Modal open={!!confirmation} title={confirmation?.pay ? 'Выплатить из основной кассы?' : 'Утвердить ведомость?'}
       closable={!busy} maskClosable={!busy} keyboard={!busy} onCancel={() => setConfirmation(undefined)}
-      afterOpenChange={open => { if (open) cancelRef.current?.focus() }} footer={<Space><Button ref={cancelRef} disabled={busy} onClick={() => setConfirmation(undefined)}>Отмена</Button><Button aria-label={confirmation?.pay ? 'Выплатить' : 'Утвердить'} type="primary" loading={busy} onClick={() => { void confirm() }}>{confirmation?.pay ? 'Выплатить' : 'Утвердить'}</Button></Space>}>
+      afterOpenChange={open => { if (open) cancelRef.current?.focus() }} footer={<Space><Button ref={cancelRef} disabled={busy} onClick={() => setConfirmation(undefined)}>Отмена</Button><Button disabled={busy} aria-label={confirmation?.pay ? 'Выплатить' : 'Утвердить'} type="primary" loading={busy} onClick={() => { void confirm() }}>{confirmation?.pay ? 'Выплатить' : 'Утвердить'}</Button></Space>}>
       {confirmation && <Typography.Paragraph>{trainerName(confirmation.row)}: {money(confirmation.row.totalAmount)}. {confirmation.pay ? 'Будет создан расход основной кассы. Повторная выплата исключена.' : 'Проверьте детализацию занятий перед утверждением.'}</Typography.Paragraph>}
       {confirmationError && <Alert role="alert" type="error" showIcon message={confirmationError} />}
     </Modal>

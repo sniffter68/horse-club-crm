@@ -88,7 +88,7 @@ test('preview calculates cash, revenue, expenses and per-client advances; confir
   assert.equal(closed.status, 'CLOSED'); assert.equal(closed.notes, 'Проверено');
   assert.equal(h.state().extended.data.status, 'active');
   assert.equal(h.state().extended.data.validUntil.getTime(), h.state().extended.data.validTo.getTime());
-  await assert.rejects(h.service.close(period, 'admin'), { status: 409 });
+  await assert.rejects(h.service.close(period, 'admin'), { status: 409, message: 'Месяц уже закрыт. Остатки уже перенесены' });
   assert.equal(h.state().openings.length, 1);
   assert.equal((await h.service.status(period)).isClosed, true);
   const cashQuery = h.state().queries.find(q => q.where?.operationType === 'INCOME');
@@ -109,8 +109,8 @@ test('preview calculates cash, revenue, expenses and per-client advances; confir
 });
 
 test('invalid period, unknown legacy value and failed snapshot cannot silently close a month', async () => {
-  await assert.rejects(fixture().service.close({ year: 2026, month: 13 }, 'admin'), { status: 400 });
-  await assert.rejects(fixture({ missingPrice: true }).service.close({ year: 2026, month: 9 }, 'admin'), { status: 409 });
+  await assert.rejects(fixture().service.close({ year: 2026, month: 13 }, 'admin'), { status: 400, message: 'Некорректный месяц' });
+  await assert.rejects(fixture({ missingPrice: true }).service.close({ year: 2026, month: 9 }, 'admin'), { status: 409, message: 'Есть абонементы без стоимости. Заполните их стоимость перед закрытием месяца' });
   const h = fixture({ fail: true });
   await assert.rejects(h.service.close({ year: 2026, month: 9 }, 'admin'), /snapshot failed/);
   assert.equal(h.state().saved, undefined); assert.equal(h.state().extended, undefined);

@@ -1,5 +1,64 @@
 import { test, expect, type Page } from './fixtures'
 
+for (const failure of [
+  { status: 400, message: ['Укажите сумму', 'Укажите дату'], expected: 'Укажите сумму. Укажите дату' },
+  { status: 401, message: 'Unauthorized', expected: 'Сессия истекла. Войдите снова' },
+  { status: 403, message: 'Forbidden', expected: 'Недостаточно прав для выполнения действия' },
+  { status: 404, message: 'Not Found', expected: 'Запись не найдена' },
+  { status: 409, message: 'Сначала закройте смены кассиров', expected: 'Сначала закройте смены кассиров' },
+  { status: 429, message: 'Too Many Requests', expected: 'Слишком много запросов. Попробуйте позже' },
+  { status: 500, message: 'private SQL diagnostic', expected: 'Внутренняя ошибка сервера. Попробуйте позже' },
+  { status: 0, message: '', expected: 'Сервер недоступен. Проверьте подключение.' },
+]) test(`API failure toast ${failure.status} preserves monthly closing form`, async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/auth/refresh', route => route.fulfill({ json: {} }))
+  const report = { year: 2026, month: 9, isClosed: false, closedAt: null, cashFlowIncome: '0', cashFlowExpense: '0',
+    recognizedRevenue: '0', deferredRevenueCarriedOver: '0', activeMembershipsCarriedOver: 0,
+    currentCashBalance: '0', membershipsAdvanceSummary: { totalAdvance: '0', rows: [] }, openingBalance: null }
+  await page.route('**/api/finance/monthly-closing/status?*', route => route.fulfill({ json: report }))
+  await page.route('**/api/finance/monthly-closing/preview?*', route => route.fulfill({ json: report }))
+  await page.route('**/api/finance/monthly-closing/confirm', route => failure.status
+    ? route.fulfill({ status: failure.status, json: { message: failure.message } }) : route.abort('failed'))
+  await page.goto('/cash-desk')
+  await page.getByRole('button', { name: 'Закрыть месяц', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Закрытие месяца и перенос сальдо' })
+  await dialog.getByLabel('Комментарий к закрытию (необязательно)').fill('Сохранить для повторной попытки')
+  const confirm = dialog.getByRole('button', { name: /Подтвердить и перенести/ })
+  await expect(confirm).toBeEnabled()
+  await confirm.click()
+  await expect(page.locator('.ant-message-notice-content')).toHaveText(failure.expected)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel('Комментарий к закрытию (необязательно)')).toHaveValue('Сохранить для повторной попытки')
+  await expect(confirm).toBeEnabled()
+  expect(await page.locator('.ant-message-error').count()).toBe(1)
+})
+
+test('monthly closing prevents repeated submit while pending and announces success', async ({ page }) => {
+  await setup(page)
+  let closed = false, posts = 0
+  let release: () => void = () => {}
+  const pending = new Promise<void>(resolve => { release = resolve })
+  const report = () => ({ year: 2026, month: 9, isClosed: closed, closedAt: null, cashFlowIncome: '0', cashFlowExpense: '0',
+    recognizedRevenue: '0', deferredRevenueCarriedOver: '0', activeMembershipsCarriedOver: 0,
+    currentCashBalance: '0', membershipsAdvanceSummary: { totalAdvance: '0', rows: [] }, openingBalance: null })
+  await page.route('**/api/finance/monthly-closing/status?*', route => route.fulfill({ json: report() }))
+  await page.route('**/api/finance/monthly-closing/preview?*', route => route.fulfill({ json: report() }))
+  await page.route('**/api/finance/monthly-closing/confirm', async route => { posts++; await pending; closed = true; await route.fulfill({ json: report() }) })
+  await page.goto('/cash-desk')
+  await page.getByRole('button', { name: 'Закрыть месяц', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Закрытие месяца и перенос сальдо' })
+  const confirm = dialog.getByRole('button', { name: /Подтвердить и перенести/ })
+  await expect(confirm).toBeEnabled()
+  await confirm.click()
+  await expect(confirm).toBeDisabled()
+  await confirm.evaluate(element => { if (element instanceof HTMLButtonElement) { element.click(); element.click() } })
+  expect(posts).toBe(1)
+  release()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.locator('.ant-message-success')).toHaveText('Месяц закрыт. Остаток кассы и авансы перенесены')
+  expect(posts).toBe(1)
+})
+
 for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain long money at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 })
   await setup(page)
@@ -293,7 +352,7 @@ test('monthly preview failure can retry; empty balances close once and show zero
   await page.getByRole('button', { name: 'Закрыть месяц', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Закрытие месяца и перенос сальдо' })
   const confirm = dialog.getByRole('button', { name: /Подтвердить и перенести/ })
-  await expect(dialog.getByRole('alert')).toContainText('Сверка временно недоступна')
+  await expect(dialog.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(confirm).toBeDisabled()
   await dialog.getByRole('button', { name: 'Повторить', exact: true }).click()
   await expect(confirm).toBeEnabled()
@@ -348,7 +407,7 @@ for (const width of [1440, 390]) test(`owner reset requires exact word, preserve
   await word.fill('СБРОСИТЬ')
   await page.screenshot({ path: `test-results/cash-reset-${width}.png`, fullPage: true, animations: 'disabled' })
   await submit.click()
-  await expect(dialog.locator('.ant-alert-error')).toContainText('Не удалось записать аудит')
+  await expect(dialog.locator('.ant-alert-error')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(word).toHaveValue('СБРОСИТЬ')
   fail = false; await submit.click()
   await expect(dialog).not.toBeVisible()
@@ -379,7 +438,7 @@ test('owner withdrawal retries same operation after uncertain failure and permit
   await expect(dialog.locator('.ant-alert-error')).toContainText('Недостаточно наличных')
   await expect(amount).toBeEnabled()
   mode = 'failure'; await amount.fill('1500'); await dialog.getByRole('button', { name: 'Передать выручку' }).click()
-  await expect(dialog.locator('.ant-alert-error')).toContainText('Ответ потерян')
+  await expect(dialog.locator('.ant-alert-error')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(amount).toBeDisabled()
   mode = 'success'; await dialog.getByRole('button', { name: 'Передать выручку' }).click()
   await expect(dialog).not.toBeVisible()
@@ -448,7 +507,7 @@ test('expense failure preserves payload for retry; manager cannot delete', async
   await dialog.getByRole('textbox', { name: 'На что потрачено' }).fill('Закупка сена')
   state.expenseFail = true
   await dialog.getByRole('button', { name: 'Внести расход', exact: true }).click()
-  await expect(dialog.locator('.ant-alert-error')).toContainText('Не удалось сохранить расход')
+  await expect(dialog.locator('.ant-alert-error')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(dialog.getByRole('textbox', { name: 'На что потрачено' })).toHaveValue('Закупка сена')
   state.expenseFail = false
   await dialog.getByRole('button', { name: 'Внести расход', exact: true }).click()
@@ -485,7 +544,7 @@ test('uncertain response preserves payload and operation key on retry', async ({
   await modal.getByRole('button', { name: 'Без сдачи', exact: true }).click()
   state.fail = true
   await modal.getByRole('button', { name: 'Провести платёж', exact: true }).click()
-  await expect(modal.getByRole('alert')).toContainText('Ответ сервера потерян')
+  await expect(modal.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(modal.getByRole('spinbutton', { name: 'Сумма чека, ₽', exact: true })).toBeDisabled()
   state.fail = false
   await modal.getByRole('button', { name: 'Провести платёж', exact: true }).click()

@@ -38,7 +38,8 @@ import { BoardingContractCreate } from './pages/boarding-contracts/create'
 import { BoardingContractEdit } from './pages/boarding-contracts/edit'
 import { PaymentList } from './pages/payments/list'
 import { Authenticated, Refine, usePermissions, type ResourceProps } from '@refinedev/core'
-import { useNotificationProvider } from '@refinedev/antd'
+import { ApiNotifications } from './components/ApiNotifications'
+import { useApiNotificationProvider } from './useApiNotificationProvider'
 import routerProvider, { CatchAllNavigate } from '@refinedev/react-router'
 import { App as AntdApp, ConfigProvider, Result, Spin, theme as antdTheme } from 'antd'
 import ruRU from 'antd/locale/ru_RU'
@@ -174,8 +175,9 @@ export default function App() {
     <BrowserRouter>
       <ConfigProvider locale={ruRU} theme={quietLuxuryTheme}>
         <AntdApp>
+          <ApiNotifications />
           <Refine dataProvider={dataProvider} authProvider={authProvider} routerProvider={routerProvider}
-            notificationProvider={useNotificationProvider} resources={resources}
+            notificationProvider={useApiNotificationProvider} resources={resources}
             options={{ syncWithLocation: true, disableTelemetry: true }}>
             <Routes>
               <Route element={<Authenticated key="private" fallback={<CatchAllNavigate to="/login" />} loading={<LoadingPage />}>

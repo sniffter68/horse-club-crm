@@ -48,14 +48,14 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto): Promise<PublicUser> {
-    if (Buffer.byteLength(dto.password, 'utf8') > 72) throw new BadRequestException('Password must not exceed 72 UTF-8 bytes');
+    if (Buffer.byteLength(dto.password, 'utf8') > 72) throw new BadRequestException('Пароль не должен превышать 72 байта UTF-8');
     try {
       return await this.prisma.user.create({
         data: { email: dto.email.trim().toLowerCase(), passwordHash: await hash(dto.password, BCRYPT_ROUNDS), role: dto.role },
         select: publicUserSelect,
       });
     } catch (error: unknown) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('User already exists');
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Пользователь с таким email уже существует');
       throw error;
     }
   }

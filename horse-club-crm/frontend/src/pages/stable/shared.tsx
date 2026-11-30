@@ -36,8 +36,9 @@ export function StableEntryModal<T extends object>({ title, form, initialValues,
     lock.current = true; setBusy(true); setError(undefined)
     try {
       await save(values)
-      await Promise.all(resources.map(resource => invalidate({ resource, invalidates: ['resourceAll'] })))
+      const refreshed = await Promise.allSettled(resources.map(resource => invalidate({ resource, invalidates: ['resourceAll'] })))
       onSaved(); void message.success(successMessage)
+      if (refreshed.some(result => result.status === 'rejected')) void message.warning('Изменения сохранены. Не удалось обновить список — нажмите «Обновить»')
     } catch (cause) {
       const failure = toHttpError(cause); setError(failure.message)
       if (failure.statusCode === 401) onError(failure)

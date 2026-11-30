@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Space } from 'antd'
+import { Alert, App, Button, Space } from 'antd'
 import { ToggleSettingRow } from '../../components/ToggleSettingRow'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 
 export interface StallRiskFlags { stallRiskAdjacent: boolean; stallRiskOpposite: boolean }
 
 export function StallRiskSettings({ canManage, onSaved }: { canManage: boolean; onSaved?: () => Promise<void> }) {
+  const { message } = App.useApp()
   const [flags, setFlags] = useState<StallRiskFlags>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -24,6 +25,7 @@ export function StallRiskSettings({ canManage, onSaved }: { canManage: boolean; 
     try {
       const { data } = await httpClient.patch<StallRiskFlags>(`${API_URL}/settings/stall-risk`, { [key]: value })
       setFlags(data)
+      void message.success('Настройки соседства сохранены')
       await onSaved?.()
     } catch (cause) { setError(toHttpError(cause).message) }
     finally { pending.current = false; setBusy(false) }

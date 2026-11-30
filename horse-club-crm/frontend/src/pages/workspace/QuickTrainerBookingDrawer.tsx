@@ -128,7 +128,7 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
       {newClient && <form noValidate onSubmit={event => { event.preventDefault(); void createClient() }} className="quick-booking-client-form">
         <label htmlFor="quick-client-name">Имя</label><Input id="quick-client-name" autoFocus autoComplete="name" value={name} maxLength={150} onChange={event => setName(event.target.value)} disabled={busy} />
         <label htmlFor="quick-client-phone">Телефон</label><Input id="quick-client-phone" type="tel" autoComplete="tel" value={phone} maxLength={40} onChange={event => setPhone(event.target.value)} disabled={busy} />
-        <Button htmlType="submit" loading={busy}>Создать и выбрать</Button>
+        <Button disabled={busy} htmlType="submit" loading={busy}>Создать и выбрать</Button>
       </form>}
       {searchError && <Alert type="error" message={searchError} action={<Button onClick={() => setRevision(value => value + 1)}>Повторить</Button>} />}
       {searching ? <Spin aria-label="Поиск клиентов" /> : !searchError && <div className="quick-booking-cards">{clients.map(row => <Button key={row.id} aria-pressed={client?.id === row.id} onClick={() => { setClient(row); setStep(3) }}><strong>{row.name}</strong><span>{row.phone}</span></Button>)}{!clients.length && <Empty description="Клиенты не найдены. Создайте нового клиента." />}</div>}</>}

@@ -33,7 +33,8 @@ function LessonCard({ lesson, canWrite, onSaved, tmaToken }: { lesson: BoardLess
   const { message } = App.useApp()
   const report = useCallback((cause: unknown) => setError(toHttpError(cause).message), [])
   const mark = async (status: 'COMPLETED' | 'NO_SHOW') => {
-    if (lock.current || !isUuid(lesson.id)) return
+    if (lock.current) return
+    if (!isUuid(lesson.id)) { setError('Некорректный идентификатор занятия. Обновите расписание'); return }
     lock.current = true; setBusy(true); setError(undefined)
     try {
       if (tmaToken) await tmaRequest(`lessons/${lesson.id}/trainer-status`, tmaToken, { method: 'PATCH', body: JSON.stringify({ status, trainerNote: note }) })

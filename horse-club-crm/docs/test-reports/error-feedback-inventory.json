@@ -1,0 +1,5674 @@
+{
+  "date": "2026-12-01",
+  "scope": "frontend/src + backend/src",
+  "limitations": "Evidence is file-level static inventory. Shared owners and runtime behavior are reviewed in docs/error-feedback-audit.md; previews, authentication and external weather are not necessarily mutations.",
+  "summary": {
+    "frontendFiles": 236,
+    "actionTriggers": 364,
+    "apiAndMutationSites": 114,
+    "backendExceptionSites": 676
+  },
+  "frontend": [
+    {
+      "file": "frontend/src/authProvider.ts",
+      "line": 12,
+      "call": "axios.post",
+      "owner": "{ data }",
+      "target": "`${API_URL}/${demo ? 'demo/login' : 'auth/login'}`",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/authProvider.ts",
+      "line": 31,
+      "call": "httpClient.post",
+      "owner": "authProvider",
+      "target": "`${API_URL}/auth/logout`",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/components/ImageUploadField.tsx",
+      "line": 45,
+      "call": "httpClient.post",
+      "owner": "response",
+      "target": "`${API_URL}/upload/image`",
+      "feedbackEvidence": [
+        "setStatus"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/components/ServiceCancellationAction.tsx",
+      "line": 47,
+      "call": "httpClient.post",
+      "owner": "commit",
+      "target": "`${API_URL}/${resource}/${id}/cancel`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/components/TelegramProfileLink.tsx",
+      "line": 47,
+      "call": "httpClient.patch",
+      "owner": "{ data }",
+      "target": "base",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/components/TelegramProfileLink.tsx",
+      "line": 56,
+      "call": "httpClient.delete",
+      "owner": "unlink",
+      "target": "base",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/components/VkProfileLink.tsx",
+      "line": 42,
+      "call": "httpClient.patch",
+      "owner": "save",
+      "target": "`${API_URL}/${resource}/${id}${kind === 'TRAINER' ? '/vk' : ''}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/demo.tsx",
+      "line": 25,
+      "call": "httpClient.post",
+      "owner": "reset",
+      "target": "`${API_URL}/demo/reset`",
+      "feedbackEvidence": [
+        "location.reload"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/hooks/useClubWeather.ts",
+      "line": 69,
+      "call": "fetch",
+      "owner": "response",
+      "target": "CLUB_WEATHER_URL",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/httpClient.ts",
+      "line": 11,
+      "call": "axios.post",
+      "owner": "refreshSession",
+      "target": "`${API_URL}/auth/refresh`",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/httpClient.ts",
+      "line": 64,
+      "call": "httpClient.request",
+      "owner": "module/inline",
+      "target": "config",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/boarding-contracts/quick.tsx",
+      "line": 98,
+      "call": "httpClient.post",
+      "owner": "submit",
+      "target": "`${API_URL}/boarding-contracts`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/BoardingCash.tsx",
+      "line": 63,
+      "call": "httpClient.post",
+      "owner": "BoardingOperation",
+      "target": "`${API_URL}/finance/expenses`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "loading="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/BoardingCash.tsx",
+      "line": 66,
+      "call": "httpClient.post",
+      "owner": "BoardingOperation",
+      "target": "`${API_URL}/payments`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "loading="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/CashDeskPaymentModal.tsx",
+      "line": 101,
+      "call": "httpClient.post",
+      "owner": "{ data }",
+      "target": "`${API_URL}/payments/cash-desk`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/CashManagement.tsx",
+      "line": 35,
+      "call": "httpClient.post",
+      "owner": "submit",
+      "target": "`${API_URL}/cash/${action}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/expenses.tsx",
+      "line": 40,
+      "call": "httpClient.post",
+      "owner": "save",
+      "target": "`${API_URL}/finance/expenses`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/expenses.tsx",
+      "line": 101,
+      "call": "httpClient.delete",
+      "owner": "cancel",
+      "target": "`${API_URL}/finance/expenses/${row.id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/index.tsx",
+      "line": 79,
+      "call": "httpClient.post",
+      "owner": "openShift",
+      "target": "`${API_URL}/payments/shifts`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/index.tsx",
+      "line": 89,
+      "call": "httpClient.post",
+      "owner": "closeShift",
+      "target": "`${API_URL}/payments/shifts/${shift?.id}/close`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/MonthlyClosingPanel.tsx",
+      "line": 58,
+      "call": "httpClient.post",
+      "owner": "response",
+      "target": "`${API_URL}/finance/monthly-closing/confirm`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/cash-desk/PeriodClosingModal.tsx",
+      "line": 52,
+      "call": "httpClient.post",
+      "owner": "response",
+      "target": "`${API_URL}/finance/close-period`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/catalogs/EditDrawer.tsx",
+      "line": 38,
+      "call": "httpClient.patch",
+      "owner": "CatalogDrawerForm",
+      "target": "`${API_URL}/${resource}/${context.id}`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal",
+        "CatalogDrawerForm"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/catalogs/shared.tsx",
+      "line": 106,
+      "call": "useForm",
+      "owner": "{ formProps, saveButtonProps, formLoading, query }",
+      "target": "{ resource, action, redirect: 'list',\r\n    successNotification: { type: 'success', message: action === 'create' ? 'Запись создана' : 'Изменения сохранены' },\r\n    queryOptions: { retry: (count, error) => (error.statusCod",
+      "feedbackEvidence": [
+        "successNotification",
+        "CatalogDrawerForm"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled=",
+        "saveButtonProps"
+      ]
+    },
+    {
+      "file": "frontend/src/pages/clients/ArchiveAction.tsx",
+      "line": 50,
+      "call": "httpClient.post",
+      "owner": "response",
+      "target": "`${API_URL}/clients/${id}/restore`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/clients/ArchiveAction.tsx",
+      "line": 51,
+      "call": "httpClient.delete",
+      "owner": "response",
+      "target": "`${API_URL}/${resource}/${id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/clients/list.tsx",
+      "line": 79,
+      "call": "httpClient.patch",
+      "owner": "ConvertClient",
+      "target": "`${API_URL}/clients/${client.id}/convert-to-regular`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/clients/QuickCreateClientModal.tsx",
+      "line": 21,
+      "call": "httpClient.post",
+      "owner": "{ data }",
+      "target": "`${API_URL}/clients/quick`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/dashboard/index.tsx",
+      "line": 189,
+      "call": "httpClient.patch",
+      "owner": "response",
+      "target": "`${API_URL}/lessons/${lessonId}/status`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/dashboard/PendingLeads.tsx",
+      "line": 96,
+      "call": "httpClient.patch",
+      "owner": "accept",
+      "target": "`${API_URL}/leads/${selected.id}/accept`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/dashboard/PendingLeads.tsx",
+      "line": 121,
+      "call": "httpClient.patch",
+      "owner": "reject",
+      "target": "`${API_URL}/leads/${selected.id}/reject`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/horses/feeding.tsx",
+      "line": 28,
+      "call": "httpClient.patch",
+      "owner": "save",
+      "target": "`${API_URL}/horses/${horse.id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/login/index.tsx",
+      "line": 10,
+      "call": "useLogin",
+      "owner": "{ mutate: login, isPending, data, error }",
+      "feedbackEvidence": [],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/memberships/create.tsx",
+      "line": 72,
+      "call": "httpClient.post",
+      "owner": "{ data }",
+      "target": "`${API_URL}/memberships`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/memberships/SharedMembershipAccess.tsx",
+      "line": 26,
+      "call": "httpClient.delete",
+      "owner": "save",
+      "target": "`${API_URL}/memberships/${membershipId}/members/${id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/memberships/SharedMembershipAccess.tsx",
+      "line": 27,
+      "call": "httpClient.post",
+      "owner": "save",
+      "target": "`${API_URL}/memberships/${membershipId}/members`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/payments/list.tsx",
+      "line": 42,
+      "call": "useUpdate",
+      "owner": "{ mutate: update }",
+      "feedbackEvidence": [
+        "successNotification"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/payments/PaymentEditDrawer.tsx",
+      "line": 21,
+      "call": "httpClient.patch",
+      "owner": "PaymentEditDrawer",
+      "target": "`${API_URL}/payments/${payment.id}`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/schedule/BookingLifecycleActions.tsx",
+      "line": 33,
+      "call": "httpClient.patch",
+      "owner": "apply",
+      "target": "`${API_URL}/bookings/${booking.id}/${action}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/index.tsx",
+      "line": 216,
+      "call": "httpClient.patch",
+      "owner": "moveEntry",
+      "target": "`${API_URL}/bookings/${entry.id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/index.tsx",
+      "line": 219,
+      "call": "httpClient.patch",
+      "owner": "moveEntry",
+      "target": "`${API_URL}/lessons/${entry.id}/reschedule`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/index.tsx",
+      "line": 255,
+      "call": "httpClient.patch",
+      "owner": "saveReschedule",
+      "target": "`${API_URL}/lessons/${editingLesson.id}/reschedule`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/index.tsx",
+      "line": 277,
+      "call": "httpClient.patch",
+      "owner": "response",
+      "target": "`${API_URL}/lessons/${detail.id}/status`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/LessonDeferredPayment.tsx",
+      "line": 66,
+      "call": "httpClient.post",
+      "owner": "{ data }",
+      "target": "`${API_URL}/lessons/${lesson.id}/pay-with-membership`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/LessonDrawer.tsx",
+      "line": 149,
+      "call": "httpClient.post",
+      "owner": "LessonDrawer",
+      "target": "`${API_URL}/lessons`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/LessonPayments.tsx",
+      "line": 91,
+      "call": "httpClient.post",
+      "owner": "{ data }",
+      "target": "`${API_URL}/lessons/${lesson.id}/complete`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/LessonTrainerField.tsx",
+      "line": 42,
+      "call": "httpClient.patch",
+      "owner": "{ data }",
+      "target": "`${API_URL}/lessons/${lesson.id}/trainer`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/QuickSlotBooking.tsx",
+      "line": 40,
+      "call": "httpClient.post",
+      "owner": "save",
+      "target": "`${API_URL}/bookings`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/ReplaceHorseAction.tsx",
+      "line": 53,
+      "call": "httpClient.patch",
+      "owner": "save",
+      "target": "`${API_URL}/bookings/${bookingId}/horse`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/TriadBookingModal.tsx",
+      "line": 99,
+      "call": "httpClient.patch",
+      "owner": "save",
+      "target": "`${API_URL}/bookings/${booking.id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/schedule/TriadBookingModal.tsx",
+      "line": 100,
+      "call": "httpClient.post",
+      "owner": "save",
+      "target": "`${API_URL}/bookings`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/settings/Modules.tsx",
+      "line": 74,
+      "call": "httpClient.put",
+      "owner": "{ data: saved }",
+      "target": "`${API_URL}/settings/modules/permissions`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/settings/Modules.tsx",
+      "line": 77,
+      "call": "httpClient.patch",
+      "owner": "save",
+      "target": "`${API_URL}/settings/modules/toggle`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/settings/OperationalReset.tsx",
+      "line": 29,
+      "call": "httpClient.post",
+      "owner": "reset",
+      "target": "`${API_URL}/admin/reset-operational-data`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/settings/RoleAccess.tsx",
+      "line": 85,
+      "call": "httpClient.patch",
+      "owner": "RoleAccessEditor",
+      "target": "`${API_URL}/settings/role-access/TRAINER`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/settings/RoleAccess.tsx",
+      "line": 99,
+      "call": "httpClient.patch",
+      "owner": "RoleAccessEditor",
+      "target": "`${API_URL}/users/${values.userId}/trainer`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/settings/useClubSettings.ts",
+      "line": 33,
+      "call": "httpClient.patch",
+      "owner": "{ data }",
+      "target": "`${API_URL}/settings/${endpoint}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef"
+      ]
+    },
+    {
+      "file": "frontend/src/pages/settings/VkIntegration.tsx",
+      "line": 45,
+      "call": "httpClient.post",
+      "owner": "{ data }",
+      "target": "`${API_URL}/settings/vk/check`",
+      "feedbackEvidence": [
+        "message.success",
+        "setStatus"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/settings/VkIntegration.tsx",
+      "line": 48,
+      "call": "httpClient.patch",
+      "owner": "{ data }",
+      "target": "`${API_URL}/settings/vk`",
+      "feedbackEvidence": [
+        "message.success",
+        "setStatus"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stable/boarding.tsx",
+      "line": 18,
+      "call": "httpClient.post",
+      "owner": "AddService",
+      "target": "`${API_URL}/boarding/logs`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stable/horse-status.tsx",
+      "line": 16,
+      "call": "httpClient.patch",
+      "owner": "HorseStatusEditor",
+      "target": "`${API_URL}/horses/${horse.id}`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/stable/vet-record-form.tsx",
+      "line": 34,
+      "call": "httpClient.patch",
+      "owner": "VetRecordForm",
+      "target": "`${API_URL}/vet/records/${record.id}`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/stable/vet-record-form.tsx",
+      "line": 35,
+      "call": "httpClient.post",
+      "owner": "VetRecordForm",
+      "target": "`${API_URL}/vet/records/batch`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/stable/vet-record-form.tsx",
+      "line": 35,
+      "call": "httpClient.post",
+      "owner": "VetRecordForm",
+      "target": "`${API_URL}/vet/records`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/stable/vet-records.tsx",
+      "line": 27,
+      "call": "httpClient.patch",
+      "owner": "HealthEditor",
+      "target": "`${API_URL}/vet/horses/${horse.id}/health-status`",
+      "feedbackEvidence": [
+        "message.success",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stable/vet-records.tsx",
+      "line": 94,
+      "call": "httpClient.delete",
+      "owner": "remove",
+      "target": "`${API_URL}/vet/records/${r.id}`",
+      "feedbackEvidence": [
+        "message.success",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stable/vet.tsx",
+      "line": 37,
+      "call": "httpClient.patch",
+      "owner": "VetEntry",
+      "target": "`${API_URL}/vet/events/${event.id}/complete`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/stable/vet.tsx",
+      "line": 38,
+      "call": "httpClient.post",
+      "owner": "VetEntry",
+      "target": "`${API_URL}/vet/events`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/staff/forms.tsx",
+      "line": 67,
+      "call": "httpClient.patch",
+      "owner": "ProfileModal",
+      "target": "`${API_URL}/staff/${staff.id}`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/forms.tsx",
+      "line": 67,
+      "call": "httpClient.post",
+      "owner": "ProfileModal",
+      "target": "`${API_URL}/staff`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/forms.tsx",
+      "line": 184,
+      "call": "httpClient.post",
+      "owner": "ShiftModal",
+      "target": "`${API_URL}/staff/shifts`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/forms.tsx",
+      "line": 190,
+      "call": "httpClient.patch",
+      "owner": "ShiftModal",
+      "target": "`${API_URL}/staff/shifts/${shift.id}`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/forms.tsx",
+      "line": 190,
+      "call": "httpClient.post",
+      "owner": "ShiftModal",
+      "target": "`${API_URL}/staff/shifts`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/forms.tsx",
+      "line": 219,
+      "call": "httpClient.post",
+      "owner": "AdjustmentModal",
+      "target": "`${API_URL}/payroll/calculations`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/forms.tsx",
+      "line": 228,
+      "call": "httpClient.post",
+      "owner": "PayoutModal",
+      "target": "`${API_URL}/payroll/payout`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/index.tsx",
+      "line": 136,
+      "call": "httpClient.post",
+      "owner": "reopen",
+      "target": "`${API_URL}/payroll/calculations/${row.id}/reopen`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/index.tsx",
+      "line": 139,
+      "call": "httpClient.patch",
+      "owner": "complete",
+      "target": "`${API_URL}/staff/shifts/${shift.id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/index.tsx",
+      "line": 143,
+      "call": "httpClient.delete",
+      "owner": "remove",
+      "target": "`${API_URL}/staff/shifts/${shift.id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/index.tsx",
+      "line": 148,
+      "call": "httpClient.post",
+      "owner": "saved",
+      "target": "`${API_URL}/payroll/calculations`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/index.tsx",
+      "line": 209,
+      "call": "httpClient.patch",
+      "owner": "StaffPage",
+      "target": "`${API_URL}/staff/${row.id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/index.tsx",
+      "line": 214,
+      "call": "httpClient.post",
+      "owner": "StaffPage",
+      "target": "`${API_URL}/shifts/${row.shifts?.length ? 'end' : 'start'}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/index.tsx",
+      "line": 215,
+      "call": "httpClient.post",
+      "owner": "StaffPage",
+      "target": "`${API_URL}/staff/${row.id}/archive`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/TrainerStatements.tsx",
+      "line": 58,
+      "call": "httpClient.patch",
+      "owner": "confirm",
+      "target": "`${API_URL}/payroll/statements/${confirmation.row.id}/${confirmation.pay ? 'pay' : 'approve'}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/TrainerStatements.tsx",
+      "line": 70,
+      "call": "httpClient.post",
+      "owner": "TrainerStatements",
+      "target": "`${API_URL}/payroll/statements/generate`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/staff/WeekTemplateDrawer.tsx",
+      "line": 29,
+      "call": "httpClient.post",
+      "owner": "WeekTemplateDrawer",
+      "target": "`${API_URL}/staff/shifts`",
+      "feedbackEvidence": [
+        "StableEntryModal"
+      ],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/stalls/buildings.tsx",
+      "line": 72,
+      "call": "httpClient.patch",
+      "owner": "{ data }",
+      "target": "`${API_URL}/stalls/layout`",
+      "feedbackEvidence": [
+        "message.success",
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/buildings.tsx",
+      "line": 165,
+      "call": "httpClient.post",
+      "owner": "PlaceInSlot",
+      "target": "`${API_URL}/stalls`",
+      "feedbackEvidence": [
+        "message.success",
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/buildings.tsx",
+      "line": 182,
+      "call": "httpClient.delete",
+      "owner": "BuildingSettings",
+      "target": "`${API_URL}/stable-buildings/${b.id}`",
+      "feedbackEvidence": [
+        "message.success",
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/buildings.tsx",
+      "line": 193,
+      "call": "httpClient.post",
+      "owner": "BuildingForm",
+      "target": "`${API_URL}/stable-buildings`",
+      "feedbackEvidence": [
+        "message.success",
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/buildings.tsx",
+      "line": 193,
+      "call": "httpClient.patch",
+      "owner": "BuildingForm",
+      "target": "`${API_URL}/stable-buildings/${building.id}`",
+      "feedbackEvidence": [
+        "message.success",
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/card.tsx",
+      "line": 55,
+      "call": "httpClient.patch",
+      "owner": "save",
+      "target": "`${API_URL}/stalls/${stall.id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/delete.tsx",
+      "line": 21,
+      "call": "httpClient.delete",
+      "owner": "StallDeleteAction",
+      "target": "`${API_URL}/stalls/${id}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/map.tsx",
+      "line": 116,
+      "call": "httpClient.patch",
+      "owner": "assign",
+      "target": "`${API_URL}/stalls/${stall.id}/assign`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/StallRiskSettings.tsx",
+      "line": 26,
+      "call": "httpClient.patch",
+      "owner": "{ data }",
+      "target": "`${API_URL}/settings/stall-risk`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/transfer.tsx",
+      "line": 29,
+      "call": "httpClient.post",
+      "owner": "StallTransfer",
+      "target": "`${API_URL}/stalls/transfer/preview`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/stalls/transfer.tsx",
+      "line": 45,
+      "call": "httpClient.post",
+      "owner": "submit",
+      "target": "`${API_URL}/stalls/transfer`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/trainers/TrainerAccount.tsx",
+      "line": 38,
+      "call": "httpClient.post",
+      "owner": "AccountDrawer",
+      "target": "`${API_URL}/trainers/${trainer.id}/account`",
+      "feedbackEvidence": [
+        "successMessage",
+        "StableEntryModal"
+      ],
+      "pendingEvidence": [
+        "loading="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/LessonActionsDrawer.tsx",
+      "line": 41,
+      "call": "tmaRequest",
+      "owner": "request",
+      "target": "`lessons/${lessonId}/${path}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/LessonActionsDrawer.tsx",
+      "line": 42,
+      "call": "httpClient.request",
+      "owner": "request",
+      "target": "{ url: `${API_URL}/lessons/${lessonId}/${path}`, method, data: body, signal }",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/quickTrainerBooking.ts",
+      "line": 47,
+      "call": "tmaRequest",
+      "owner": "quickRequest",
+      "target": "`quick-booking/${path}`",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/workspace/quickTrainerBooking.ts",
+      "line": 49,
+      "call": "httpClient.post",
+      "owner": "quickRequest",
+      "target": "url",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/workspace/QuickTrainerBookingDrawer.tsx",
+      "line": 65,
+      "call": "quickRequest",
+      "owner": "QuickTrainerBookingDrawer",
+      "target": "`context?date=${encodeURIComponent(date)}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/QuickTrainerBookingDrawer.tsx",
+      "line": 77,
+      "call": "quickRequest",
+      "owner": "timer",
+      "target": "`clients?search=${encodeURIComponent(query)}`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/QuickTrainerBookingDrawer.tsx",
+      "line": 90,
+      "call": "quickRequest",
+      "owner": "value",
+      "target": "'clients/quick'",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/QuickTrainerBookingDrawer.tsx",
+      "line": 101,
+      "call": "quickRequest",
+      "owner": "save",
+      "target": "'lessons'",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/TrainerBoard.tsx",
+      "line": 40,
+      "call": "tmaRequest",
+      "owner": "mark",
+      "target": "`lessons/${lesson.id}/trainer-status`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/TrainerBoard.tsx",
+      "line": 41,
+      "call": "httpClient.patch",
+      "owner": "mark",
+      "target": "`${API_URL}/lessons/${lesson.id}/trainer-status`",
+      "feedbackEvidence": [
+        "message.success"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/pages/workspace/useQuickBookingPermissions.ts",
+      "line": 9,
+      "call": "quickRequest",
+      "owner": "useQuickBookingPermissions",
+      "target": "'permissions'",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/pages/workspace/useWorkspace.ts",
+      "line": 12,
+      "call": "tmaRequest",
+      "owner": "request",
+      "target": "`workspace/${path}`",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/tma/api.ts",
+      "line": 37,
+      "call": "fetch",
+      "owner": "response",
+      "target": "`${getApiBaseUrl()}/tma/${path}`",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    },
+    {
+      "file": "frontend/src/tma/TrainerScheduleView.tsx",
+      "line": 90,
+      "call": "tmaRequest",
+      "owner": "TrainerSchedule",
+      "target": "`${all ? 'admin/schedule' : 'schedule'}?date=${key}`",
+      "feedbackEvidence": [
+        "message.success",
+        "setStatus"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/tma/TrainerScheduleView.tsx",
+      "line": 104,
+      "call": "tmaRequest",
+      "owner": "TrainerSchedule",
+      "target": "'horses'",
+      "feedbackEvidence": [
+        "message.success",
+        "setStatus"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/tma/TrainerScheduleView.tsx",
+      "line": 138,
+      "call": "tmaRequest",
+      "owner": "save",
+      "target": "`lessons/${lesson.id}/${action}`",
+      "feedbackEvidence": [
+        "message.success",
+        "setStatus"
+      ],
+      "pendingEvidence": [
+        "useRef",
+        "loading=",
+        "disabled="
+      ]
+    },
+    {
+      "file": "frontend/src/tma/useTelegramWebApp.ts",
+      "line": 93,
+      "call": "tmaRequest",
+      "owner": "result",
+      "target": "'bootstrap'",
+      "feedbackEvidence": [],
+      "pendingEvidence": []
+    }
+  ],
+  "backend": [
+    {
+      "file": "backend/src/arenas/arenas.service.ts",
+      "line": 32,
+      "exception": "NotFoundException",
+      "message": "'Манеж не найден'"
+    },
+    {
+      "file": "backend/src/arenas/arenas.service.ts",
+      "line": 63,
+      "exception": "BadRequestException",
+      "message": "'Параметры доступности или вместимости противоречат друг другу'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 37,
+      "exception": "UnauthorizedException",
+      "message": "'Неверный email или пароль'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 46,
+      "exception": "UnauthorizedException",
+      "message": "'Неверный email или пароль'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 63,
+      "exception": "UnauthorizedException",
+      "message": "'Демо-аккаунт недоступен'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 85,
+      "exception": "UnauthorizedException",
+      "message": "'Сессия недоступна. Войдите снова'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 88,
+      "exception": "UnauthorizedException",
+      "message": "'Недействительная сессия. Войдите снова'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 90,
+      "exception": "UnauthorizedException",
+      "message": "'Недействительная сессия. Войдите снова'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 95,
+      "exception": "UnauthorizedException",
+      "message": "'Сессия отозвана. Войдите снова'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 104,
+      "exception": "BadRequestException",
+      "message": "'Пароль не должен превышать 72 байта UTF-8'"
+    },
+    {
+      "file": "backend/src/auth/auth.service.ts",
+      "line": 114,
+      "exception": "ConflictException",
+      "message": "'Пользователь с таким email уже существует'"
+    },
+    {
+      "file": "backend/src/auth/decorators/current-user.decorator.ts",
+      "line": 8,
+      "exception": "UnauthorizedException",
+      "message": "(framework default)"
+    },
+    {
+      "file": "backend/src/auth/module-access.guard.ts",
+      "line": 30,
+      "exception": "ForbiddenException",
+      "message": "'Требуется авторизация'"
+    },
+    {
+      "file": "backend/src/auth/module-access.guard.ts",
+      "line": 34,
+      "exception": "ForbiddenException",
+      "message": "'Модуль временно отключен в настройках клуба'"
+    },
+    {
+      "file": "backend/src/auth/module-access.guard.ts",
+      "line": 37,
+      "exception": "ForbiddenException",
+      "message": "'У вашей роли нет доступа к этому разделу'"
+    },
+    {
+      "file": "backend/src/auth/module-access.guard.ts",
+      "line": 39,
+      "exception": "ForbiddenException",
+      "message": "'Недостаточно прав для редактирования'"
+    },
+    {
+      "file": "backend/src/auth/role-access.guard.ts",
+      "line": 16,
+      "exception": "ForbiddenException",
+      "message": "'У вашей роли нет доступа к этому действию'"
+    },
+    {
+      "file": "backend/src/auth/role-access.service.ts",
+      "line": 21,
+      "exception": "BadRequestException",
+      "message": "'Права администратора и менеджера закреплены системной политикой'"
+    },
+    {
+      "file": "backend/src/auth/role-access.service.ts",
+      "line": 22,
+      "exception": "BadRequestException",
+      "message": "'Редактирование журнала требует права просмотра'"
+    },
+    {
+      "file": "backend/src/auth/role-access.ts",
+      "line": 16,
+      "exception": "ForbiddenException",
+      "message": "'Недостаточно прав для замены лошади'"
+    },
+    {
+      "file": "backend/src/auth/role-access.ts",
+      "line": 19,
+      "exception": "ForbiddenException",
+      "message": "'Вы можете заменять лошадей только в своих занятиях'"
+    },
+    {
+      "file": "backend/src/auth/strategies/jwt.strategy.ts",
+      "line": 36,
+      "exception": "UnauthorizedException",
+      "message": "'Недействительная сессия. Войдите снова'"
+    },
+    {
+      "file": "backend/src/auth/strategies/jwt.strategy.ts",
+      "line": 37,
+      "exception": "UnauthorizedException",
+      "message": "'Сессия истекла. Войдите снова'"
+    },
+    {
+      "file": "backend/src/auth/strategies/jwt.strategy.ts",
+      "line": 41,
+      "exception": "UnauthorizedException",
+      "message": "'Сессия отозвана. Войдите снова'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 11,
+      "exception": "ServiceUnavailableException",
+      "message": "'VK Mini App не настроено'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 14,
+      "exception": "UnauthorizedException",
+      "message": "'Параметры запуска VK содержат повторы'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 18,
+      "exception": "UnauthorizedException",
+      "message": "'Не удалось проверить подпись VK. Откройте приложение заново'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 22,
+      "exception": "UnauthorizedException",
+      "message": "'Недействительные параметры запуска VK. Откройте приложение заново'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 39,
+      "exception": "UnauthorizedException",
+      "message": "'Доступ отключён'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 40,
+      "exception": "ForbiddenException",
+      "message": "'Карточка тренера не привязана'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 42,
+      "exception": "ForbiddenException",
+      "message": "'Расписание недоступно для вашей роли'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 54,
+      "exception": "UnauthorizedException",
+      "message": "'Профиль в архиве'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 63,
+      "exception": "BadRequestException",
+      "message": "'Разрешите VK передать номер телефона'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 66,
+      "exception": "ServiceUnavailableException",
+      "message": "'VK Mini App не настроено'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 70,
+      "exception": "UnauthorizedException",
+      "message": "'Не удалось проверить номер VK. Повторите запрос номера'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 89,
+      "exception": "BadRequestException",
+      "message": "'Номер VK не найден в CRM. Передайте VK ID администратору клуба'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 90,
+      "exception": "ConflictException",
+      "message": "'Номер указан в нескольких профилях. Обратитесь к администратору'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 95,
+      "exception": "ConflictException",
+      "message": "'Профиль недоступен'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 97,
+      "exception": "ConflictException",
+      "message": "'Профиль уже связан с другим VK аккаунтом'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 103,
+      "exception": "UnauthorizedException",
+      "message": "'Доступ отключён'"
+    },
+    {
+      "file": "backend/src/auth/vk-mini-app.service.ts",
+      "line": 105,
+      "exception": "ConflictException",
+      "message": "'Профиль уже связан с другим VK аккаунтом'"
+    },
+    {
+      "file": "backend/src/boarding/boarding.service.ts",
+      "line": 19,
+      "exception": "BadRequestException",
+      "message": "'Начало периода должно быть раньше окончания'"
+    },
+    {
+      "file": "backend/src/boarding/boarding.service.ts",
+      "line": 78,
+      "exception": "ConflictException",
+      "message": "'Этот запрос уже использован для другой услуги'"
+    },
+    {
+      "file": "backend/src/boarding/boarding.service.ts",
+      "line": 84,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/boarding/boarding.service.ts",
+      "line": 86,
+      "exception": "BadRequestException",
+      "message": "'Выполненная услуга не может быть в будущем'"
+    },
+    {
+      "file": "backend/src/boarding/boarding.service.ts",
+      "line": 89,
+      "exception": "ConflictException",
+      "message": "'Для платной услуги нужен действующий частный постой с владельцем'"
+    },
+    {
+      "file": "backend/src/boarding/vet-calendar.service.ts",
+      "line": 38,
+      "exception": "BadRequestException",
+      "message": "'Выполненная процедура не может быть в будущем'"
+    },
+    {
+      "file": "backend/src/boarding/vet-calendar.service.ts",
+      "line": 51,
+      "exception": "NotFoundException",
+      "message": "'Процедура не найдена'"
+    },
+    {
+      "file": "backend/src/boarding/vet-calendar.service.ts",
+      "line": 68,
+      "exception": "BadRequestException",
+      "message": "'Следующая процедура должна быть позже выполненной'"
+    },
+    {
+      "file": "backend/src/boarding/vet-calendar.service.ts",
+      "line": 72,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 30,
+      "exception": "BadRequestException",
+      "message": "'Начало периода позже окончания'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 43,
+      "exception": "BadRequestException",
+      "message": "'Выполненная процедура не может быть в будущем'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 46,
+      "exception": "BadRequestException",
+      "message": "'Следующая процедура должна быть позже выполненной'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 52,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 64,
+      "exception": "BadRequestException",
+      "message": "'Массовая запись доступна для вакцинации и дегельминтизации'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 74,
+      "exception": "BadRequestException",
+      "message": "'Обязательные поля нельзя очищать'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 77,
+      "exception": "NotFoundException",
+      "message": "'Ветзапись не найдена'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 86,
+      "exception": "NotFoundException",
+      "message": "'Ветзапись не найдена'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 91,
+      "exception": "BadRequestException",
+      "message": "'Срок карантина доступен только для карантина'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 92,
+      "exception": "BadRequestException",
+      "message": "'Срок карантина не может быть в прошлом'"
+    },
+    {
+      "file": "backend/src/boarding/vet-record.service.ts",
+      "line": 118,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 74,
+      "exception": "NotFoundException",
+      "message": "'Договор постоя не найден'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 78,
+      "exception": "ConflictException",
+      "message": "'Освободить денник можно только по текущему активному или приостановленному договору'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 124,
+      "exception": "NotFoundException",
+      "message": "'Договор постоя не найден'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 161,
+      "exception": "NotFoundException",
+      "message": "'Договор постоя не найден'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 162,
+      "exception": "ConflictException",
+      "message": "'Используйте отмену договора с выбором возврата'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 196,
+      "exception": "BadRequestException",
+      "message": "'Укажите стоимость частного постоя'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 211,
+      "exception": "BadRequestException",
+      "message": "'Дата окончания должна быть позже даты начала'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 220,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 221,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 222,
+      "exception": "NotFoundException",
+      "message": "'Денник не найден'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 223,
+      "exception": "ConflictException",
+      "message": "'Выбранный денник недоступен'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 233,
+      "exception": "ConflictException",
+      "message": "'У лошади уже есть пересекающийся договор постоя'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 236,
+      "exception": "ConflictException",
+      "message": "'Денник уже занят на выбранный период'"
+    },
+    {
+      "file": "backend/src/boarding-contracts/boarding-contracts.service.ts",
+      "line": 242,
+      "exception": "BadRequestException",
+      "message": "message"
+    },
+    {
+      "file": "backend/src/bookings/booking-lifecycle.service.ts",
+      "line": 26,
+      "exception": "NotFoundException",
+      "message": "'Бронирование не найдено'"
+    },
+    {
+      "file": "backend/src/bookings/booking-lifecycle.service.ts",
+      "line": 41,
+      "exception": "ForbiddenException",
+      "message": "'Для возврата требуется пользователь'"
+    },
+    {
+      "file": "backend/src/bookings/booking-rules.service.ts",
+      "line": 38,
+      "exception": "BadRequestException",
+      "message": "'Время окончания должно быть позже времени начала'"
+    },
+    {
+      "file": "backend/src/bookings/booking-rules.service.ts",
+      "line": 43,
+      "exception": "BadRequestException",
+      "message": "'Некорректный часовой пояс клуба или дата'"
+    },
+    {
+      "file": "backend/src/bookings/booking-rules.service.ts",
+      "line": 70,
+      "exception": "BadRequestException",
+      "message": "`Лошадь «${horse.name}» ${horse.healthStatus === 'QUARANTINE' ? 'на карантине' : horse.healthStatus === 'TREATMENT' ? 'на лечении' : 'выбыла'}: назначение на тренировку запрещено`"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 56,
+      "exception": "ForbiddenException",
+      "message": "'Вы можете заменять лошадей только в своих занятиях'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 62,
+      "exception": "NotFoundException",
+      "message": "'Бронирование не найдено'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 82,
+      "exception": "NotFoundException",
+      "message": "'Бронирование не найдено'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 111,
+      "exception": "ForbiddenException",
+      "message": "'Можно менять только свои занятия'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 115,
+      "exception": "ForbiddenException",
+      "message": "'Недостаточно прав для изменения занятия'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 135,
+      "exception": "NotFoundException",
+      "message": "'Бронирование не найдено'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 145,
+      "exception": "BadRequestException",
+      "message": "'Укажите корректный интервал с часовым поясом'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 148,
+      "exception": "BadRequestException",
+      "message": "'Некорректный тип услуги или стоимость'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 212,
+      "exception": "BadRequestException",
+      "message": "'Укажите интервал с часовым поясом длительностью не более 62 дней'"
+    },
+    {
+      "file": "backend/src/bookings/bookings.service.ts",
+      "line": 244,
+      "exception": "NotFoundException",
+      "message": "'Услуга не найдена'"
+    },
+    {
+      "file": "backend/src/clients/clients.service.ts",
+      "line": 118,
+      "exception": "BadRequestException",
+      "message": "'Некорректный интервал занятия'"
+    },
+    {
+      "file": "backend/src/clients/clients.service.ts",
+      "line": 120,
+      "exception": "NotFoundException",
+      "message": "'Услуга не найдена'"
+    },
+    {
+      "file": "backend/src/clients/clients.service.ts",
+      "line": 137,
+      "exception": "BadRequestException",
+      "message": "'Медицинские сведения отключены до оформления отдельного письменного согласия'"
+    },
+    {
+      "file": "backend/src/clients/clients.service.ts",
+      "line": 188,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/clients/clients.service.ts",
+      "line": 210,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/clients/clients.service.ts",
+      "line": 229,
+      "exception": "BadRequestException",
+      "message": "'Введите имя клиента'"
+    },
+    {
+      "file": "backend/src/clients/clients.service.ts",
+      "line": 296,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/common/archive-transaction.ts",
+      "line": 14,
+      "exception": "ConflictException",
+      "message": "'История изменилась. Обновите карточку и повторите действие'"
+    },
+    {
+      "file": "backend/src/common/bot-schedule/trainer-schedule-bot.service.ts",
+      "line": 17,
+      "exception": "BadRequestException",
+      "message": "'Некорректная дата расписания'"
+    },
+    {
+      "file": "backend/src/common/bot-schedule/trainer-schedule-bot.service.ts",
+      "line": 60,
+      "exception": "ForbiddenException",
+      "message": "SCHEDULE_ACCESS_DENIED"
+    },
+    {
+      "file": "backend/src/common/bot-schedule/trainer-schedule-bot.service.ts",
+      "line": 66,
+      "exception": "ForbiddenException",
+      "message": "SCHEDULE_ACCESS_DENIED"
+    },
+    {
+      "file": "backend/src/common/bot-schedule/trainer-schedule-bot.service.ts",
+      "line": 78,
+      "exception": "ForbiddenException",
+      "message": "SCHEDULE_ACCESS_DENIED"
+    },
+    {
+      "file": "backend/src/common/bot-schedule/trainer-schedule-bot.service.ts",
+      "line": 84,
+      "exception": "ForbiddenException",
+      "message": "SCHEDULE_ACCESS_DENIED"
+    },
+    {
+      "file": "backend/src/common/prisma-errors.ts",
+      "line": 6,
+      "exception": "ConflictException",
+      "message": "`${entityName} с такими уникальными данными уже существует`"
+    },
+    {
+      "file": "backend/src/common/prisma-errors.ts",
+      "line": 7,
+      "exception": "NotFoundException",
+      "message": "`${entityName} не найден`"
+    },
+    {
+      "file": "backend/src/common/prisma-errors.ts",
+      "line": 9,
+      "exception": "ConflictException",
+      "message": "`${entityName} используется в других записях`"
+    },
+    {
+      "file": "backend/src/common/refine.ts",
+      "line": 26,
+      "exception": "BadRequestException",
+      "message": "'_end должен быть больше или равен _start'"
+    },
+    {
+      "file": "backend/src/common/refine.ts",
+      "line": 30,
+      "exception": "BadRequestException",
+      "message": "`Недопустимое поле сортировки: ${sort}`"
+    },
+    {
+      "file": "backend/src/dashboard/dashboard.service.ts",
+      "line": 96,
+      "exception": "InternalServerErrorException",
+      "message": "`Некорректный часовой пояс клуба: ${CLUB_TIME_ZONE}`"
+    },
+    {
+      "file": "backend/src/dashboard/dashboard.service.ts",
+      "line": 104,
+      "exception": "InternalServerErrorException",
+      "message": "'Время закрытия клуба должно быть позже времени открытия'"
+    },
+    {
+      "file": "backend/src/dashboard/dashboard.service.ts",
+      "line": 309,
+      "exception": "InternalServerErrorException",
+      "message": "`Некорректное время ${label} клуба`"
+    },
+    {
+      "file": "backend/src/dashboard/dashboard.service.ts",
+      "line": 316,
+      "exception": "InternalServerErrorException",
+      "message": "`Некорректное время ${label} клуба`"
+    },
+    {
+      "file": "backend/src/demo/demo.config.ts",
+      "line": 13,
+      "exception": "NotFoundException",
+      "message": "(framework default)"
+    },
+    {
+      "file": "backend/src/demo/demo.config.ts",
+      "line": 16,
+      "exception": "ForbiddenException",
+      "message": "'Для демо требуется отдельная база с суффиксом _demo'"
+    },
+    {
+      "file": "backend/src/demo/demo.config.ts",
+      "line": 17,
+      "exception": "ForbiddenException",
+      "message": "'Для демо требуется отдельная база с суффиксом _demo'"
+    },
+    {
+      "file": "backend/src/demo/demo.service.ts",
+      "line": 27,
+      "exception": "ForbiddenException",
+      "message": "'Демо можно инициализировать только в пустой базе'"
+    },
+    {
+      "file": "backend/src/demo/demo.service.ts",
+      "line": 44,
+      "exception": "ForbiddenException",
+      "message": "'База не инициализирована как демо-стенд'"
+    },
+    {
+      "file": "backend/src/health/health.controller.ts",
+      "line": 44,
+      "exception": "ServiceUnavailableException",
+      "message": "{\n        status: 'error',\n        timestamp: new Date().toISOString(),\n        database: 'disconnected',\n      }"
+    },
+    {
+      "file": "backend/src/horse-health-logs/horse-health-logs.service.ts",
+      "line": 49,
+      "exception": "NotFoundException",
+      "message": "'Запись журнала здоровья не найдена'"
+    },
+    {
+      "file": "backend/src/horses/horses.service.ts",
+      "line": 92,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/horses/horses.service.ts",
+      "line": 119,
+      "exception": "BadRequestException",
+      "message": "'Параметры доступности или нагрузки противоречат друг другу'"
+    },
+    {
+      "file": "backend/src/horses/horses.service.ts",
+      "line": 141,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/horses/horses.service.ts",
+      "line": 147,
+      "exception": "ConflictException",
+      "message": "'У лошади есть запланированные занятия. Сначала снимите её с расписания или замените лошадь.'"
+    },
+    {
+      "file": "backend/src/horses/horses.service.ts",
+      "line": 149,
+      "exception": "ConflictException",
+      "message": "'У лошади есть активный договор постоя. Сначала завершите договор постоя.'"
+    },
+    {
+      "file": "backend/src/horses/horses.service.ts",
+      "line": 161,
+      "exception": "ConflictException",
+      "message": "'Связи лошади изменились. Обновите карточку и повторите удаление.'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 21,
+      "exception": "ServiceUnavailableException",
+      "message": "'Приём заявок временно отключён'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 25,
+      "exception": "BadRequestException",
+      "message": "'Текст согласия обновился. Обновите страницу и подтвердите актуальную редакцию'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 30,
+      "exception": "NotFoundException",
+      "message": "'Услуга не найдена'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 96,
+      "exception": "NotFoundException",
+      "message": "'Заявка не найдена'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 97,
+      "exception": "BadRequestException",
+      "message": "'Заявка уже обработана'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 99,
+      "exception": "BadRequestException",
+      "message": "'Выберите услугу для занятия'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 100,
+      "exception": "BadRequestException",
+      "message": "'Для записи на занятие отметьте клиента как всадника'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 119,
+      "exception": "ServiceUnavailableException",
+      "message": "'Сервис занятий недоступен'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 136,
+      "exception": "NotFoundException",
+      "message": "'Заявка не найдена'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 137,
+      "exception": "BadRequestException",
+      "message": "'Заявка уже обработана'"
+    },
+    {
+      "file": "backend/src/leads/leads.service.ts",
+      "line": 142,
+      "exception": "BadRequestException",
+      "message": "'Заявка уже обработана'"
+    },
+    {
+      "file": "backend/src/lessons/lesson-finance.ts",
+      "line": 10,
+      "exception": "BadRequestException",
+      "message": "'Укажите неотрицательную сумму с точностью до копеек'"
+    },
+    {
+      "file": "backend/src/lessons/lesson-finance.ts",
+      "line": 22,
+      "exception": "BadRequestException",
+      "message": "'Выберите наличные или карту'"
+    },
+    {
+      "file": "backend/src/lessons/lesson-finance.ts",
+      "line": 23,
+      "exception": "ForbiddenException",
+      "message": "'Для приёма оплаты требуется пользователь'"
+    },
+    {
+      "file": "backend/src/lessons/lesson-finance.ts",
+      "line": 29,
+      "exception": "ForbiddenException",
+      "message": "'Для приёма оплаты требуется полный доступ к кассе'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.controller.ts",
+      "line": 84,
+      "exception": "BadRequestException",
+      "message": "'Выберите отмену занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 142,
+      "exception": "BadRequestException",
+      "message": "'Продолжительность занятия должна быть положительной'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 195,
+      "exception": "ForbiddenException",
+      "message": "'Доступ изменён. Откройте приложение заново'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 201,
+      "exception": "ForbiddenException",
+      "message": "'Недостаточно прав для изменения расписания'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 205,
+      "exception": "ForbiddenException",
+      "message": "'Можно менять только свои занятия согласно настройкам роли'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 212,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 213,
+      "exception": "ConflictException",
+      "message": "'Переносить можно только запланированные занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 239,
+      "exception": "BadRequestException",
+      "message": "'Укажите существующую дату и время'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 240,
+      "exception": "ConflictException",
+      "message": "'Выберите время в будущем'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 247,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 248,
+      "exception": "ConflictException",
+      "message": "'Переносить можно только запланированные занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 260,
+      "exception": "BadRequestException",
+      "message": "'Некорректная дата'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 282,
+      "exception": "ConflictException",
+      "message": "'Переносить можно только запланированные занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 283,
+      "exception": "BadRequestException",
+      "message": "'В группе заменяйте лошадь отдельно для каждого участника'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 287,
+      "exception": "ConflictException",
+      "message": "'Абонемент участника недоступен на новое время занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 292,
+      "exception": "ConflictException",
+      "message": "error.message"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 303,
+      "exception": "BadRequestException",
+      "message": "'Укажите положительную длительность занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 309,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 322,
+      "exception": "ConflictException",
+      "message": "'Переносить можно только запланированные занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 323,
+      "exception": "ConflictException",
+      "message": "'Манеж недоступен на новое время занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 352,
+      "exception": "ForbiddenException",
+      "message": "'Создание записей в расписании запрещено настройками роли'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 354,
+      "exception": "ForbiddenException",
+      "message": "'Профиль пользователя не привязан к тренеру'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 355,
+      "exception": "ForbiddenException",
+      "message": "'Тренер может создавать записи только в своё расписание'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 358,
+      "exception": "ForbiddenException",
+      "message": "'Тренер не может указывать финансовые параметры оплаты при записи'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 362,
+      "exception": "BadRequestException",
+      "message": "'Укажите тренера'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 364,
+      "exception": "BadRequestException",
+      "message": "'Передайте участников либо в participants, либо в устаревших полях clientId/horseId/membershipId'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 367,
+      "exception": "BadRequestException",
+      "message": "'membershipId можно передать только вместе с clientId'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 370,
+      "exception": "BadRequestException",
+      "message": "'horseId можно передать только вместе с clientId'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 379,
+      "exception": "BadRequestException",
+      "message": "'Стоимость и предоплату укажите для одного участника без абонемента'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 383,
+      "exception": "BadRequestException",
+      "message": "'Один клиент не может быть добавлен в занятие дважды'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 389,
+      "exception": "BadRequestException",
+      "message": "'Одна лошадь не может быть назначена нескольким участникам занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 399,
+      "exception": "NotFoundException",
+      "message": "'Услуга не найдена'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 402,
+      "exception": "InternalServerErrorException",
+      "message": "'Для услуги указана некорректная вместимость'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 405,
+      "exception": "BadRequestException",
+      "message": "`Для услуги разрешено не более ${service.maxCapacity} участников`"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 409,
+      "exception": "BadRequestException",
+      "message": "'Количество участников должно быть от 1 до 100'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 410,
+      "exception": "BadRequestException",
+      "message": "'Для группового мероприятия укажите одного организатора без абонемента'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 414,
+      "exception": "BadRequestException",
+      "message": "'Предоплата не может превышать стоимость'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 415,
+      "exception": "BadRequestException",
+      "message": "'Выберите способ предоплаты'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 422,
+      "exception": "NotFoundException",
+      "message": "'Манеж не найден'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 423,
+      "exception": "ConflictException",
+      "message": "`Манеж \"${arena.name}\" недоступен`"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 425,
+      "exception": "BadRequestException",
+      "message": "`Вместимость манежа \"${arena.name}\" — ${arena.capacity} участников`"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 431,
+      "exception": "InternalServerErrorException",
+      "message": "'Для услуги указана некорректная продолжительность'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 442,
+      "exception": "BadRequestException",
+      "message": "'Услуга не допускает оплату абонементом'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 446,
+      "exception": "BadRequestException",
+      "message": "'Абонемент не принадлежит участнику'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 448,
+      "exception": "BadRequestException",
+      "message": "'Абонемент не подходит для выбранной услуги'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 450,
+      "exception": "BadRequestException",
+      "message": "'Абонемент недоступен на время занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 531,
+      "exception": "BadRequestException",
+      "message": "'Выберите период не более 93 дней'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 533,
+      "exception": "BadRequestException",
+      "message": "'Параметр from должен быть раньше параметра to'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 555,
+      "exception": "BadRequestException",
+      "message": "'Параметр from должен быть раньше параметра to'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 601,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 609,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 623,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 624,
+      "exception": "ConflictException",
+      "message": "'Занятие отменено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 625,
+      "exception": "ConflictException",
+      "message": "'Оплатить абонементом можно только неоплаченное занятие'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 626,
+      "exception": "BadRequestException",
+      "message": "'Услуга не допускает оплату абонементом'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 627,
+      "exception": "BadRequestException",
+      "message": "'Для оплаты абонементом требуется занятие с одним участником'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 630,
+      "exception": "ConflictException",
+      "message": "'У занятия уже есть оплата'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 632,
+      "exception": "BadRequestException",
+      "message": "'Абонемент не принадлежит клиенту занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 637,
+      "exception": "BadRequestException",
+      "message": "'Абонемент недоступен для занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 638,
+      "exception": "BadRequestException",
+      "message": "'Абонемент предназначен для другой услуги'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 657,
+      "exception": "BadRequestException",
+      "message": "'Укажите причину отвязки абонемента'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 660,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 662,
+      "exception": "NotFoundException",
+      "message": "'Участник занятия не найден'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 664,
+      "exception": "ConflictException",
+      "message": "'Участник также оплачен деньгами. Сначала согласуйте способ оплаты'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 705,
+      "exception": "BadRequestException",
+      "message": "'Тренеру доступны только отметки проведения и неявки'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 708,
+      "exception": "BadRequestException",
+      "message": "'Недопустимый статус занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 727,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 730,
+      "exception": "ForbiddenException",
+      "message": "'Требуется пользователь'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 732,
+      "exception": "ConflictException",
+      "message": "'Отменять можно только запланированные занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 733,
+      "exception": "BadRequestException",
+      "message": "'Укажите причину отмены'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 735,
+      "exception": "ConflictException",
+      "message": "'Для возврата оплаты откройте полную CRM'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 740,
+      "exception": "ForbiddenException",
+      "message": "'Можно отмечать только свои занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 742,
+      "exception": "ConflictException",
+      "message": "'Занятие уже отмечено. Обратитесь к администратору'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 748,
+      "exception": "ForbiddenException",
+      "message": "'Можно менять только свои занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 753,
+      "exception": "ForbiddenException",
+      "message": "'Недостаточно прав для изменения занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 763,
+      "exception": "ConflictException",
+      "message": "'Отменённое занятие нельзя перевести в другой статус'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 797,
+      "exception": "ConflictException",
+      "message": "'Занятие уже оплачено деньгами: сначала согласуйте способ оплаты'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 835,
+      "exception": "BadRequestException",
+      "message": "'Оплата доступна при завершении занятия'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 847,
+      "exception": "BadRequestException",
+      "message": "'Выберите способ доплаты'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 848,
+      "exception": "BadRequestException",
+      "message": "'Укажите приём доплаты'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 850,
+      "exception": "BadRequestException",
+      "message": "'Доплата не может превышать остаток'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 891,
+      "exception": "BadRequestException",
+      "message": "'Участник для предоплаты не найден'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 963,
+      "exception": "ConflictException",
+      "message": "'Лошадь уже забронирована на это время'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 982,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1001,
+      "exception": "BadRequestException",
+      "message": "`Лошадь «${horse.name}» на лечении, карантине или выбыла: тренировка запрещена`"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1002,
+      "exception": "ConflictException",
+      "message": "`Лошадь \"${horse.name}\" недоступна`"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1004,
+      "exception": "ConflictException",
+      "message": "`Превышен суточный лимит нагрузки лошади \"${horse.name}\": ` +\r\n          `занято ${usedMinutes} из ${horse.maxDailyMinutes} мин.`"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1025,
+      "exception": "InternalServerErrorException",
+      "message": "'Расписание клуба не настроено'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1052,
+      "exception": "BadRequestException",
+      "message": "'Клуб закрыт в выбранное время/день'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1066,
+      "exception": "InternalServerErrorException",
+      "message": "'Некорректно настроены выходные дни клуба'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1076,
+      "exception": "InternalServerErrorException",
+      "message": "'Некорректно настроены часы работы клуба'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1087,
+      "exception": "InternalServerErrorException",
+      "message": "'Некорректный формат времени клуба'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1096,
+      "exception": "BadRequestException",
+      "message": "'Дата должна иметь формат YYYY-MM-DD'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1105,
+      "exception": "BadRequestException",
+      "message": "'Указана некорректная дата'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1174,
+      "exception": "BadRequestException",
+      "message": "errorMessage"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1185,
+      "exception": "BadRequestException",
+      "message": "'Время окончания должно быть позже времени начала'"
+    },
+    {
+      "file": "backend/src/lessons/lessons.service.ts",
+      "line": 1208,
+      "exception": "InternalServerErrorException",
+      "message": "'Транзакция не была выполнена'"
+    },
+    {
+      "file": "backend/src/lessons/trainer-lock.ts",
+      "line": 10,
+      "exception": "BadRequestException",
+      "message": "trainerLockedMessage"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 120,
+      "exception": "NotFoundException",
+      "message": "'Бронирование не найдено'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 122,
+      "exception": "ConflictException",
+      "message": "'Для самостоятельной записи используйте журнал LedgerTransaction'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 124,
+      "exception": "ForbiddenException",
+      "message": "'Занятие другого тренера'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 125,
+      "exception": "ConflictException",
+      "message": "'Занятие отменено'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 126,
+      "exception": "ConflictException",
+      "message": "'Занятие ещё не началось'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 128,
+      "exception": "ConflictException",
+      "message": "'Для самостоятельной записи используйте журнал LedgerTransaction'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 194,
+      "exception": "NotFoundException",
+      "message": "'Абонемент не найден'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 198,
+      "exception": "ForbiddenException",
+      "message": "'Клиент не имеет доступа к абонементу'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 207,
+      "exception": "ConflictException",
+      "message": "'Занятие уже списано с абонемента'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 214,
+      "exception": "ConflictException",
+      "message": "'Абонемент недоступен для списания в прежнем журнале занятий'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 217,
+      "exception": "ConflictException",
+      "message": "'На абонементе не осталось занятий'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 220,
+      "exception": "ConflictException",
+      "message": "'Срок действия абонемента истёк'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 223,
+      "exception": "ConflictException",
+      "message": "'Срок действия абонемента ещё не начался'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 240,
+      "exception": "ConflictException",
+      "message": "'Абонемент недоступен для списания'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 273,
+      "exception": "NotFoundException",
+      "message": "'Абонемент не найден'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 286,
+      "exception": "ConflictException",
+      "message": "'Нельзя вернуть занятие без предыдущего списания'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 302,
+      "exception": "ConflictException",
+      "message": "'Занятие уже возвращено на абонемент'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 342,
+      "exception": "InternalServerErrorException",
+      "message": "'Не удалось получить время базы данных'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 364,
+      "exception": "InternalServerErrorException",
+      "message": "'Транзакция не была выполнена'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 380,
+      "exception": "ConflictException",
+      "message": "'Операция данного типа для этого занятия уже зафиксирована в абонементе'"
+    },
+    {
+      "file": "backend/src/memberships/membership-ledger.service.ts",
+      "line": 415,
+      "exception": "BadRequestException",
+      "message": "'Причина операции обязательна'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 95,
+      "exception": "NotFoundException",
+      "message": "'Абонемент не найден'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 115,
+      "exception": "ConflictException",
+      "message": "'Ключ продажи уже использован с другими данными'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 126,
+      "exception": "ForbiddenException",
+      "message": "'Для продажи с оплатой требуется полный доступ к кассе'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 130,
+      "exception": "BadRequestException",
+      "message": "'Сначала восстановите клиента из архива'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 131,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 134,
+      "exception": "NotFoundException",
+      "message": "'Тариф не найден'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 137,
+      "exception": "NotFoundException",
+      "message": "'Услуга не найдена'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 138,
+      "exception": "BadRequestException",
+      "message": "'Услуга недоступна по абонементу'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 141,
+      "exception": "BadRequestException",
+      "message": "'Укажите количество занятий от 1 до 10000'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 144,
+      "exception": "BadRequestException",
+      "message": "'Укажите будущую дату окончания'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 147,
+      "exception": "BadRequestException",
+      "message": "'Выберите услугу или укажите базовую цену'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 151,
+      "exception": "BadRequestException",
+      "message": "'Укажите корректную стоимость с точностью до копеек'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 152,
+      "exception": "BadRequestException",
+      "message": "'Выберите наличную или безналичную оплату'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 197,
+      "exception": "ConflictException",
+      "message": "{ ...rolledBack, code: 'MEMBERSHIP_SALE_CONFLICT', message: 'Конфликт данных продажи. Обновите страницу и повторите оформление.' }"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 198,
+      "exception": "ConflictException",
+      "message": "{ ...rolledBack, code: 'MEMBERSHIP_SALE_REFERENCE_CHANGED', message: 'Данные клиента, услуги или кассира изменились. Обновите страницу и выберите их заново.' }"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 199,
+      "exception": "ServiceUnavailableException",
+      "message": "{ ...rolledBack, code: 'MEMBERSHIP_SCHEMA_OUTDATED', message: 'База данных не обновлена. Администратору нужно применить миграции и перезапустить сервер.' }"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 200,
+      "exception": "ConflictException",
+      "message": "{ ...rolledBack, code: 'MEMBERSHIP_SALE_BUSY', message: 'Продажу одновременно изменяет другой запрос. Повторите оформление.' }"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 201,
+      "exception": "ServiceUnavailableException",
+      "message": "{ code: 'MEMBERSHIP_SALE_UNAVAILABLE', message: 'Не удалось оформить абонемент. Повторите запрос; если ошибка сохраняется, обратитесь к администратору.' }"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 219,
+      "exception": "NotFoundException",
+      "message": "'Абонемент не найден'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 220,
+      "exception": "BadRequestException",
+      "message": "'У абонемента не указан владелец'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 221,
+      "exception": "BadRequestException",
+      "message": "'Владелец уже имеет доступ к абонементу'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 224,
+      "exception": "ConflictException",
+      "message": "'Совместный доступ можно добавить только к активному абонементу'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 226,
+      "exception": "BadRequestException",
+      "message": "'Выберите действующего клиента'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 228,
+      "exception": "ConflictException",
+      "message": "'Клиент уже имеет совместный доступ'"
+    },
+    {
+      "file": "backend/src/memberships/memberships.service.ts",
+      "line": 237,
+      "exception": "NotFoundException",
+      "message": "'Абонемент не найден'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 48,
+      "exception": "NotFoundException",
+      "message": "'Запись не найдена'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 52,
+      "exception": "ConflictException",
+      "message": "`Перенос доступен не позднее чем за ${hours} ч. до занятия`"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 54,
+      "exception": "ConflictException",
+      "message": "'Для переноса участия в групповом занятии обратитесь к администратору'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 62,
+      "exception": "BadRequestException",
+      "message": "'Выберите время в ближайшие 30 дней'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 69,
+      "exception": "ConflictException",
+      "message": "'Клуб закрыт в выбранное время'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 71,
+      "exception": "ConflictException",
+      "message": "'Абонемент недоступен на выбранную дату'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 84,
+      "exception": "BadRequestException",
+      "message": "'Выберите дату в ближайшие 30 дней'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 125,
+      "exception": "ConflictException",
+      "message": "'Запись изменилась. Обновите кабинет'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 141,
+      "exception": "NotFoundException",
+      "message": "'Профиль недоступен'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 151,
+      "exception": "NotFoundException",
+      "message": "'Запись не найдена'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 153,
+      "exception": "ConflictException",
+      "message": "'Можно изменить только предстоящее занятие'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/client-miniapp.service.ts",
+      "line": 198,
+      "exception": "ConflictException",
+      "message": "'Запись изменилась. Обновите кабинет'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/quick-trainer-booking.service.ts",
+      "line": 29,
+      "exception": "ForbiddenException",
+      "message": "'Создание записей запрещено настройками роли'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/quick-trainer-booking.service.ts",
+      "line": 36,
+      "exception": "BadRequestException",
+      "message": "'Некорректная дата'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/quick-trainer-booking.service.ts",
+      "line": 72,
+      "exception": "ForbiddenException",
+      "message": "'Тренер может создавать записи только в своё расписание'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/quick-trainer-booking.service.ts",
+      "line": 73,
+      "exception": "BadRequestException",
+      "message": "'Выберите клиента'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 27,
+      "exception": "UnauthorizedException",
+      "message": "'Недействительная сессия VK. Откройте приложение заново'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 29,
+      "exception": "UnauthorizedException",
+      "message": "'Привязка VK снята. Обратитесь в клуб'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 31,
+      "exception": "ForbiddenException",
+      "message": "'Запись отключена'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 41,
+      "exception": "UnauthorizedException",
+      "message": "'Сессия Telegram истекла'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 42,
+      "exception": "UnauthorizedException",
+      "message": "'Недействительная сессия'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 47,
+      "exception": "ServiceUnavailableException",
+      "message": "'Онлайн-запись через Telegram пока недоступна'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 55,
+      "exception": "HttpException",
+      "message": "'Слишком много запросов. Повторите через минуту'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 60,
+      "exception": "ForbiddenException",
+      "message": "'Онлайн-запись временно отключена'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 63,
+      "exception": "UnauthorizedException",
+      "message": "'Привязка Telegram изменилась'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-auth.guard.ts",
+      "line": 83,
+      "exception": "ForbiddenException",
+      "message": "'Обратитесь в клуб для восстановления профиля'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-bot.service.ts",
+      "line": 141,
+      "exception": "ServiceUnavailableException",
+      "message": "'Бот временно недоступен'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-config.ts",
+      "line": 25,
+      "exception": "ServiceUnavailableException",
+      "message": "'Не удалось расшифровать настройки Telegram. Проверьте JWT_SECRET'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-init-data.ts",
+      "line": 13,
+      "exception": "UnauthorizedException",
+      "message": "'Откройте приложение заново через Telegram'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 13,
+      "exception": "BadRequestException",
+      "message": "'Укажите корректный Telegram username или числовой ID'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 23,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 27,
+      "exception": "NotFoundException",
+      "message": "'Сотрудник не найден'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 34,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 38,
+      "exception": "NotFoundException",
+      "message": "'Сотрудник не найден или неактивен'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 39,
+      "exception": "ForbiddenException",
+      "message": "'Привязка администратора доступна только администратору'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 49,
+      "exception": "ConflictException",
+      "message": "'Telegram уже привязан к другому профилю'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 79,
+      "exception": "ForbiddenException",
+      "message": "'Отправьте собственный контакт Telegram'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 83,
+      "exception": "NotFoundException",
+      "message": "'Обратитесь к администратору для привязки карточки'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 84,
+      "exception": "ConflictException",
+      "message": "'Карточка уже привязана. Обратитесь в клуб'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 87,
+      "exception": "ConflictException",
+      "message": "'Telegram уже привязан к другой карточке. Обратитесь в клуб'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-link.service.ts",
+      "line": 113,
+      "exception": "ConflictException",
+      "message": "'Привязка изменилась. Обновите карточку и повторите'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-personal.service.ts",
+      "line": 17,
+      "exception": "ForbiddenException",
+      "message": "'Привяжите активный профиль сотрудника в CRM'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-personal.service.ts",
+      "line": 20,
+      "exception": "ForbiddenException",
+      "message": "'Недостаточно прав для этого действия'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-personal.service.ts",
+      "line": 45,
+      "exception": "ForbiddenException",
+      "message": "'Не назначен профиль тренера'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-personal.service.ts",
+      "line": 51,
+      "exception": "ForbiddenException",
+      "message": "'Расписание временно отключено'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/telegram-personal.service.ts",
+      "line": 53,
+      "exception": "ForbiddenException",
+      "message": "'Привяжите активную карточку клиента в CRM'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 43,
+      "exception": "BadRequestException",
+      "message": "'Выберите дату в ближайшие 30 дней'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 51,
+      "exception": "NotFoundException",
+      "message": "'Услуга недоступна для онлайн-записи'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 69,
+      "exception": "ServiceUnavailableException",
+      "message": "'Расписание клуба не настроено. Позвоните в клуб'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 111,
+      "exception": "ConflictException",
+      "message": "'Тренер не работает в это время'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 123,
+      "exception": "ConflictException",
+      "message": "'Для этого времени нет свободной лошади с допустимой нагрузкой'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 131,
+      "exception": "ConflictException",
+      "message": "'Данные изменились. Проверьте «Мои записи» и повторите'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 136,
+      "exception": "ConflictException",
+      "message": "'Слот изменился. Обновите доступное время'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 140,
+      "exception": "BadRequestException",
+      "message": "'Обновите приложение и подтвердите актуальное согласие'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 144,
+      "exception": "ConflictException",
+      "message": "'Повторите оформление записи'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 149,
+      "exception": "BadRequestException",
+      "message": "'Некорректное время'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 155,
+      "exception": "ConflictException",
+      "message": "'Время недоступно. Выберите другой слот'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 157,
+      "exception": "ConflictException",
+      "message": "'Тренер недоступен'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 159,
+      "exception": "NotFoundException",
+      "message": "'Профиль недоступен'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 163,
+      "exception": "BadRequestException",
+      "message": "'Этот номер привязан к другому Telegram-аккаунту. Обратитесь в клуб'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 165,
+      "exception": "BadRequestException",
+      "message": "'Для восстановления профиля укажите его номер телефона или обратитесь в клуб'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 168,
+      "exception": "BadRequestException",
+      "message": "'Подтвердите собственный телефон в боте и повторно откройте кабинет'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 212,
+      "exception": "NotFoundException",
+      "message": "'Запись не найдена'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/tma-booking.service.ts",
+      "line": 214,
+      "exception": "ConflictException",
+      "message": "'Запросить отмену можно только для предстоящего занятия'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.controller.ts",
+      "line": 23,
+      "exception": "UnauthorizedException",
+      "message": "'Требуется сессия Telegram'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 40,
+      "exception": "ForbiddenException",
+      "message": "'Доступ тренера отключён или карточка тренера не привязана'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 46,
+      "exception": "ServiceUnavailableException",
+      "message": "'Telegram Mini App временно недоступен'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 53,
+      "exception": "ForbiddenException",
+      "message": "'Онлайн-запись временно отключена'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 66,
+      "exception": "UnauthorizedException",
+      "message": "'Привязка Telegram изменена. Повторите вход'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 68,
+      "exception": "ForbiddenException",
+      "message": "'Расписание недоступно для вашей роли'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 90,
+      "exception": "UnauthorizedException",
+      "message": "'Сессия истекла. Откройте приложение заново'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 99,
+      "exception": "UnauthorizedException",
+      "message": "'Сессия отозвана'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 104,
+      "exception": "UnauthorizedException",
+      "message": "'Недействительная сессия'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 107,
+      "exception": "UnauthorizedException",
+      "message": "'Сессия отозвана'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 112,
+      "exception": "ForbiddenException",
+      "message": "'Доступно только администратору'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 113,
+      "exception": "ForbiddenException",
+      "message": "'Карточка тренера не привязана'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 115,
+      "exception": "BadRequestException",
+      "message": "'Некорректная дата'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 137,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/modules/telegram-bot/trainer-tma.service.ts",
+      "line": 152,
+      "exception": "BadRequestException",
+      "message": "'Выберите участника занятия'"
+    },
+    {
+      "file": "backend/src/payments/accrual.math.ts",
+      "line": 7,
+      "exception": "BadRequestException",
+      "message": "'Укажите стоимость и положительное число занятий'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.math.ts",
+      "line": 6,
+      "exception": "BadRequestException",
+      "message": "'Некорректная сумма платежа'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.math.ts",
+      "line": 9,
+      "exception": "BadRequestException",
+      "message": "'Внесено меньше суммы чека'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 33,
+      "exception": "BadRequestException",
+      "message": "'Выберите занятие или абонемент'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 34,
+      "exception": "BadRequestException",
+      "message": "'Внесённые наличные доступны только при оплате наличными'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 35,
+      "exception": "BadRequestException",
+      "message": "'Стоимость можно изменить только для занятия'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 48,
+      "exception": "ConflictException",
+      "message": "'Этот ключ операции уже использован для другого платежа'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 53,
+      "exception": "ConflictException",
+      "message": "'Этот ключ операции уже использован с другой стоимостью'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 57,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 58,
+      "exception": "NotFoundException",
+      "message": "'Услуга не найдена'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 63,
+      "exception": "BadRequestException",
+      "message": "'Занятие не принадлежит клиенту'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 64,
+      "exception": "BadRequestException",
+      "message": "'Изменение стоимости доступно только для занятия расписания'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 65,
+      "exception": "ConflictException",
+      "message": "'Занятие уже оплачено'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 67,
+      "exception": "ConflictException",
+      "message": "'Занятие оплачивается абонементом'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 74,
+      "exception": "ForbiddenException",
+      "message": "'Для изменения стоимости нужен полный доступ к расписанию'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 77,
+      "exception": "ConflictException",
+      "message": "'Занятие отменено'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 78,
+      "exception": "ConflictException",
+      "message": "'Изменение стоимости доступно для занятия с одним плательщиком'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 80,
+      "exception": "ConflictException",
+      "message": "'Стоимость можно изменить только до приёма оплаты'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 81,
+      "exception": "BadRequestException",
+      "message": "'Разовое занятие нужно оплатить полностью на указанную стоимость'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 89,
+      "exception": "ConflictException",
+      "message": "'Занятие уже оплачено'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 90,
+      "exception": "BadRequestException",
+      "message": "'Сумма превышает остаток за занятие'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 93,
+      "exception": "ConflictException",
+      "message": "'Занятие отменено'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 94,
+      "exception": "ConflictException",
+      "message": "'Занятие уже списано с абонемента'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 99,
+      "exception": "BadRequestException",
+      "message": "'Абонемент не принадлежит клиенту'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 100,
+      "exception": "ConflictException",
+      "message": "'Абонемент заморожен или истёк'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 103,
+      "exception": "ConflictException",
+      "message": "'Абонемент уже оплачен'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 152,
+      "exception": "BadRequestException",
+      "message": "'Укажите корректный период: начало раньше конца'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 166,
+      "exception": "ConflictException",
+      "message": "'Смена уже открыта'"
+    },
+    {
+      "file": "backend/src/payments/cash-desk.service.ts",
+      "line": 176,
+      "exception": "ConflictException",
+      "message": "'Открытая смена не найдена'"
+    },
+    {
+      "file": "backend/src/payments/cash-management.service.ts",
+      "line": 15,
+      "exception": "ForbiddenException",
+      "message": "'Управление кассой доступно только владельцу (ADMIN)'"
+    },
+    {
+      "file": "backend/src/payments/cash-management.service.ts",
+      "line": 27,
+      "exception": "BadRequestException",
+      "message": "'Требуется подтверждение RESET_CASH'"
+    },
+    {
+      "file": "backend/src/payments/cash-management.service.ts",
+      "line": 33,
+      "exception": "ConflictException",
+      "message": "'Ключ операции уже использован'"
+    },
+    {
+      "file": "backend/src/payments/cash-management.service.ts",
+      "line": 54,
+      "exception": "BadRequestException",
+      "message": "'Введите положительную сумму с точностью до копеек'"
+    },
+    {
+      "file": "backend/src/payments/cash-management.service.ts",
+      "line": 60,
+      "exception": "ConflictException",
+      "message": "'Ключ операции уже использован'"
+    },
+    {
+      "file": "backend/src/payments/cash-management.service.ts",
+      "line": 64,
+      "exception": "BadRequestException",
+      "message": "'Недостаточно наличных в кассе'"
+    },
+    {
+      "file": "backend/src/payments/cash-shift-boundary.ts",
+      "line": 6,
+      "exception": "ConflictException",
+      "message": "'Нельзя изменить проводки закрытой смены'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 20,
+      "exception": "BadRequestException",
+      "message": "'Укажите часовой пояс даты'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 22,
+      "exception": "BadRequestException",
+      "message": "'Некорректная дата'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 61,
+      "exception": "BadRequestException",
+      "message": "'Дата расхода не может быть в будущем'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 70,
+      "exception": "ConflictException",
+      "message": "'Ключ операции уже использован для другого расхода'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 77,
+      "exception": "BadRequestException",
+      "message": "'Расход постоя не может быть в будущем'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 78,
+      "exception": "BadRequestException",
+      "message": "'Зарплата проводится через ведомость персонала'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 81,
+      "exception": "BadRequestException",
+      "message": "'Недостаточно средств на выбранном счёте постоя'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 91,
+      "exception": "BadRequestException",
+      "message": "'Начало периода должно быть раньше конца'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 102,
+      "exception": "ForbiddenException",
+      "message": "'Отмена расхода доступна только администратору'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 105,
+      "exception": "NotFoundException",
+      "message": "'Расход не найден'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 106,
+      "exception": "ConflictException",
+      "message": "'Архивные расходы и инкассацию нельзя отменить'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 109,
+      "exception": "ConflictException",
+      "message": "'Нельзя отменить расход закрытой смены'"
+    },
+    {
+      "file": "backend/src/payments/finance.service.ts",
+      "line": 112,
+      "exception": "ConflictException",
+      "message": "'Расход связан с выплаченной ведомостью. Отмена зарплаты через кассу недоступна'"
+    },
+    {
+      "file": "backend/src/payments/financial-period-error.ts",
+      "line": 7,
+      "exception": "ConflictException",
+      "message": "'Финансовый период закрыт. Изменение проводок запрещено'"
+    },
+    {
+      "file": "backend/src/payments/monthly-closing.service.ts",
+      "line": 18,
+      "exception": "BadRequestException",
+      "message": "'Некорректный месяц'"
+    },
+    {
+      "file": "backend/src/payments/monthly-closing.service.ts",
+      "line": 41,
+      "exception": "ConflictException",
+      "message": "'Есть абонементы без стоимости. Заполните их стоимость перед закрытием месяца'"
+    },
+    {
+      "file": "backend/src/payments/monthly-closing.service.ts",
+      "line": 93,
+      "exception": "ConflictException",
+      "message": "'Месяц уже закрыт. Остатки уже перенесены'"
+    },
+    {
+      "file": "backend/src/payments/monthly-closing.service.ts",
+      "line": 97,
+      "exception": "ConflictException",
+      "message": "'Более поздний месяц уже закрыт'"
+    },
+    {
+      "file": "backend/src/payments/payment-correction.ts",
+      "line": 9,
+      "exception": "BadRequestException",
+      "message": "'Для исправления оплаты нужен автор'"
+    },
+    {
+      "file": "backend/src/payments/payment-correction.ts",
+      "line": 11,
+      "exception": "BadRequestException",
+      "message": "'Можно изменить только способ, сумму, дату и комментарий оплаты'"
+    },
+    {
+      "file": "backend/src/payments/payment-correction.ts",
+      "line": 13,
+      "exception": "BadRequestException",
+      "message": "'Укажите дату и способ оплаты'"
+    },
+    {
+      "file": "backend/src/payments/payment-correction.ts",
+      "line": 15,
+      "exception": "BadRequestException",
+      "message": "'Дата оплаты не может быть в будущем'"
+    },
+    {
+      "file": "backend/src/payments/payment-correction.ts",
+      "line": 20,
+      "exception": "ConflictException",
+      "message": "'Нельзя изменить оплату закрытой смены'"
+    },
+    {
+      "file": "backend/src/payments/payment-correction.ts",
+      "line": 26,
+      "exception": "BadRequestException",
+      "message": "'Укажите положительную сумму с точностью до копеек'"
+    },
+    {
+      "file": "backend/src/payments/payment-correction.ts",
+      "line": 63,
+      "exception": "BadRequestException",
+      "message": "'Исправленная сумма не соответствует стоимости и оплатам занятия'"
+    },
+    {
+      "file": "backend/src/payments/payment-correction.ts",
+      "line": 80,
+      "exception": "ConflictException",
+      "message": "'Средства абонемента уже использованы'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 79,
+      "exception": "NotFoundException",
+      "message": "'Платёж не найден'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 96,
+      "exception": "BadRequestException",
+      "message": "'Для проведения оплаты нужны автор и ключ операции'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 105,
+      "exception": "ConflictException",
+      "message": "'Ключ операции уже использован для другого платежа'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 124,
+      "exception": "NotFoundException",
+      "message": "'Платёж не найден'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 126,
+      "exception": "ConflictException",
+      "message": "'Проведённый или отменённый платёж нельзя редактировать'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 138,
+      "exception": "BadRequestException",
+      "message": "'Для проведения оплаты нужен автор'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 158,
+      "exception": "ConflictException",
+      "message": "'Проведённый кассовый платёж нельзя удалить'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 159,
+      "exception": "NotFoundException",
+      "message": "'Платёж не найден'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 160,
+      "exception": "BadRequestException",
+      "message": "'Для удаления начисления нужен автор'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 173,
+      "exception": "BadRequestException",
+      "message": "'Платёж можно связать только с одним основанием'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 176,
+      "exception": "ConflictException",
+      "message": "'Оплата занятия или абонемента проводится через кассу'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 184,
+      "exception": "NotFoundException",
+      "message": "'Договор постоя не найден'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 185,
+      "exception": "ConflictException",
+      "message": "'Договор постоя отменён'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 186,
+      "exception": "ConflictException",
+      "message": "'Клубное размещение не предусматривает начислений'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 187,
+      "exception": "ConflictException",
+      "message": "'Клиент не соответствует договору постоя'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 196,
+      "exception": "NotFoundException",
+      "message": "'Запись на занятие не найдена'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 197,
+      "exception": "ConflictException",
+      "message": "'Занятие отменено'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 198,
+      "exception": "ConflictException",
+      "message": "'Клиент не соответствует записи на занятие'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 207,
+      "exception": "NotFoundException",
+      "message": "'Абонемент не найден'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 208,
+      "exception": "ConflictException",
+      "message": "'Абонемент аннулирован'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 209,
+      "exception": "ConflictException",
+      "message": "'У абонемента не указан клиент'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 210,
+      "exception": "ConflictException",
+      "message": "'Клиент не соответствует абонементу'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 214,
+      "exception": "BadRequestException",
+      "message": "'Укажите клиента или выберите связанную запись'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 215,
+      "exception": "BadRequestException",
+      "message": "'Сумма платежа должна быть больше нуля'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 217,
+      "exception": "NotFoundException",
+      "message": "'Клиент не найден'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 219,
+      "exception": "BadRequestException",
+      "message": "'Дата оплаты не может быть в будущем'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 220,
+      "exception": "BadRequestException",
+      "message": "'Возврат проводится через отмену услуги с записью расхода'"
+    },
+    {
+      "file": "backend/src/payments/payments.service.ts",
+      "line": 236,
+      "exception": "BadRequestException",
+      "message": "'Некорректная дата оплаты'"
+    },
+    {
+      "file": "backend/src/payments/period-closing.service.ts",
+      "line": 14,
+      "exception": "BadRequestException",
+      "message": "'Укажите корректную дату периода'"
+    },
+    {
+      "file": "backend/src/payments/period-closing.service.ts",
+      "line": 57,
+      "exception": "ConflictException",
+      "message": "'Есть абонементы без стоимости. Заполните стоимость перед закрытием'"
+    },
+    {
+      "file": "backend/src/payments/period-closing.service.ts",
+      "line": 74,
+      "exception": "BadRequestException",
+      "message": "'Закрыть можно только завершённый день или месяц по Москве'"
+    },
+    {
+      "file": "backend/src/payments/period-closing.service.ts",
+      "line": 80,
+      "exception": "ConflictException",
+      "message": "'Период уже закрыт'"
+    },
+    {
+      "file": "backend/src/payments/period-closing.service.ts",
+      "line": 81,
+      "exception": "ConflictException",
+      "message": "'Отметьте все занятия перед закрытием периода'"
+    },
+    {
+      "file": "backend/src/payments/period-closing.service.ts",
+      "line": 92,
+      "exception": "ConflictException",
+      "message": "'Период уже закрыт'"
+    },
+    {
+      "file": "backend/src/payments/service-refund.ts",
+      "line": 19,
+      "exception": "NotFoundException",
+      "message": "'Занятие не найдено'"
+    },
+    {
+      "file": "backend/src/payments/service-refund.ts",
+      "line": 25,
+      "exception": "NotFoundException",
+      "message": "'Абонемент не найден'"
+    },
+    {
+      "file": "backend/src/payments/service-refund.ts",
+      "line": 38,
+      "exception": "NotFoundException",
+      "message": "'Договор постоя не найден'"
+    },
+    {
+      "file": "backend/src/payments/service-refund.ts",
+      "line": 56,
+      "exception": "ForbiddenException",
+      "message": "'Для отмены требуется пользователь'"
+    },
+    {
+      "file": "backend/src/payments/service-refund.ts",
+      "line": 57,
+      "exception": "BadRequestException",
+      "message": "'Укажите, требуется ли возврат оплаченной услуги'"
+    },
+    {
+      "file": "backend/src/payments/service-refund.ts",
+      "line": 61,
+      "exception": "ForbiddenException",
+      "message": "'Для возврата требуется полный доступ к кассе'"
+    },
+    {
+      "file": "backend/src/payments/service-refund.ts",
+      "line": 64,
+      "exception": "BadRequestException",
+      "message": "'Выберите способ возврата для смешанной или неизвестной оплаты'"
+    },
+    {
+      "file": "backend/src/pricing-plans/pricing-plans.service.ts",
+      "line": 27,
+      "exception": "NotFoundException",
+      "message": "'Тариф не найден'"
+    },
+    {
+      "file": "backend/src/pricing-plans/pricing-plans.service.ts",
+      "line": 49,
+      "exception": "ConflictException",
+      "message": "'Тариф уже используется в абонементах и не может быть удалён'"
+    },
+    {
+      "file": "backend/src/pricing-plans/pricing-plans.service.ts",
+      "line": 64,
+      "exception": "ConflictException",
+      "message": "'Тариф с таким названием уже существует'"
+    },
+    {
+      "file": "backend/src/services/services.service.ts",
+      "line": 40,
+      "exception": "NotFoundException",
+      "message": "'Услуга не найдена'"
+    },
+    {
+      "file": "backend/src/settings/club-schedule.ts",
+      "line": 32,
+      "exception": "InternalServerErrorException",
+      "message": "'Некорректно настроен график клуба'"
+    },
+    {
+      "file": "backend/src/settings/club-schedule.ts",
+      "line": 37,
+      "exception": "InternalServerErrorException",
+      "message": "'Некорректный день недели'"
+    },
+    {
+      "file": "backend/src/settings/club-schedule.ts",
+      "line": 42,
+      "exception": "InternalServerErrorException",
+      "message": "'Расписание клуба не настроено'"
+    },
+    {
+      "file": "backend/src/settings/club-schedule.ts",
+      "line": 48,
+      "exception": "BadRequestException",
+      "message": "'Клуб закрыт в выбранное время/день'"
+    },
+    {
+      "file": "backend/src/settings/module-access.service.ts",
+      "line": 44,
+      "exception": "BadRequestException",
+      "message": "'Администратор всегда имеет полный доступ'"
+    },
+    {
+      "file": "backend/src/settings/module-access.service.ts",
+      "line": 46,
+      "exception": "BadRequestException",
+      "message": "'Повторяющиеся права роли и модуля'"
+    },
+    {
+      "file": "backend/src/settings/operational-reset.service.ts",
+      "line": 13,
+      "exception": "ForbiddenException",
+      "message": "'Сброс доступен только администратору'"
+    },
+    {
+      "file": "backend/src/settings/operational-reset.service.ts",
+      "line": 14,
+      "exception": "BadRequestException",
+      "message": "'Введите RESET_ALL_OPERATIONAL_DATA'"
+    },
+    {
+      "file": "backend/src/settings/operational-reset.service.ts",
+      "line": 28,
+      "exception": "ConflictException",
+      "message": "'Ключ операции уже использован'"
+    },
+    {
+      "file": "backend/src/settings/settings.service.ts",
+      "line": 38,
+      "exception": "BadRequestException",
+      "message": "'Время открытия должно быть раньше времени закрытия'"
+    },
+    {
+      "file": "backend/src/settings/settings.service.ts",
+      "line": 41,
+      "exception": "BadRequestException",
+      "message": "'Передайте недельный график или прежние поля, без смешивания'"
+    },
+    {
+      "file": "backend/src/settings/settings.service.ts",
+      "line": 47,
+      "exception": "BadRequestException",
+      "message": "'Укажите все семь дней; закрытие должно быть позже открытия'"
+    },
+    {
+      "file": "backend/src/settings/settings.service.ts",
+      "line": 71,
+      "exception": "BadRequestException",
+      "message": "'Выберите получателей сводки'"
+    },
+    {
+      "file": "backend/src/settings/settings.service.ts",
+      "line": 73,
+      "exception": "BadRequestException",
+      "message": "'Получателями могут быть только активные администраторы с привязанным Telegram'"
+    },
+    {
+      "file": "backend/src/stable-buildings/stable-buildings.service.ts",
+      "line": 24,
+      "exception": "NotFoundException",
+      "message": "'Корпус не найден'"
+    },
+    {
+      "file": "backend/src/stable-buildings/stable-buildings.service.ts",
+      "line": 33,
+      "exception": "NotFoundException",
+      "message": "'Корпус не найден'"
+    },
+    {
+      "file": "backend/src/stable-buildings/stable-buildings.service.ts",
+      "line": 34,
+      "exception": "BadRequestException",
+      "message": "'Сначала удалите или перенесите все денники и помещения корпуса'"
+    },
+    {
+      "file": "backend/src/stable-buildings/stable-buildings.service.ts",
+      "line": 42,
+      "exception": "BadRequestException",
+      "message": "'Корпус с таким названием уже существует'"
+    },
+    {
+      "file": "backend/src/stable-buildings/stable-buildings.service.ts",
+      "line": 43,
+      "exception": "BadRequestException",
+      "message": "'В корпусе есть денники или помещения'"
+    },
+    {
+      "file": "backend/src/stable-buildings/stable-buildings.service.ts",
+      "line": 44,
+      "exception": "ConflictException",
+      "message": "'Схема изменилась. Обновите карту и повторите'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 16,
+      "exception": "BadRequestException",
+      "message": "'Укажите корректную календарную дату'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 21,
+      "exception": "BadRequestException",
+      "message": "'Период должен быть от 1 до 366 дней'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 43,
+      "exception": "ForbiddenException",
+      "message": "'Доступно администратору и менеджеру'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 50,
+      "exception": "ConflictException",
+      "message": "'Этот VK ID уже привязан к другому клиенту или сотруднику'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 51,
+      "exception": "ConflictException",
+      "message": "'Такая запись уже существует'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 60,
+      "exception": "ForbiddenException",
+      "message": "'Чужие начисления и график недоступны'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 79,
+      "exception": "BadRequestException",
+      "message": "'Привязку учетной записи изменить нельзя'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 80,
+      "exception": "BadRequestException",
+      "message": "'Обязательные поля не могут быть null'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 81,
+      "exception": "ForbiddenException",
+      "message": "'Назначать администратора может только администратор'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 83,
+      "exception": "BadRequestException",
+      "message": "'Противоречивые настройки доступа'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 88,
+      "exception": "BadRequestException",
+      "message": "'Выберите роль сотрудника'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 89,
+      "exception": "BadRequestException",
+      "message": "'Для доступа в CRM укажите email и временный пароль'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 90,
+      "exception": "BadRequestException",
+      "message": "'Пароль должен быть не длиннее 72 байт UTF-8'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 94,
+      "exception": "NotFoundException",
+      "message": "'Сотрудник не найден'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 96,
+      "exception": "BadRequestException",
+      "message": "'Учетная запись не найдена'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 97,
+      "exception": "ForbiddenException",
+      "message": "'Изменять администратора может только администратор'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 98,
+      "exception": "BadRequestException",
+      "message": "'Нельзя отключить собственный доступ'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 100,
+      "exception": "BadRequestException",
+      "message": "'Укажите временный пароль для включения доступа'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 101,
+      "exception": "BadRequestException",
+      "message": "'Для доступа в CRM укажите email сотрудника'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 104,
+      "exception": "BadRequestException",
+      "message": "'Сначала восстановите сотрудника из архива'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 108,
+      "exception": "BadRequestException",
+      "message": "'Нельзя отключить доступ или изменить роль последнего активного администратора'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 112,
+      "exception": "BadRequestException",
+      "message": "'Укажите процент от занятия'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 113,
+      "exception": "BadRequestException",
+      "message": "'Укажите ставку за занятие'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 114,
+      "exception": "BadRequestException",
+      "message": "'Специализация доступна только для тренера'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 117,
+      "exception": "ConflictException",
+      "message": "'У сотрудника уже есть карточка тренера'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 118,
+      "exception": "BadRequestException",
+      "message": "'Карточка тренера доступна только для роли Тренер'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 124,
+      "exception": "BadRequestException",
+      "message": "'Тренер не найден'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 125,
+      "exception": "ConflictException",
+      "message": "'Найдено несколько тренеров. Выберите карточку тренера'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 126,
+      "exception": "ConflictException",
+      "message": "'У тренера уже есть учётная запись'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 161,
+      "exception": "BadRequestException",
+      "message": "'Профиль сотрудника не найден'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 162,
+      "exception": "ForbiddenException",
+      "message": "'Чужую смену может менять только администратор'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 164,
+      "exception": "BadRequestException",
+      "message": "'Выберите активного сотрудника'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 170,
+      "exception": "ConflictException",
+      "message": "'Смена уже закрыта или отмечена нерабочей'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 175,
+      "exception": "ConflictException",
+      "message": "'Сначала откройте смену'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 181,
+      "exception": "BadRequestException",
+      "message": "'Укажите начало и конец периода'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 190,
+      "exception": "ConflictException",
+      "message": "'Период уже оплачен или пересекается с оплаченной ведомостью'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 193,
+      "exception": "ForbiddenException",
+      "message": "'Принудительная корректировка доступна только администратору'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 195,
+      "exception": "ConflictException",
+      "message": "'Дата смены входит в оплаченный период. Администратор может отменить оплату в списке ведомостей'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 219,
+      "exception": "ForbiddenException",
+      "message": "'Отмена оплаты доступна только администратору'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 224,
+      "exception": "NotFoundException",
+      "message": "'Ведомость не найдена'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 226,
+      "exception": "ConflictException",
+      "message": "'Архивную выплату нельзя отменить'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 234,
+      "exception": "BadRequestException",
+      "message": "'Укажите одну дату или список дат'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 235,
+      "exception": "BadRequestException",
+      "message": "'Окончание смены должно быть позже начала в тот же день'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 239,
+      "exception": "BadRequestException",
+      "message": "'Выберите активного сотрудника'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 247,
+      "exception": "BadRequestException",
+      "message": "'Укажите уникальные даты плана'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 248,
+      "exception": "BadRequestException",
+      "message": "'Окончание смены должно быть позже начала'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 251,
+      "exception": "BadRequestException",
+      "message": "'Выберите активного сотрудника'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 255,
+      "exception": "ConflictException",
+      "message": "'Дата входит в оплаченную ведомость тренера'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 259,
+      "exception": "ConflictException",
+      "message": "'План затрагивает начатую, отработанную смену или отсутствие. Измените её отдельно'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 269,
+      "exception": "ForbiddenException",
+      "message": "'Удаление доступно только администратору'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 270,
+      "exception": "BadRequestException",
+      "message": "'Поля смены не могут быть null'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 273,
+      "exception": "NotFoundException",
+      "message": "'Смена не найдена'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 276,
+      "exception": "BadRequestException",
+      "message": "'Окончание должно быть позже начала'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 277,
+      "exception": "BadRequestException",
+      "message": "'Нельзя завершить будущую смену'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 290,
+      "exception": "BadRequestException",
+      "message": "'Укажите период расчета'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 312,
+      "exception": "ConflictException",
+      "message": "'Расчет изменен другим пользователем. Обновите ведомость'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 314,
+      "exception": "NotFoundException",
+      "message": "'Сотрудник не найден'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 316,
+      "exception": "BadRequestException",
+      "message": "'Суммы расчета должны быть от 0 до 9 999 999 999,99 ₽'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 324,
+      "exception": "NotFoundException",
+      "message": "'Ведомость не найдена'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 327,
+      "exception": "ConflictException",
+      "message": "'Ведомость уже выплачена с другими параметрами'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 333,
+      "exception": "ConflictException",
+      "message": "'Начисления изменились. Обновите и сохраните расчет перед выплатой'"
+    },
+    {
+      "file": "backend/src/staff/staff.service.ts",
+      "line": 334,
+      "exception": "BadRequestException",
+      "message": "'Сумма выплаты должна быть положительной'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 16,
+      "exception": "BadRequestException",
+      "message": "'Некорректный месяц'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 20,
+      "exception": "BadRequestException",
+      "message": "'Период должен входить в выбранный месяц'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 21,
+      "exception": "BadRequestException",
+      "message": "'Зарплата рассчитывается за полный месяц'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 33,
+      "exception": "ConflictException",
+      "message": "'Ведомость уже существует. Обновите список'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 45,
+      "exception": "ConflictException",
+      "message": "'Период уже оплачен в ведомости персонала'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 47,
+      "exception": "ConflictException",
+      "message": "'Период уже оплачен'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 50,
+      "exception": "ConflictException",
+      "message": "'У проведённого занятия не указана услуга'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 70,
+      "exception": "ConflictException",
+      "message": "'Выплаченные авансы превышают начисления. Требуется сверка'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 84,
+      "exception": "ConflictException",
+      "message": "'Исторические ведомости требуют сверки привязки тренера'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 99,
+      "exception": "NotFoundException",
+      "message": "'Ведомость не найдена'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 101,
+      "exception": "ConflictException",
+      "message": "'Сначала утвердите ведомость'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 102,
+      "exception": "ConflictException",
+      "message": "'Историческая ведомость требует привязки тренера'"
+    },
+    {
+      "file": "backend/src/staff/trainer-payout.service.ts",
+      "line": 105,
+      "exception": "ConflictException",
+      "message": "'Начисления изменились. Сформируйте ведомость заново'"
+    },
+    {
+      "file": "backend/src/stalls/grid.ts",
+      "line": 7,
+      "exception": "BadRequestException",
+      "message": "'Укажите сетку от 1 до 100 и уникальные колонки прохода внутри корпуса'"
+    },
+    {
+      "file": "backend/src/stalls/grid.ts",
+      "line": 12,
+      "exception": "BadRequestException",
+      "message": "'Помещение выходит за границы корпуса'"
+    },
+    {
+      "file": "backend/src/stalls/grid.ts",
+      "line": 16,
+      "exception": "BadRequestException",
+      "message": "'Помещение пересекается с другим блоком корпуса'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 99,
+      "exception": "BadRequestException",
+      "message": "'Выберите другой денник'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 102,
+      "exception": "NotFoundException",
+      "message": "'Денник не найден'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 103,
+      "exception": "ConflictException",
+      "message": "'Размещение изменилось. Обновите карту.'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 105,
+      "exception": "ConflictException",
+      "message": "'Целевой денник изменился. Обновите карту и повторите.'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 108,
+      "exception": "ConflictException",
+      "message": "'Денник недоступен для заселения'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 109,
+      "exception": "ConflictException",
+      "message": "'Денник занят. Подтвердите рокировку.'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 150,
+      "exception": "NotFoundException",
+      "message": "'Денник не найден'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 151,
+      "exception": "ConflictException",
+      "message": "'В техническое помещение нельзя заселить лошадь'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 158,
+      "exception": "NotFoundException",
+      "message": "'Лошадь не найдена'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 160,
+      "exception": "ConflictException",
+      "message": "'Денник недоступен для заселения'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 161,
+      "exception": "ConflictException",
+      "message": "'Сначала освободите занятый денник'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 175,
+      "exception": "ConflictException",
+      "message": "'Размещение изменилось другим пользователем. Обновите карту и повторите.'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 184,
+      "exception": "NotFoundException",
+      "message": "'Денник не найден'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 193,
+      "exception": "BadRequestException",
+      "message": "'Используйте заселение лошади'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 209,
+      "exception": "NotFoundException",
+      "message": "'Денник не найден'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 217,
+      "exception": "ConflictException",
+      "message": "'Сначала освободите денник'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 220,
+      "exception": "ConflictException",
+      "message": "'Сначала измените размещение лошади'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 238,
+      "exception": "NotFoundException",
+      "message": "'Денник не найден'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 242,
+      "exception": "BadRequestException",
+      "message": "'Нельзя удалить занятый денник. Сначала освободите его или переведите лошадь'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 258,
+      "exception": "BadRequestException",
+      "message": "'Корпус не найден'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 265,
+      "exception": "BadRequestException",
+      "message": "'Укажите непустой список помещений без повторений'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 268,
+      "exception": "NotFoundException",
+      "message": "'Помещение не найдено'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 273,
+      "exception": "BadRequestException",
+      "message": "'Корпус не найден'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 282,
+      "exception": "ConflictException",
+      "message": "'Сначала освободите денник'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 300,
+      "exception": "BadRequestException",
+      "message": "'Укажите название технического помещения'"
+    },
+    {
+      "file": "backend/src/stalls/stalls.service.ts",
+      "line": 301,
+      "exception": "BadRequestException",
+      "message": "'Укажите номер денника или бокса пони'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 24,
+      "exception": "ForbiddenException",
+      "message": "'Доступ выдаёт администратор'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 25,
+      "exception": "BadRequestException",
+      "message": "'Выберите создание или привязку учётной записи'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 26,
+      "exception": "BadRequestException",
+      "message": "'Укажите email и пароль'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 27,
+      "exception": "BadRequestException",
+      "message": "'Пароль должен быть не длиннее 72 байт UTF-8'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 32,
+      "exception": "NotFoundException",
+      "message": "'Тренер не найден'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 33,
+      "exception": "BadRequestException",
+      "message": "'Тренер неактивен'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 34,
+      "exception": "ConflictException",
+      "message": "'У тренера уже есть учётная запись'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 35,
+      "exception": "ConflictException",
+      "message": "'Проверьте роль привязанной учётной записи'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 40,
+      "exception": "BadRequestException",
+      "message": "'Выберите учётную запись с ролью Тренер'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 41,
+      "exception": "ConflictException",
+      "message": "'Учётная запись уже привязана к тренеру'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 52,
+      "exception": "ConflictException",
+      "message": "'Email или тренер уже привязаны. Обновите карточку'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 85,
+      "exception": "NotFoundException",
+      "message": "'Тренер не найден'"
+    },
+    {
+      "file": "backend/src/trainers/trainers.service.ts",
+      "line": 105,
+      "exception": "NotFoundException",
+      "message": "'Тренер не найден'"
+    },
+    {
+      "file": "backend/src/upload/multipart-errors.interceptor.ts",
+      "line": 12,
+      "exception": "PayloadTooLargeException",
+      "message": "'Максимальный размер фото — 5 МБ'"
+    },
+    {
+      "file": "backend/src/upload/multipart-errors.interceptor.ts",
+      "line": 13,
+      "exception": "BadRequestException",
+      "message": "'Передайте одно изображение в поле file'"
+    },
+    {
+      "file": "backend/src/upload/upload.controller.ts",
+      "line": 18,
+      "exception": "BadRequestException",
+      "message": "'Допустимы только изображения JPG, PNG и WebP'"
+    },
+    {
+      "file": "backend/src/upload/upload.storage.ts",
+      "line": 32,
+      "exception": "BadRequestException",
+      "message": "'Выберите изображение'"
+    },
+    {
+      "file": "backend/src/upload/upload.storage.ts",
+      "line": 38,
+      "exception": "BadRequestException",
+      "message": "'Допустимы только изображения JPG, PNG и WebP'"
+    },
+    {
+      "file": "backend/src/users/users.service.ts",
+      "line": 19,
+      "exception": "BadRequestException",
+      "message": "'Укажите тренера или null для снятия привязки'"
+    },
+    {
+      "file": "backend/src/users/users.service.ts",
+      "line": 23,
+      "exception": "BadRequestException",
+      "message": "'Привязка доступна только для учётной записи тренера'"
+    },
+    {
+      "file": "backend/src/users/users.service.ts",
+      "line": 24,
+      "exception": "BadRequestException",
+      "message": "'Тренер не найден'"
+    },
+    {
+      "file": "backend/src/users/users.service.ts",
+      "line": 28,
+      "exception": "ConflictException",
+      "message": "'Этот тренер уже привязан к другой учётной записи'"
+    },
+    {
+      "file": "backend/src/users/users.service.ts",
+      "line": 35,
+      "exception": "BadRequestException",
+      "message": "'Получателем заявок может быть только администратор'"
+    },
+    {
+      "file": "backend/src/users/users.service.ts",
+      "line": 51,
+      "exception": "BadRequestException",
+      "message": "'Пароль не должен превышать 72 байта UTF-8'"
+    },
+    {
+      "file": "backend/src/users/users.service.ts",
+      "line": 58,
+      "exception": "ConflictException",
+      "message": "'Пользователь с таким email уже существует'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-booking-response.service.ts",
+      "line": 47,
+      "exception": "ServiceUnavailableException",
+      "message": "'Не удалось передать запрос: администратор VK не настроен. Позвоните +7 (915) 672-00-30.'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-booking-response.service.ts",
+      "line": 54,
+      "exception": "ServiceUnavailableException",
+      "message": "'Не удалось сохранить ответ. Повторите нажатие позже или позвоните +7 (915) 672-00-30.'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-booking-response.service.ts",
+      "line": 57,
+      "exception": "ServiceUnavailableException",
+      "message": "'Повторите нажатие позже.'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-booking-response.ts",
+      "line": 10,
+      "exception": "BadRequestException",
+      "message": "'Некорректные данные кнопки VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-booking-response.ts",
+      "line": 16,
+      "exception": "BadRequestException",
+      "message": "'Некорректный номер записи'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.controller.ts",
+      "line": 15,
+      "exception": "BadRequestException",
+      "message": "'Некорректное событие VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.controller.ts",
+      "line": 18,
+      "exception": "ServiceUnavailableException",
+      "message": "'Секрет VK Callback не настроен'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.controller.ts",
+      "line": 22,
+      "exception": "ForbiddenException",
+      "message": "'Неверный секрет VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.controller.ts",
+      "line": 24,
+      "exception": "ForbiddenException",
+      "message": "'Неверная группа VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.controller.ts",
+      "line": 25,
+      "exception": "BadRequestException",
+      "message": "'Не указан тип события VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.controller.ts",
+      "line": 28,
+      "exception": "ServiceUnavailableException",
+      "message": "'Код подтверждения VK не настроен'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 79,
+      "exception": "ServiceUnavailableException",
+      "message": "'VK-бот не настроен'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 87,
+      "exception": "ServiceUnavailableException",
+      "message": "'Не удалось отправить ответ VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 126,
+      "exception": "BadRequestException",
+      "message": "'Некорректное исходящее сообщение VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 138,
+      "exception": "BadRequestException",
+      "message": "'Некорректное сообщение VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 145,
+      "exception": "BadRequestException",
+      "message": "'Некорректное сообщение VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 207,
+      "exception": "BadRequestException",
+      "message": "'Редакция согласия изменилась. Запросите актуальную ссылку командой «Первичная заявка»'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 262,
+      "exception": "BadRequestException",
+      "message": "'Укажите имя'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 369,
+      "exception": "BadRequestException",
+      "message": "'Некорректное нажатие VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 372,
+      "exception": "ServiceUnavailableException",
+      "message": "'VK-бот не настроен'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 377,
+      "exception": "BadRequestException",
+      "message": "'Некорректные данные кнопки VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 379,
+      "exception": "BadRequestException",
+      "message": "'Неизвестная команда'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 384,
+      "exception": "ForbiddenException",
+      "message": "'Действие доступно только тренеру'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 391,
+      "exception": "ServiceUnavailableException",
+      "message": "'VK-бот не настроен'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-bot.service.ts",
+      "line": 395,
+      "exception": "ServiceUnavailableException",
+      "message": "'Не удалось подтвердить действие VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.controller.ts",
+      "line": 16,
+      "exception": "ServiceUnavailableException",
+      "message": "'Сервисный токен VK не настроен'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.controller.ts",
+      "line": 17,
+      "exception": "UnauthorizedException",
+      "message": "'Неверный сервисный токен'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 12,
+      "exception": "BadRequestException",
+      "message": "'Укажите ссылку на личную страницу VK'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 19,
+      "exception": "BadRequestException",
+      "message": "'Укажите VK ID или ссылку на личную страницу, например vk.com/id12345678'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 38,
+      "exception": "ServiceUnavailableException",
+      "message": "'Поиск страницы VK не настроен. Укажите числовой VK ID'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 42,
+      "exception": "ServiceUnavailableException",
+      "message": "'Не удалось проверить страницу VK. Повторите или укажите числовой VK ID'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 44,
+      "exception": "BadRequestException",
+      "message": "'Личная страница VK не найдена или недоступна'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 79,
+      "exception": "ConflictException",
+      "message": "'Этот VK ID уже привязан к другому клиенту или сотруднику'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 89,
+      "exception": "ConflictException",
+      "message": "'Этот VK ID уже привязан к другому клиенту или сотруднику'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 103,
+      "exception": "NotFoundException",
+      "message": "'Тренер не найден'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 119,
+      "exception": "NotFoundException",
+      "message": "'Сотрудник не найден'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-identity.service.ts",
+      "line": 129,
+      "exception": "BadRequestException",
+      "message": "'Укажите числовой VK ID'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 11,
+      "exception": "BadRequestException",
+      "message": "'Укажите корректный номер телефона'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 20,
+      "exception": "BadRequestException",
+      "message": "'Укажите VK ID в карточке тренера'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 22,
+      "exception": "BadRequestException",
+      "message": "'У записи должен быть указан телефон'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 23,
+      "exception": "ConflictException",
+      "message": "'Профиль уже привязан'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 24,
+      "exception": "BadRequestException",
+      "message": "'Клиент находится в архиве'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 41,
+      "exception": "ConflictException",
+      "message": "'Не удалось выдать код. Попробуйте ещё раз'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 46,
+      "exception": "BadRequestException",
+      "message": "'Профиль не найден'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 59,
+      "exception": "BadRequestException",
+      "message": "'Слишком много попыток. Попробуйте через 15 минут'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 66,
+      "exception": "BadRequestException",
+      "message": "'Код недействителен или истёк'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 72,
+      "exception": "ConflictException",
+      "message": "'VK уже связан с другим профилем'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 75,
+      "exception": "ConflictException",
+      "message": "'Профиль изменён или уже привязан'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-link.service.ts",
+      "line": 77,
+      "exception": "ConflictException",
+      "message": "'Клиент находится в архиве'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-settings.service.ts",
+      "line": 21,
+      "exception": "ServiceUnavailableException",
+      "message": "'Не настроен ключ шифрования интеграции'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-settings.service.ts",
+      "line": 43,
+      "exception": "ServiceUnavailableException",
+      "message": "'Не удалось расшифровать настройки VK. Проверьте ключ JWT_SECRET.'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-settings.service.ts",
+      "line": 57,
+      "exception": "BadRequestException",
+      "message": "'Укажите ID сообщества, токен доступа, ключ подтверждения и секретный ключ'"
+    },
+    {
+      "file": "backend/src/vk-bot/vk-settings.service.ts",
+      "line": 72,
+      "exception": "BadRequestException",
+      "message": "'Не удалось проверить VK. Проверьте ID сообщества, права токена на сообщения и ключ подтверждения.'"
+    },
+    {
+      "file": "backend/src/workspace/workspace.service.ts",
+      "line": 27,
+      "exception": "BadRequestException",
+      "message": "'Укажите существующую дату YYYY-MM-DD'"
+    },
+    {
+      "file": "backend/src/workspace/workspace.service.ts",
+      "line": 28,
+      "exception": "ForbiddenException",
+      "message": "'Карточка тренера не привязана'"
+    },
+    {
+      "file": "backend/src/workspace/workspace.service.ts",
+      "line": 37,
+      "exception": "ForbiddenException",
+      "message": "'Доступ тренера отключён'"
+    },
+    {
+      "file": "backend/src/workspace/workspace.service.ts",
+      "line": 52,
+      "exception": "ForbiddenException",
+      "message": "'Сводка доступна администратору'"
+    }
+  ]
+}

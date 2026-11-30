@@ -1,7 +1,7 @@
 import { PeriodClosingButton } from '../cash-desk/PeriodClosingModal'
 import { MonthlyClosingPanel } from './MonthlyClosingPanel'
 import { usePermissions as useModules } from '../../modulePermissions'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePermissions } from '@refinedev/core'
 import { useSearchParams } from 'react-router-dom'
 import { Alert, App, Button, Card, DatePicker, Form, InputNumber, Modal, Result, Segmented, Space, Spin, Tag, Typography } from 'antd'
@@ -15,6 +15,7 @@ import { CashDeskButton } from './CashDeskPaymentModal'
 import { cashTime, currency, periodRange, type CashShift, type CashSummary } from './shared'
 import { ExpenseHistory, ExpenseModal } from './expenses'
 import { CashManagement } from './CashManagement'
+import { isUuid } from '../../uuid'
 
 export function CashDeskPage() {
   const { data: role, isLoading } = usePermissions({})
@@ -39,6 +40,7 @@ function CashDeskBook() {
   const [refresh, setRefresh] = useState(0)
   const [opening, setOpening] = useState(false)
   const [shiftBusy, setShiftBusy] = useState(false)
+  const shiftPending = useRef(false)
   const [shiftError, setShiftError] = useState<string>()
   const [form] = Form.useForm<{ startingCash: number }>()
   const { modal, message } = App.useApp()
@@ -71,24 +73,29 @@ function CashDeskBook() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, from, to, dateBasis, refresh])
   const openShift = async ({ startingCash }: { startingCash: number }) => {
-    if (shiftBusy) return
-    setShiftBusy(true); setShiftError(undefined)
+    if (shiftPending.current) return
+    shiftPending.current = true; setShiftBusy(true); setShiftError(undefined)
     try {
       await httpClient.post(`${API_URL}/payments/shifts`, { startingCash })
       setOpening(false); setRefresh(value => value + 1); void message.success('Смена открыта')
     } catch (cause) { setShiftError(toHttpError(cause).message) }
-    finally { setShiftBusy(false) }
+    finally { shiftPending.current = false; setShiftBusy(false) }
   }
   const closeShift = () => modal.confirm({ title: 'Закрыть кассовую смену?', content: 'Новые платежи больше не попадут в эту смену.', okText: 'Закрыть смену', cancelText: 'Продолжить работу', onOk: async () => {
-    try { await httpClient.post(`${API_URL}/payments/shifts/${shift?.id}/close`); setRefresh(value => value + 1); void message.success('Смена закрыта') }
-    catch (cause) { setError(toHttpError(cause).message); throw cause }
+    if (shiftPending.current) return
+    shiftPending.current = true; setShiftBusy(true)
+    try {
+      if (!shift || !isUuid(shift.id)) throw new Error('Некорректный идентификатор смены. Обновите страницу')
+      await httpClient.post(`${API_URL}/payments/shifts/${shift?.id}/close`); setRefresh(value => value + 1); void message.success('Смена закрыта')
+    } catch (cause) { setError(toHttpError(cause).message); throw cause }
+    finally { shiftPending.current = false; setShiftBusy(false) }
   } })
   return <Space className="cash-desk-page gap-6" direction="vertical" size="large" style={{ width: '100%' }}>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
     <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><div><Typography.Title level={2}>Касса</Typography.Title><Typography.Text type="secondary">Кассовая книга · время Москвы</Typography.Text></div><Space wrap><PeriodClosingButton /><CashDeskButton /><Button type="primary" disabled={!writable} onClick={() => setExpenseOpen(true)}>Внести расход</Button><Button onClick={() => setRefresh(value => value + 1)} loading={loading}>Обновить</Button>{writable && role === 'ADMIN' && <CashManagement onReset={() => { setShift(null); setSummary(undefined); changeParams({ period: 'today', page: '1', expensePage: '1' }) }} />}</Space></Space>
     <Card><Space wrap>
       <Tag>{shift ? `Смена открыта ${cashTime(shift.openedAt)}` : 'Нет открытой смены'}</Tag>
-      {shift ? <><Typography.Text>Размен на начало: {currency(shift.startingCash)}</Typography.Text><Button disabled={!writable} onClick={closeShift}>Закрыть смену</Button></> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); setOpening(true) }}>Открыть смену</Button>}
+      {shift ? <><Typography.Text>Размен на начало: {currency(shift.startingCash)}</Typography.Text><Button disabled={!writable || shiftBusy} loading={shiftBusy} onClick={closeShift}>Закрыть смену</Button></> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); setOpening(true) }}>Открыть смену</Button>}
     </Space></Card>
     <section className="cash-summary-section gap-6" aria-labelledby="cash-current-title">
       <Space wrap><Typography.Title level={3} id="cash-current-title">Текущий баланс</Typography.Title><Tag>Текущий остаток</Tag></Space>

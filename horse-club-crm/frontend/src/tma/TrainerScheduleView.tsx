@@ -11,6 +11,7 @@ import { useTelegramWebApp } from './useTelegramWebApp'
 import { isVkMiniApp } from './vkSession'
 import './trainer.css'
 import { TrainerBoardView } from '../pages/workspace/TrainerBoard'
+import { ApiNotifications } from '../components/ApiNotifications'
 
 const statuses: Record<LessonStatus, { label: string; color: string }> = {
   SCHEDULED: { label: 'Запланировано', color: 'default' }, COMPLETED: { label: 'Проведено', color: 'success' },
@@ -25,7 +26,7 @@ export function TrainerScheduleView({ session, onRetry }: { session?: TrainerSes
   const [date, setDate] = useState(tmaDay)
   return <ConfigProvider locale={ruRU} theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
     token: { colorPrimary: '#a4d5b8', borderRadius: 12, controlHeight: 44 } }}>
-    <App><main className="trainer-tma">
+    <App><ApiNotifications /><main className="trainer-tma">
       {state.kind === 'ready' && state.session.role === 'TRAINER' && <nav className="trainer-view-switch" aria-label="Режим расписания">
         <Button aria-pressed={!board} type={!board ? 'primary' : 'default'} onClick={() => setBoard(false)}>Моё расписание</Button>
         <Button aria-pressed={board} type={board ? 'primary' : 'default'} onClick={() => setBoard(true)}>Общее расписание</Button>

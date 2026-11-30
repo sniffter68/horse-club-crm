@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Card, Col, Collapse, DatePicker, Descriptions, Input, Modal, Row, Space, Spin, Statistic, Tag } from 'antd'
 import dayjs from 'dayjs'
 import { DateTime } from 'luxon'
@@ -21,6 +21,7 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
   const [result, setResult] = useState<{ key: string; data?: Closing; error?: string }>()
   const [closingError, setClosingError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
   const [confirming, setConfirming] = useState(false)
   const [revision, setRevision] = useState(0)
   const [preview, setPreview] = useState<{ key: string; data?: Closing; error?: string }>()
@@ -51,17 +52,18 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
     return () => controller.abort()
   }, [confirming, year, month, key])
   const close = async () => {
-    if (!canClose || busy || !reconciliation || reconciliation.isClosed) return
-    setBusy(true); setClosingError(undefined)
+    if (!canClose || pending.current || !reconciliation || reconciliation.isClosed) return
+    pending.current = true; setBusy(true); setClosingError(undefined)
     try {
       const response = await httpClient.post<Closing>(`${API_URL}/finance/monthly-closing/confirm`, { year, month, ...(notes.trim() ? { notes: notes.trim() } : {}) })
       setResult({ key, data: response.data }); setConfirming(false); void message.success('Месяц закрыт. Остаток кассы и авансы перенесены')
+      window.dispatchEvent(new Event('cash-desk-paid'))
     } catch (cause) {
       const error = toHttpError(cause)
       setClosingError(error.message)
       if (error.statusCode === 409) setRevision(value => value + 1)
     }
-    finally { setBusy(false) }
+    finally { pending.current = false; setBusy(false) }
   }
   const isCurrentMonth = period === DateTime.now().setZone('Europe/Moscow').toFormat('yyyy-MM')
   const viewingClosed = data?.isClosed || reconciliation?.isClosed

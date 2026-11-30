@@ -46,7 +46,7 @@ export function HorseFeeding({ horse, disabled }: { horse: Horse; disabled: bool
       </FeedingField>
       {error && <Alert type="error" showIcon message="Не удалось сохранить режим кормления" description={error} />}
       <Space wrap className="horse-feeding-actions">
-        <Button type="primary" htmlType="submit" loading={busy} className="quick-boarding-primary">Сохранить кормление</Button>
+        <Button disabled={busy} type="primary" htmlType="submit" loading={busy} className="quick-boarding-primary">Сохранить кормление</Button>
         <Button disabled={busy} onClick={cancel}>Отмена</Button>
       </Space>
     </Form> : <>
