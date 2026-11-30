@@ -51,6 +51,12 @@
 *::-webkit-scrollbar-thumb:hover { background: var(--crm-saddle); }
 *::-webkit-scrollbar-thumb:active { background: var(--crm-ink); }
 
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 body {
   margin: 0;
   color: var(--crm-ink);

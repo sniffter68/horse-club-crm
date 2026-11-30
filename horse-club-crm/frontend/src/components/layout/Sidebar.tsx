@@ -140,7 +140,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
         <Button type="text" shape="circle" icon={darkMode ? <BulbOutlined /> : <MoonOutlined />}
           aria-label={darkMode ? 'Включить светлую тему' : 'Включить тёмную тему'} onClick={onToggleTheme} />
       </div>
-      <Menu theme="dark" mode="inline" items={items} selectedKeys={[selectedKey]} defaultOpenKeys={initialOpenKeys} style={{ flex: 1, overflowY: 'auto' }} />
+      <Menu className="no-scrollbar" theme="dark" mode="inline" items={items} selectedKeys={[selectedKey]} defaultOpenKeys={initialOpenKeys} style={{ flex: 1, overflowY: 'auto' }} />
     </Layout.Sider>
   )
 }
