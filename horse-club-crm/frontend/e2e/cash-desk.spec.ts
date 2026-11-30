@@ -158,16 +158,17 @@ for (const source of ['lesson', 'membership']) test(`payment list settles ${sour
   const link = membership ? { membershipId: bookingId, membership: { id: bookingId, pricingPlan: { name: '8 занятий' } } }
     : { bookingId, booking: { id: bookingId, lesson: { service: { title: 'Тренировка' } } } }
   let patches = 0
+  await page.route('**/api/clients?*', route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
   await page.route('**/api/payments?*', route => route.fulfill({ json: [{ ...link, id: '00000000-0000-4000-8000-000000000009', clientId: '00000000-0000-4000-8000-000000000001', amount: '1200.10', method: 'CASH', status: state.paid ? 'PAID' : 'PENDING',
     client: { id: '00000000-0000-4000-8000-000000000001', name: 'Анна Орлова' } }], headers: { 'x-total-count': '1' } }))
   await page.route('**/api/payments/00000000-0000-4000-8000-000000000009', route => { patches++; return route.fulfill({ json: {} }) })
-  await page.route('**/api/clients/00000000-0000-4000-8000-000000000001', route => route.fulfill({ json: { id: '00000000-0000-4000-8000-000000000001', name: 'Анна Орлова' } }))
+  await page.route('**/api/clients/00000000-0000-4000-8000-000000000001', route => route.fulfill({ status: 404, json: { message: 'Не найден' } }))
   await page.route('**/api/payments/cash-desk/options/*', route => route.fulfill({ json: { bookings: membership ? [] : [{ id: bookingId, startTime: '2026-10-09T09:00:00Z', remainingAmount: '1200.10', lesson: { service: { title: 'Тренировка' } } }], memberships: membership ? [{ id: bookingId, type: 'fixed_lessons', status: 'active', title: '8 занятий', payments: [{ status: 'PENDING', amount: '1200.10' }] }] : [] } }))
   await page.goto('/payments')
   await page.getByRole('button', { name: 'Оплачено', exact: true }).click()
   const drawer = page.getByRole('dialog', { name: 'Принять оплату / Касса', exact: true })
+  await expect(drawer.locator('.ant-form-item').first()).toContainText('Анна Орлова')
   await expect(drawer.getByRole('spinbutton', { name: 'Сумма чека, ₽' })).toHaveValue('1200.10')
-  await drawer.getByRole('button', { name: 'Без сдачи', exact: true }).click()
   await drawer.getByRole('button', { name: 'Провести платёж', exact: true }).click()
   await expect(drawer).not.toBeVisible()
   expect(patches).toBe(0)
@@ -522,6 +523,9 @@ for (const width of [1440, 390]) test(`cash payment and book refresh at ${width}
   await page.goto('/cash-desk')
   const modal = await fillPayment(page)
   await expect(modal.getByRole('spinbutton', { name: 'Сумма чека, ₽', exact: true })).toHaveValue('1200.10')
+  await expect(modal.getByRole('spinbutton', { name: 'Внесено клиентом, ₽', exact: true })).toHaveValue('1200.10')
+  await expect(modal.getByRole('button', { name: 'Провести платёж', exact: true })).toBeEnabled()
+  await modal.getByRole('spinbutton', { name: 'Внесено клиентом, ₽', exact: true }).fill('0')
   await modal.getByRole('button', { name: '+1000', exact: true }).click()
   await expect(modal.getByRole('button', { name: 'Провести платёж', exact: true })).toBeDisabled()
   await modal.getByRole('button', { name: '+1000', exact: true }).click()
@@ -614,8 +618,11 @@ for (const width of [1440, 390]) test(`quick client creation preserves payment a
   await expect(payment.getByRole('spinbutton', { name: 'Внесено клиентом, ₽', exact: true })).toHaveValue('2000.00')
   expect(clientPosts).toHaveLength(0)
   await page.route('**/api/clients?*', route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
+  const searchResponse = page.waitForResponse(response => response.url().includes('/api/clients?') && new URL(response.url()).searchParams.get('q') === 'Мария')
   await payment.getByRole('combobox', { name: 'Клиент', exact: true }).fill('Мария')
-  await expect(page.locator('.ant-select-dropdown:visible')).toContainText('Клиенты не найдены')
+  await searchResponse
+  // The selected client remains pinned even when the new search returns no rows.
+  await expect(page.locator('.ant-select-dropdown:visible')).toContainText('Анна Орлова')
   await page.screenshot({ path: `test-results/quick-client-dropdown-${width}.png`, fullPage: true, animations: 'disabled' })
   await page.getByRole('button', { name: '⚡ Разовый гость', exact: true }).click()
   await expect(create.getByRole('textbox', { name: 'Имя', exact: true })).toHaveValue('Мария')

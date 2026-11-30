@@ -29,7 +29,7 @@ export function CashDeskProvider({ children }: { children: ReactNode }) {
     {open && <CashDeskPaymentModal variant="drawer" key={revision} onClose={() => setOpen(false)} />}
   </CashDeskContext.Provider>
 }
-export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClientId, initialBookingId, initialMembershipId, oneOffPrice, onPaid, onLessonSaved }: { onClose: () => void; variant?: 'modal' | 'drawer'; initialClientId?: string; initialBookingId?: string; initialMembershipId?: string; oneOffPrice?: number; onPaid?: () => void; onLessonSaved?: (lesson: Lesson) => void }) {
+export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClientId, initialClientName, initialBookingId, initialMembershipId, oneOffPrice, onPaid, onLessonSaved }: { onClose: () => void; variant?: 'modal' | 'drawer'; initialClientId?: string; initialClientName?: string; initialBookingId?: string; initialMembershipId?: string; oneOffPrice?: number; onPaid?: () => void; onLessonSaved?: (lesson: Lesson) => void }) {
   const [form] = Form.useForm<Values>()
   const { message, modal } = App.useApp()
   const invalidate = useInvalidate()
@@ -40,6 +40,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
   const [locked, setLocked] = useState(false)
   const [lesson, setLesson] = useState<Lesson>()
   const [trainerBusy, setTrainerBusy] = useState(false)
+  const [cashGivenEdited, setCashGivenEdited] = useState(false)
   const pending = useRef(false)
   const requestId = useRef(crypto.randomUUID())
   const submitted = useRef<Values | null>(null)
@@ -48,6 +49,10 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
   const amount = Form.useWatch('amount', form) ?? 0
   const cashGiven = Form.useWatch('cashGiven', form) ?? 0
   const choice = Form.useWatch('choice', form)
+  // Assume exact cash until the cashier explicitly changes the received amount.
+  useEffect(() => {
+    if (!cashGivenEdited && method === 'CASH') form.setFieldValue('cashGiven', amount)
+  }, [amount, cashGivenEdited, form, method])
   const lessonId = choices.find(row => row.value === choice)?.lessonId
   useEffect(() => {
     if (!lessonId || !isUuid(lessonId)) return
@@ -124,7 +129,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
     {error && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
     <Form form={form} layout="vertical" noValidate initialValues={{ clientId: initialClientId, method: 'CASH', nonCash: 'CARD_TERMINAL' }} onFinish={pay} disabled={busy || locked} scrollToFirstError>
       <Form.Item name="clientId" label="Клиент" rules={[{ required: true, message: 'Выберите клиента' }]}>
-        <ClientSelectWithCreate disabled={oneOffPrice != null} onChange={value => {
+        <ClientSelectWithCreate selectedClientName={clientId === initialClientId ? initialClientName : undefined} disabled={oneOffPrice != null} onChange={value => {
           const selected = choices.find(row => row.value === form.getFieldValue('choice'))
           if (selected?.bookingId || selected?.membershipId) form.setFieldValue('choice', undefined)
           setChoices([]); setOptionsLoading(Boolean(value))
@@ -137,8 +142,8 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
       <Form.Item name="amount" label="Сумма чека, ₽" rules={[{ required: true, type: 'number', min: 0.01, message: 'Введите сумму больше нуля' }]}><InputNumber aria-label="Сумма чека, ₽" min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
       <Form.Item name="method" label="Способ оплаты"><Segmented options={[{ label: 'Наличные', value: 'CASH' }, { label: 'Безнал', value: 'NON_CASH' }]} block /></Form.Item>
       {method === 'CASH' ? <>
-        <Form.Item name="cashGiven" label="Внесено клиентом, ₽" rules={[{ required: true, type: 'number', min: amount, message: 'Внесено меньше суммы чека' }]}><InputNumber aria-label="Внесено клиентом, ₽" min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
-        <Space wrap style={{ marginBottom: 16 }}>{[1000, 2000, 5000].map(value => <Button key={value} onClick={() => form.setFieldValue('cashGiven', cashGiven + value)}>+{value}</Button>)}<Button onClick={() => form.setFieldValue('cashGiven', amount)}>Без сдачи</Button></Space>
+        <Form.Item name="cashGiven" label="Внесено клиентом, ₽" rules={[{ required: true, type: 'number', min: amount, message: 'Внесено меньше суммы чека' }]}><InputNumber aria-label="Внесено клиентом, ₽" min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} onChange={() => setCashGivenEdited(true)} /></Form.Item>
+        <Space wrap style={{ marginBottom: 16 }}>{[1000, 2000, 5000].map(value => <Button key={value} onClick={() => { setCashGivenEdited(true); form.setFieldValue('cashGiven', cashGiven + value) }}>+{value}</Button>)}<Button onClick={() => { setCashGivenEdited(true); form.setFieldValue('cashGiven', amount) }}>Без сдачи</Button></Space>
         <div className="cash-desk-change" aria-live="polite"><Statistic title={change < 0 ? 'Не хватает' : 'Сдача'} value={Math.abs(change)} precision={2} suffix="₽" />{change < 0 && <span>Увеличьте внесённую сумму</span>}</div>
       </> : <Form.Item name="nonCash" label="Вид безналичной оплаты"><Select options={[{ label: 'Банковский терминал', value: 'CARD_TERMINAL' }, { label: 'СБП', value: 'SBP' }, { label: 'Перевод', value: 'TRANSFER' }]} /></Form.Item>}
       <Form.Item name="notes" label="Комментарий"><Input.TextArea rows={2} maxLength={500} style={{ resize: 'none' }} /></Form.Item>

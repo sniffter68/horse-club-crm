@@ -16,8 +16,9 @@ type Props = Omit<SelectProps<string>, 'options' | 'onChange'> & {
   onCreated?: (client: CreatedClient) => void
   excludedIds?: string[]
   bookingForTrainer?: boolean
+  selectedClientName?: string
 }
-export function ClientSelectWithCreate({ value, onChange, onCreated, excludedIds = [], bookingForTrainer = false, disabled, ...props }: Props) {
+export function ClientSelectWithCreate({ value, onChange, onCreated, excludedIds = [], bookingForTrainer = false, selectedClientName, disabled, ...props }: Props) {
   const { canManage } = useCatalogPermissions()
   const modules = usePermissions()
   const canQuickCreate = canManage || bookingForTrainer && getIdentity()?.role === 'TRAINER' && modules.canWrite('SCHEDULE')
@@ -48,20 +49,21 @@ export function ClientSelectWithCreate({ value, onChange, onCreated, excludedIds
     return () => { clearTimeout(timer); controller.abort() }
   }, [search, revision, composing])
   useEffect(() => {
-    if (!value || cache.has(value) || !isUuid(value)) return
+    if (!value || cache.has(value) || selectedClientName?.trim() || !isUuid(value)) return
     const controller = new AbortController()
-    void httpClient.get<CreatedClient>(`${API_URL}/clients/${value}`, { signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted) setCache(current => new Map(current).set(data.id, data))
+    void httpClient.get<CreatedClient | { data: CreatedClient }>(`${API_URL}/clients/${value}`, { signal: controller.signal }).then(({ data }) => {
+      const client = 'data' in data ? data.data : data
+      if (!controller.signal.aborted && client.id === value) setCache(current => new Map(current).set(client.id, client))
     }).catch(cause => { if (!controller.signal.aborted) setError(toHttpError(cause).message) })
     return () => controller.abort()
-  }, [value, cache, revision])
+  }, [value, cache, selectedClientName, revision])
   const choices = new Map((resultSearch === search ? rows : []).map(row => [row.id, row]))
   // Keep the selected option outside the search-result limit, including while loading.
   const selectedClient = value ? cache.get(value) : undefined
   const options = [...choices.values()].slice(0, 8).map(row => ({ value: row.id, disabled: row.id !== value && excludedIds.includes(row.id),
     label: <Space wrap><SearchHighlight text={row.name} query={search} /> · <SearchHighlight text={row.phone || 'без телефона'} query={search} />{row.clientType === 'ONE_TIME' && <OneTimeBadge />}</Space> }))
   if (value && !options.some(option => option.value === value)) options.push({
-    value, disabled: false, label: <Space>{selectedClient?.name ?? (error ? 'Не удалось загрузить клиента' : 'Загрузка клиента...')}</Space>,
+    value, disabled: false, label: <Space>{selectedClient?.name?.trim() || selectedClientName?.trim() || 'Клиент (загрузка...)'}</Space>,
   })
   const restoreFocus = () => { setCreating(undefined); requestAnimationFrame(() => select.current?.focus()) }
   return <div onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>

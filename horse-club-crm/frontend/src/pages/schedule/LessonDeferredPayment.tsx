@@ -95,7 +95,7 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
       {lateMembership && <Alert type="info" showIcon message="Отложенная оплата: абонемент оформлен после даты занятия" />}
       <Button type="primary" loading={busy} disabled={!selected || disabled} onClick={() => { if (selected) void attach(selected) }}>Списать занятие</Button>
     </Space>}
-    {cashOpen && <CashDeskPaymentModal oneOffPrice={oneOffPrice} initialClientId={booking.client.id} initialBookingId={booking.id} onClose={() => setCashOpen(false)} onLessonSaved={onSaved} onPaid={() => void refresh()} />}
+    {cashOpen && <CashDeskPaymentModal oneOffPrice={oneOffPrice} initialClientId={booking.client.id} initialClientName={booking.client.name} initialBookingId={booking.id} onClose={() => setCashOpen(false)} onLessonSaved={onSaved} onPaid={() => void refresh()} />}
     {saleOpen && <MembershipCreate initialClientId={booking.client.id} initialServiceId={lesson.service.id} onClose={() => setSaleOpen(false)} onSold={membership => {
       setSaleOpen(false); setChoosing(true)
       setMemberships([membership])

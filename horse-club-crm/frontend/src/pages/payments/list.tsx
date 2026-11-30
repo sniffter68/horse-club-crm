@@ -88,7 +88,7 @@ export function PaymentList() {
         { key: 'edit', title: 'Действия', render: (_: unknown, row) => writable && row.status === 'PAID' && <Button size="small" onClick={() => setEditing(row)}>Изменить</Button> },
       ]} />
     </List>
-    {collecting && <CashDeskPaymentModal variant="drawer" initialClientId={collecting.clientId} initialBookingId={collecting.bookingId || undefined} initialMembershipId={collecting.membershipId || undefined}
+    {collecting && <CashDeskPaymentModal variant="drawer" initialClientId={collecting.clientId} initialClientName={collecting.client?.name} initialBookingId={collecting.bookingId || undefined} initialMembershipId={collecting.membershipId || undefined}
       onClose={() => setCollecting(undefined)} onPaid={() => { void tableQuery.refetch() }} />}
     {editing && <PaymentEditDrawer payment={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void tableQuery.refetch() }} />}
     <DetailsModal<Payment> resource="payments" id={selectedId} title="Карточка начисления" onClose={() => setSelectedId(undefined)}>
