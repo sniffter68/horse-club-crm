@@ -37,9 +37,9 @@ export class TelegramLinkService {
     }
     const user = await tx.user.findUnique({ where: { id }, include: { staffProfile: true, trainer: true } });
     if (!user || user.staffProfile?.isActive === false || user.trainer?.isActive === false) throw new NotFoundException('Сотрудник не найден или неактивен');
-    if (actor && user.role === 'OWNER' && actor.role !== 'OWNER') throw new ForbiddenException('Привязка владельца доступна только владельцу');
+    if (actor && user.role === 'OWNER' && (actor.role !== 'OWNER' || actor.id !== user.id)) throw new ForbiddenException('Привязку владельца может изменить только сам владелец');
     if (actor && user.role === 'ADMIN' && !isAdministrativeRole(actor.role)) throw new ForbiddenException('Привязка администратора доступна только администратору');
-    return { telegramUserId: user.telegramUserId, role: user.role === 'ADMIN' ? 'admin' as const : user.role === 'TRAINER' ? 'trainer' as const : 'staff' as const };
+    return { telegramUserId: user.telegramUserId, role: isAdministrativeRole(user.role) ? 'admin' as const : user.role === 'TRAINER' ? 'trainer' as const : 'staff' as const };
   }
 
   async save(entityType: TelegramEntity, id: string, actor: AuthUser, input: string) {

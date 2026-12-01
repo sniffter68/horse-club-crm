@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import type { AuthUser } from '../auth/auth.types';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { VK } from 'vk-io';
 import { PrismaService } from '../prisma/prisma.service';
@@ -109,14 +110,16 @@ export class VkIdentityService {
     return tx.trainer.update({ where: { id }, data: { vkId: nextPeer } });
   }
 
-  async setStaff(id: string, input: string | null) {
+  async setStaff(id: string, input: string | null, actor?: AuthUser) {
     const { vkId } = await this.normalize(input);
-    return this.atomic(tx => this.applyStaff(tx, id, vkId));
+    return this.atomic(tx => this.applyStaff(tx, id, vkId, actor));
   }
 
-  async applyStaff(tx: Prisma.TransactionClient, id: string, vkId: string | null) {
+  async applyStaff(tx: Prisma.TransactionClient, id: string, vkId: string | null, actor?: AuthUser) {
     const user = await tx.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('Сотрудник не найден');
+    if (actor && user.role === 'OWNER' && (actor.role !== 'OWNER' || actor.id !== user.id))
+      throw new ForbiddenException('Привязку VK владельца может изменить только сам владелец');
     await this.assertAvailable(tx, vkId, 'STAFF', id, user.trainerId);
     const nextPeer = vkId ? BigInt(vkId) : null;
     const previousPeers = [...new Set([user.vkUserId].filter((peer): peer is bigint => peer != null && peer !== nextPeer))];

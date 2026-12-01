@@ -8,7 +8,7 @@ import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { catalog } from '../catalogs/loadCatalog'
 import type { Trainer } from '../catalogs/types'
 
-type Policy = RolePermissions & { role: 'ADMIN' | 'TRAINER' }
+type Policy = RolePermissions & { role: 'OWNER' | 'ADMIN' | 'TRAINER' }
 type User = { id: string; email: string; role: Role; trainerId: string | null }
 const permissions: [keyof RolePermissions, string][] = [
   ['lessonCreateOwn', 'Создание записей в своё расписание'],
@@ -64,17 +64,17 @@ function RoleAccessEditor() {
   }
   return <Space direction="vertical" size="middle" style={{ width: '100%' }}>
     <Typography.Title level={3}>Роли и доступ</Typography.Title>
-    <Typography.Paragraph type="secondary">Права администратора и менеджера сохраняются. Финансовые отчёты дают доступ к просмотру; касса и изменение оплат остаются у администратора и менеджера. Доступ к постою не выдаёт тренеру права изменять договоры.</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">Владелец и администратор имеют полные права. Здесь можно настроить дополнительные права тренера, в том числе просмотр финансовых отчётов.</Typography.Paragraph>
     {error && <Alert type="error" showIcon role="alert" message={error} action={<Button disabled={busy || loading} onClick={() => { setLoading(true); setError(undefined); setRevision(value => value + 1) }}>Повторить загрузку</Button>} />}
     <Spin spinning={loading}>
       <Row gutter={[16, 16]}>
-        <Col xs={24} lg={12}><Card title="Администратор">
+        {([['OWNER', 'Владелец клуба'], ['ADMIN', 'Администратор']] as const).map(([role, title]) => <Col key={role} xs={24} lg={8}><Card title={title}>
           <Space direction="vertical" style={{ width: '100%' }}>{permissions.map(([key, label]) => <Space key={key} wrap>
-            <Switch checked={policies.find(policy => policy.role === 'ADMIN')?.[key] ?? true} disabled aria-label={`Администратор: ${label}`} /><span>{label}</span>
+            <Switch checked={policies.find(policy => policy.role === role)?.[key] ?? true} disabled aria-label={`${title}: ${label}`} /><span>{label}</span>
           </Space>)}</Space>
           <Typography.Paragraph type="secondary">Полный доступ закреплён системной политикой.</Typography.Paragraph>
-        </Card></Col>
-        <Col xs={24} lg={12}><Card title="Тренер">
+        </Card></Col>)}
+        <Col xs={24} lg={8}><Card title="Тренер">
           <Form noValidate form={form} layout="vertical" disabled={busy || loading || !policies.length}
             onValuesChange={(changed: Partial<RolePermissions>) => {
               if (changed.lessonCreateAny) form.setFieldValue('lessonCreateOwn', true)

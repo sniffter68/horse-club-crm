@@ -32,6 +32,11 @@ export function StaffPage() {
   const { data: role, isLoading: roleLoading } = usePermissions<Role>({})
   const modules = useModules()
   const canManage = modules.canWrite('STAFF_PAYROLL') && (isAdministrativeRole(role) || role === 'MANAGER')
+  const email = getIdentity()?.email
+  const canEditStaff = (person: Staff) => canManage && (
+    person.user?.role === 'OWNER' ? role === 'OWNER' && !!email && person.user.email === email
+      : person.user?.role !== 'ADMIN' || isAdministrativeRole(role)
+  )
   const canPay = canManage && role === 'OWNER' && modules.canWrite('CASHBOX')
   const { modal, message } = App.useApp()
   const { mutate: authError } = useOnError()
@@ -45,8 +50,9 @@ export function StaffPage() {
   const rawTab = params.get('tab') ?? 'employees'
   const tab = ['employees', 'shifts', 'payroll', ...(canViewTrainers ? ['trainers'] : []), ...(canManage ? ['rates', 'statements'] : [])].includes(rawTab) ? rawTab : 'shifts'
   const roleFilter = params.get('role') || undefined
-  const staffGroup = params.get('group') === 'stable' ? 'stable' : undefined
-  const quickFilter = staffGroup ? 'stable' : roleFilter ?? ''
+  const group = params.get('group')
+  const staffGroup = group === 'stable' || group === 'administration' ? group : undefined
+  const quickFilter = staffGroup ?? roleFilter ?? ''
   const activity = params.get('activity') || undefined
   const duty = params.get('duty') || undefined
   const mobileDay = params.get('day') ? validDate(params.get('day'), month) : undefined
@@ -166,8 +172,11 @@ export function StaffPage() {
   const toolbar = <Space wrap className="staff-toolbar">
     {tab === 'employees' && <>
       <Space wrap role="group" aria-label="Быстрые фильтры персонала">{[
-        ['', 'Все'], ['TRAINER', 'Тренеры'], ['ADMIN', 'Администраторы'], ['stable', 'Персонал конюшни'],
-      ].map(([value, label]) => <Button key={value} aria-pressed={quickFilter === value} type={quickFilter === value ? 'primary' : 'default'} shape="round" onClick={() => update({ role: value === 'stable' ? '' : value, group: value === 'stable' ? 'stable' : '', page: '1' })}>{label}</Button>)}</Space>
+        ['', 'Все'], ['TRAINER', 'Тренеры'], ['administration', 'Владелец и администраторы'], ['stable', 'Персонал конюшни'],
+      ].map(([value, label]) => {
+        const groupFilter = value === 'stable' || value === 'administration'
+        return <Button key={value} aria-pressed={quickFilter === value} type={quickFilter === value ? 'primary' : 'default'} shape="round" onClick={() => update({ role: groupFilter ? '' : value, group: groupFilter ? value : '', page: '1' })}>{label}</Button>
+      })}</Space>
       <Select aria-label="Фильтр роли" placeholder="Все роли" allowClear value={roleFilter} style={{ minWidth: 160 }} options={Object.entries(staffRoles).map(([value, label]) => ({ value, label }))} onChange={value => update({ role: value ?? '', group: '', page: '1' })} />
       <Select aria-label="Статус сотрудника" placeholder="Все сотрудники" allowClear value={activity} style={{ minWidth: 170 }} options={[{ value: 'active', label: 'Активные' }, { value: 'archived', label: 'Архив' }]} onChange={value => update({ activity: value ?? '', page: '1' })} />
       <Select aria-label="Статус присутствия" placeholder="Все смены" allowClear value={duty} style={{ minWidth: 160 }} options={[{ value: 'on', label: 'На смене' }, { value: 'off', label: 'Выходной' }]} onChange={value => update({ duty: value ?? '', page: '1' })} />
@@ -190,7 +199,7 @@ export function StaffPage() {
       {tab === 'shifts' && !screens.md && <Space wrap className="staff-toolbar"><Typography.Text>Компактный график</Typography.Text><DatePicker aria-label="День графика" placeholder="Все дни месяца" locale={ruDatePicker} format="DD.MM.YYYY" value={mobileDay ? dayjs(mobileDay) : null} disabledDate={date => date.format('YYYY-MM') !== month.slice(0, 7)} onChange={date => update({ day: date?.format('YYYY-MM-DD') ?? '' })} /></Space>}
       {loading ? <div className="stable-loading"><Spin aria-label="Загрузка персонала" /></div> : !total ? <Empty description={tab === 'statements' ? 'Сформированных ведомостей пока нет' : canManage ? 'Сотрудников пока нет. Нажмите «+ Добавить сотрудника».' : 'Профиль сотрудника пока не создан. Обратитесь к администратору.'} /> : <>
         {tab === 'shifts' && (screens.md ? <div className="staff-grid-scroll"><table className="staff-grid"><caption>График смен за {DateTime.fromISO(month).setLocale('ru').toFormat('LLLL yyyy')}</caption><thead><tr><th scope="col">Сотрудник</th>{dates.map(date => <th scope="col" key={date.day}>{date.day}<small>{date.setLocale('ru').toFormat('ccc')}</small></th>)}</tr></thead>
-          <tbody>{staff.map(person => <tr key={person.id}><th scope="row" style={{ borderInlineStart: `4px solid ${person.scheduleColor || 'transparent'}` }}>{person.fullName}{canManage && <Button size="small" icon={<EditOutlined />} aria-label={`Редактировать: ${person.fullName}`} onClick={() => setProfileModal(person)} />}<small>{person.roleTitle}{!person.isActive && ' · Неактивен'}</small></th>{dates.map(date => {
+          <tbody>{staff.map(person => <tr key={person.id}><th scope="row" style={{ borderInlineStart: `4px solid ${person.scheduleColor || 'transparent'}` }}>{person.fullName}{canEditStaff(person) && <Button size="small" icon={<EditOutlined />} aria-label={`Редактировать: ${person.fullName}`} onClick={() => setProfileModal(person)} />}<small>{person.roleTitle}{!person.isActive && ' · Неактивен'}</small></th>{dates.map(date => {
             const shift = shifts.find(row => row.staffId === person.id && row.date.slice(0, 10) === date.toISODate())
             const period = paidPeriodFor(paidPeriods, person.id, date.toISODate()!)
             return <td key={date.day} className={period ? 'staff-day-locked' : undefined}>
@@ -208,15 +217,15 @@ export function StaffPage() {
           { key: 'phone', width: 140, fixed: 'left' as const, title: 'Телефон', render: (_, row) => row.phone || '—' },
           { key: 'vk', width: 70, align: 'center', title: 'VK', render: (_, row) => row.user?.vkId ? <a href={`https://vk.com/id${row.user.vkId}`} target="_blank" rel="noreferrer"><Tag color="blue">VK</Tag></a> : '—' },
           { key: 'status', width: 120, align: 'center', title: 'Статус', render: (_, row) => <Tag color={!row.isActive ? undefined : row.shifts?.length ? 'green' : 'orange'}>{!row.isActive ? 'В архиве' : row.shifts?.length ? 'На смене' : 'Выходной'}</Tag> },
-          { key: 'crmAccess', width: 130, align: 'center', title: 'Доступ в CRM', render: (_, row) => <CrmAccessToggle compact name={row.fullName} checked={row.user?.crmAccess ?? false} self={!!row.user?.email && row.user.email === getIdentity()?.email} disabled={!canManage || busy || !row.isActive || !row.user?.email || row.user.email.endsWith('@staff.invalid') || (row.user.role === 'ADMIN' && !isAdministrativeRole(role))} onChange={next => run(async () => {
+          { key: 'crmAccess', width: 130, align: 'center', title: 'Доступ в CRM', render: (_, row) => <CrmAccessToggle compact name={row.fullName} checked={row.user?.crmAccess ?? false} self={!!row.user?.email && row.user.email === email} disabled={!canEditStaff(row) || row.user?.role === 'OWNER' || busy || !row.isActive || !row.user?.email || row.user.email.endsWith('@staff.invalid')} onChange={next => run(async () => {
             if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника')
             await httpClient.patch(`${API_URL}/staff/${row.id}`, { createCrmAccess: next })
             void message.success(next ? 'Доступ в CRM включён' : 'Доступ в CRM отключён')
           })} /> },
           { key: 'actions', width: 180, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Space wrap>
-            {canManage && <Button onClick={() => setProfileModal(row)}>Редактировать</Button>}
-            {modules.canWrite('STAFF_PAYROLL') && row.isActive && (isAdministrativeRole(role) || row.user?.email === getIdentity()?.email) && <Button disabled={busy} onClick={() => run(() => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); return httpClient.post(`${API_URL}/shifts/${row.shifts?.length ? 'end' : 'start'}`, { staffId: row.id }).then(() => { void message.success(row.shifts?.length ? 'Смена завершена' : 'Смена начата') }) })}>{row.shifts?.length ? 'Закончить смену' : 'Начать смену'}</Button>}
-            {canManage && row.isActive && <Button danger disabled={busy} onClick={() => modal.confirm({ title: `Архивировать: ${row.fullName}?`, content: 'Доступ в CRM будет отключен. История тренировок и начислений сохранится.', okText: 'Архивировать', cancelText: 'Отмена', autoFocusButton: 'cancel', okButtonProps: { danger: true }, onOk: () => confirmMutation(async () => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); await httpClient.post(`${API_URL}/staff/${row.id}/archive`); changed(); void message.success('Сотрудник архивирован') }) })}>Архивировать</Button>}
+            {canEditStaff(row) && <Button onClick={() => setProfileModal(row)}>Редактировать</Button>}
+            {modules.canWrite('STAFF_PAYROLL') && row.isActive && (isAdministrativeRole(role) || !!email && row.user?.email === email) && <Button disabled={busy} onClick={() => run(() => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); return httpClient.post(`${API_URL}/shifts/${row.shifts?.length ? 'end' : 'start'}`, { staffId: row.id }).then(() => { void message.success(row.shifts?.length ? 'Смена завершена' : 'Смена начата') }) })}>{row.shifts?.length ? 'Закончить смену' : 'Начать смену'}</Button>}
+            {canEditStaff(row) && row.isActive && row.user?.role !== 'OWNER' && (!email || row.user?.email !== email) && <Button danger disabled={busy} onClick={() => modal.confirm({ title: `Архивировать: ${row.fullName}?`, content: 'Доступ в CRM будет отключен. История тренировок и начислений сохранится.', okText: 'Архивировать', cancelText: 'Отмена', autoFocusButton: 'cancel', okButtonProps: { danger: true }, onOk: () => confirmMutation(async () => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); await httpClient.post(`${API_URL}/staff/${row.id}/archive`); changed(); void message.success('Сотрудник архивирован') }) })}>Архивировать</Button>}
           </Space> },
         ]} />}
         {tab === 'payroll' && <ConfigurableTable<Payroll> storageKey="horse_crm_staff_payroll_columns_v1" defaultHiddenColumns={['roleTitle', 'shiftsTotal', 'lessonsTotal', 'bonuses', 'penalties']} rowKey="staffId" dataSource={payroll} pagination={false} columns={[
@@ -239,7 +248,7 @@ export function StaffPage() {
           { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Space wrap><Button onClick={() => update({ tab: 'payroll', from: row.periodStart.slice(0, 10), to: row.periodEnd.slice(0, 10), page: '1' })}>Открыть расчет</Button>{isAdministrativeRole(role) && canManage && row.isPaid && <Button danger title={financial.reason(row.periodStart)} disabled={busy || financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd)} onClick={() => reopen(row)}>Отменить оплату</Button>}</Space> },
         ]} />}
         {tab === 'rates' && <ConfigurableTable<Staff> storageKey="horse_crm_staff_rates_columns_v1" defaultHiddenColumns={['roleTitle', 'groupLessonRate']} rowKey="id" dataSource={staff} pagination={false} columns={[
-          { key: 'fullName', width: 180, fixed: 'left' as const, title: 'ФИО', dataIndex: 'fullName' }, { key: 'roleTitle', width: 130, title: 'Должность', dataIndex: 'roleTitle' }, { key: 'shiftRate', width: 110, align: 'right', title: 'За смену', render: (_, row) => currency(row.shiftRate ?? 0) }, { key: 'lessonRate', width: 125, align: 'right', title: 'Индивидуальное занятие', render: (_, row) => currency(row.lessonRate ?? 0) }, { key: 'groupLessonRate', width: 130, align: 'right', title: 'Групповое занятие', render: (_, row) => row.groupLessonRate == null ? 'По индивидуальной ставке' : currency(row.groupLessonRate) }, { key: 'lessonPercentage', width: 90, align: 'right', title: 'Ставка тренера', render: (_, row) => trainerRateLabel(row) }, { key: 'status', width: 120, align: 'center', title: 'Статус', render: (_, row) => row.isActive ? 'Активен' : 'Неактивен' }, { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Button icon={<EditOutlined />} onClick={() => setProfileModal(row)}>Редактировать</Button> },
+          { key: 'fullName', width: 180, fixed: 'left' as const, title: 'ФИО', dataIndex: 'fullName' }, { key: 'roleTitle', width: 130, title: 'Должность', dataIndex: 'roleTitle' }, { key: 'shiftRate', width: 110, align: 'right', title: 'За смену', render: (_, row) => currency(row.shiftRate ?? 0) }, { key: 'lessonRate', width: 125, align: 'right', title: 'Индивидуальное занятие', render: (_, row) => currency(row.lessonRate ?? 0) }, { key: 'groupLessonRate', width: 130, align: 'right', title: 'Групповое занятие', render: (_, row) => row.groupLessonRate == null ? 'По индивидуальной ставке' : currency(row.groupLessonRate) }, { key: 'lessonPercentage', width: 90, align: 'right', title: 'Ставка тренера', render: (_, row) => trainerRateLabel(row) }, { key: 'status', width: 120, align: 'center', title: 'Статус', render: (_, row) => row.isActive ? 'Активен' : 'Неактивен' }, { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => canEditStaff(row) && <Button icon={<EditOutlined />} onClick={() => setProfileModal(row)}>Редактировать</Button> },
         ]} />}
         <Pagination className="staff-pagination" current={page} pageSize={10} total={total} showSizeChanger={false} showTotal={count => `${tab === 'statements' ? 'Ведомостей' : 'Сотрудников'}: ${count}`} onChange={next => update({ page: String(next) })} />
       </>}

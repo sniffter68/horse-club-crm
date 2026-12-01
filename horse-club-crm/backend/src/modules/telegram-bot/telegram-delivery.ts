@@ -1,3 +1,4 @@
+import { administrativeRoles, isAdministrativeRole } from '../../auth/administrative-role';
 import { Injectable, Logger, Module, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { Api } from 'grammy';
 import type { Prisma } from '@prisma/client';
@@ -10,7 +11,7 @@ export async function queueTelegram(tx: Prisma.TransactionClient, key: string, p
 }
 
 export async function queueTelegramAdmins(tx: Prisma.TransactionClient, key: string, message: string) {
-  const admins = await tx.user.findMany({ where: { role: 'ADMIN', telegramUserId: { not: null } }, select: { telegramUserId: true, staffProfile: { select: { isActive: true } } } });
+  const admins = await tx.user.findMany({ where: { role: { in: administrativeRoles }, telegramUserId: { not: null } }, select: { telegramUserId: true, staffProfile: { select: { isActive: true } } } });
   for (const admin of admins) if (admin.telegramUserId && admin.staffProfile?.isActive !== false) await queueTelegram(tx, key, admin.telegramUserId, message);
 }
 
@@ -41,7 +42,7 @@ export class TelegramDelivery implements OnModuleInit, OnModuleDestroy {
           this.prisma.client.findUnique({ where: { telegramUserId: row.peerId } }),
           this.prisma.user.findUnique({ where: { telegramUserId: row.peerId }, include: { staffProfile: true } }),
         ]);
-        let allowed = row.key.startsWith('admin:') ? user?.role === 'ADMIN' && user.staffProfile?.isActive !== false
+        let allowed = row.key.startsWith('admin:') ? user && isAdministrativeRole(user.role) && user.staffProfile?.isActive !== false
           : client && !client.deletedAt && row.key.startsWith(`client:${client.id}:`);
         if (allowed && row.key.startsWith('admin:digest:')) {
           const settings = await this.prisma.clubNotificationSettings.findUnique({ where: { id: 1 } });

@@ -122,10 +122,10 @@ test('staff actions recheck active identity and module rights and pass signed sc
   await assert.rejects(personal.user('999'), status(403));
 });
 
-test('notifications target linked active admins and are persisted with stable idempotency keys', async () => {
+test('notifications target linked active administrative roles and use stable idempotency keys', async () => {
   const queued = [];
   await queueTelegramAdmins({ user: { findMany: async ({ where }) => {
-    assert.equal(where.role, 'ADMIN'); return [{ telegramUserId: '42' }, { telegramUserId: '43', staffProfile: { isActive: false } }, { telegramUserId: null }];
+    assert.deepEqual(where.role.in, ['ADMIN', 'OWNER']); return [{ telegramUserId: '42' }, { telegramUserId: '43', staffProfile: { isActive: false } }, { telegramUserId: null }];
   } }, telegramNotification: { upsert: async args => queued.push(args) } }, 'admin:tma:request', 'Новая запись');
   assert.equal(queued.length, 1); assert.equal(queued[0].where.key, 'admin:tma:request:42');
   assert.deepEqual(queued[0].update, {});

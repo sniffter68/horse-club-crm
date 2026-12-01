@@ -5,6 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { PrismaClient } = require('@prisma/client');
 const { StaffService } = require('../dist/staff/staff.service');
 const { FinanceService } = require('../dist/payments/finance.service');
+const { UsersService } = require('../dist/users/users.service');
 
 test('PostgreSQL payroll: actual lessons, rollback after expense insertion, concurrent retries, privacy and cash/card balances', { skip: process.env.RUN_STAFF_TESTS !== '1' }, async () => {
   const url = new URL(process.env.DATABASE_URL);
@@ -15,7 +16,23 @@ test('PostgreSQL payroll: actual lessons, rollback after expense insertion, conc
     const user = await p.user.create({ data: { email: `${randomUUID()}@staff.test`, passwordHash: 'test', role: 'ADMIN', trainerId: trainer.id } });
     const actor = { id: user.id, role: 'ADMIN' };
     const owner = await p.user.create({ data: { email: 'owner-payroll@test.local', passwordHash: 'test', role: 'OWNER' } });
+    assert.ok((await service.candidates(owner)).some(candidate => candidate.id === owner.id && candidate.crmAccess));
+    assert.ok(!(await service.candidates(actor)).some(candidate => candidate.id === owner.id));
+    const ownerProfile = await service.saveProfile({ userId: owner.id, role: 'OWNER', fullName: 'Владелец клуба' }, owner);
+    await service.saveProfile({ roleTitle: 'Руководитель клуба' }, owner, ownerProfile.id);
     const staff = await service.saveProfile({ userId: user.id, fullName: 'Тест расчета', roleTitle: 'Тренер', shiftRate: 1500.1, lessonRate: 400.2, groupLessonRate: 700.3, lessonPercentage: 12.5 }, actor);
+    assert.deepEqual(await service.profiles(owner, {}), await service.profiles(actor, {}));
+    const administrators = await service.profiles(owner, { group: 'administration' });
+    assert.deepEqual(administrators.data.map(row => row.user.role).sort(), ['ADMIN', 'OWNER']);
+    const owners = await service.profiles(owner, { role: 'OWNER' });
+    assert.equal(owners.total, 1);
+    assert.equal(owners.data[0].roleTitle, 'Руководитель клуба');
+    assert.equal(owners.data[0].user.crmAccess, true);
+    const { data: accounts } = await new UsersService(p).findAll({});
+    const ownerAccount = accounts.find(account => account.id === owner.id);
+    assert.equal(ownerAccount.role, 'OWNER');
+    assert.equal(ownerAccount.crmAccess, true);
+    assert.equal(ownerAccount.passwordHash, undefined);
     const client = await p.client.create({ data: { name: 'Клиент' } });
     const offering = await p.service.create({ data: { name: 'Урок', durationMinutes: 60, maxCapacity: 2, price: 9999 } });
     const arena = await p.arena.create({ data: { name: randomUUID(), capacity: 2, maxRidersCapacity: 2 } });

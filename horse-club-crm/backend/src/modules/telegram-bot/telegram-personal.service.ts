@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../auth/administrative-role';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { LessonStatus } from '@prisma/client';
@@ -23,7 +24,7 @@ export class TelegramPersonalService {
 
   async identity(sender: string) {
     const user = await this.prisma.user.findUnique({ where: { telegramUserId: sender } });
-    return user ? (user.role === 'ADMIN' ? 'admin' : user.role === 'TRAINER' ? 'trainer' : 'staff') : 'client';
+    return user ? (isAdministrativeRole(user.role) ? 'admin' : user.role === 'TRAINER' ? 'trainer' : 'staff') : 'client';
   }
 
   async schedule(sender: string, week: boolean) {

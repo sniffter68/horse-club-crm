@@ -32,6 +32,10 @@ function store() {
   };
   const prisma = { $transaction: async (work, options) => { state.transactions++; state.isolation = options?.isolationLevel; const before = { ...state }; try { return await work(tx); } catch (error) { const adminQuery = state.adminQuery; for (const key of Object.keys(state)) delete state[key]; Object.assign(state, before); if (adminQuery) state.adminQuery = adminQuery; throw error; } } };
   const identity = { normalize: async input => ({ vkId: input.replace(/\D/g, '') }), applyStaff: async (_tx, id, vkId) => { state.vk = { id, vkId }; } };
+  prisma.user = { findMany: async ({ where }) => {
+    state.candidateFilter = where;
+    return [];
+  } };
   return { state, service: new StaffService(prisma, identity) };
 }
 
@@ -76,10 +80,40 @@ test('last active administrator cannot lose access, be archived or demoted', asy
   }
   assert.equal(state.adminQuery.where.id.not, state.account.id);
   assert.equal(state.adminQuery.where.crmAccess, true);
+  assert.deepEqual(state.adminQuery.where.role.in, ['ADMIN', 'OWNER']);
   state.remainingAdmins = 1;
   await service.saveProfile({ createCrmAccess: false }, admin, row.id);
   assert.equal(state.account.crmAccess, false);
   assert.equal(state.isolation, 'Serializable');
+});
+
+test('OWNER can attach and edit their staff profile while account controls stay protected', async () => {
+  const { service, state } = store();
+  const owner = { id: randomUUID(), role: 'OWNER', email: 'owner@test.local' };
+  const account = { ...owner, crmAccess: true, tokenVersion: 4, trainerId: null };
+  state.account = account;
+  await service.candidates(owner);
+  assert.deepEqual(state.candidateFilter, {
+    staffProfile: null, OR: [{ role: { notIn: ['OWNER'] } }, { id: owner.id, role: 'OWNER' }],
+  });
+  await service.candidates(admin);
+  assert.deepEqual(state.candidateFilter.OR, [{ role: { notIn: ['OWNER'] } }]);
+  const create = { userId: owner.id, role: 'OWNER', fullName: 'Владелец', createCrmAccess: true };
+  await assert.rejects(service.saveProfile(create, admin), { status: 403 });
+  await assert.rejects(service.saveProfile({ role: 'OWNER', fullName: 'New owner' }, owner), { status: 403 });
+  const row = await service.saveProfile(create, owner);
+  assert.equal(row.userId, owner.id);
+  assert.equal(row.roleTitle, 'Владелец клуба');
+  await service.saveProfile({ fullName: 'Обновлённое имя' }, owner, row.id);
+  assert.equal(state.profile.fullName, 'Обновлённое имя');
+  assert.equal(state.account, account);
+  for (const change of [{ role: 'ADMIN' }, { createCrmAccess: false }, { isActive: false }, { email: 'different@test.local' }])
+    await assert.rejects(service.saveProfile(change, owner, row.id), { status: 403 });
+  await assert.rejects(service.saveProfile({ fullName: 'Another name' }, admin, row.id), { status: 403 });
+  await service.profiles(owner, { role: 'OWNER' });
+  assert.equal(state.query.where.id, undefined);
+  assert.equal(state.query.where.user.role, 'OWNER');
+  assert.equal(state.query.include.user.select.crmAccess, true);
 });
 
 test('specialization DTO accepts booleans and rejects strings; staff rejects null directions', async () => {

@@ -1,13 +1,13 @@
 import { test, expect } from './fixtures'
 
 const id = '11111111-1111-4111-8111-111111111111'
-for (const width of [390, 1440]) test(`staff access and specialization persist at ${width}px`, async ({ page }, info) => {
+for (const [width, role] of [[390, 'OWNER'], [1440, 'ADMIN']] as const) test(`${role} can manage employee access and specialization at ${width}px`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 })
-  await page.addInitScript(() => {
+  await page.addInitScript(role => {
     localStorage.setItem('horsecrm.access_token', 'cookie-session')
-    localStorage.setItem('horsecrm.role', 'ADMIN')
+    localStorage.setItem('horsecrm.role', role)
     localStorage.setItem('horsecrm.email', 'qa@example.com')
-  })
+  }, role)
   let row = { id, userId: id, fullName: 'Анна Иванова', roleTitle: 'Тренер', isActive: true, shifts: [],
     user: { role: 'TRAINER', email: 'trainer@example.com', vkId: null, trainerId: id, crmAccess: true,
       trainer: { commissionPercent: 30, allowIndividual: true, allowGroup: false, allowWalk: true, allowSpecial: true } } }
@@ -23,6 +23,10 @@ for (const width of [390, 1440]) test(`staff access and specialization persist a
     return route.fulfill({ json: row })
   })
   await page.goto('/staff?tab=employees')
+  const edit = async () => {
+    if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
+    await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
+  }
   const toggle = page.getByRole('switch', { name: 'Доступ в CRM: Анна Иванова', exact: true })
   await expect(toggle).toBeChecked()
   await toggle.click()
@@ -31,14 +35,14 @@ for (const width of [390, 1440]) test(`staff access and specialization persist a
   expect(patches).toBe(0)
   await toggle.click()
   await page.getByRole('button', { name: 'Отключить доступ', exact: true }).click()
-  await expect(page.getByText('Повторите сохранение', { exact: true })).toBeVisible()
+  await expect(page.locator('.staff-feedback')).toContainText('Повторите сохранение')
   await expect(toggle).toBeChecked()
   await toggle.click()
   await page.getByRole('button', { name: 'Отключить доступ', exact: true }).click()
   await expect(toggle).not.toBeChecked()
   await toggle.focus(); await toggle.press('Space')
   await expect(toggle).toBeChecked()
-  await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
+  await edit()
   const drawer = page.getByRole('dialog', { name: 'Редактирование сотрудника: Анна Иванова', exact: true })
   const walk = drawer.getByRole('switch', { name: 'Прогулки и выезды', exact: true })
   await expect(walk).toBeChecked()
@@ -55,22 +59,24 @@ for (const width of [390, 1440]) test(`staff access and specialization persist a
   await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(drawer).toBeHidden()
   await expect(toggle).not.toBeChecked()
-  await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
+  await edit()
   await expect(walk).not.toBeChecked()
   await expect(page.getByRole('dialog').getByRole('switch', { name: 'Доступ в CRM', exact: true })).not.toBeChecked()
 })
 
-test('own CRM access is disabled in list and form', async ({ page }) => {
-  await page.addInitScript(() => {
+for (const role of ['ADMIN', 'OWNER'] as const) test(`${role} own CRM access is protected in list and form`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(role => {
     localStorage.setItem('horsecrm.access_token', 'cookie-session')
-    localStorage.setItem('horsecrm.role', 'ADMIN')
+    localStorage.setItem('horsecrm.role', role)
     localStorage.setItem('horsecrm.email', 'qa@example.com')
-  })
-  const row = { id, userId: id, fullName: 'Администратор', roleTitle: 'Администратор', isActive: true,
-    user: { role: 'ADMIN', email: 'qa@example.com', crmAccess: true } }
+  }, role)
+  const row = { id, userId: id, fullName: 'Сотрудник клуба', roleTitle: 'Руководитель', isActive: true,
+    user: { role, email: 'qa@example.com', crmAccess: true } }
   await page.route('**/api/staff?*', route => route.fulfill({ json: { data: [row], total: 1 } }))
   await page.goto('/staff?tab=employees')
-  await expect(page.getByRole('switch', { name: 'Доступ в CRM: Администратор', exact: true })).toBeDisabled()
+  await expect(page.getByRole('switch', { name: 'Доступ в CRM: Сотрудник клуба', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: /^Действия/ }).click()
   await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
   await expect(page.getByRole('dialog').getByRole('switch', { name: 'Доступ в CRM', exact: true })).toBeDisabled()
 })

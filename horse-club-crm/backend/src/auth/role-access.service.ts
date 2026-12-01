@@ -15,7 +15,7 @@ export class RoleAccessService {
       financeRead: saved.financeRead, boardingAccess: saved.boardingAccess } : defaultRolePermissions(role);
   }
   async list() {
-    return Promise.all((['ADMIN', 'TRAINER'] as const).map(async role => ({ role, ...await this.permissions(role) })));
+    return Promise.all((['OWNER', 'ADMIN', 'TRAINER'] as const).map(async role => ({ role, ...await this.permissions(role) })));
   }
   async update(role: Role, permissions: RolePermissions) {
     if (role !== 'TRAINER') throw new BadRequestException('Права администратора и менеджера закреплены системной политикой');

@@ -79,3 +79,84 @@ test('staff read-only hides mutations and preserves filters', async ({ page }) =
   for (const name of ['+ Добавить сотрудника', 'Редактировать', 'Начать смену', 'Архивировать']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   await expect(page).toHaveURL(/role=TRAINER/)
 })
+
+for (const role of ['ADMIN', 'OWNER'] as const) test(`${role} login opens CRM navigation and staff management`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const account = { id, email: 'account@example.test', role, crmAccess: true }
+  const profileId = '22222222-2222-4222-8222-222222222222'
+  let attached = false
+  await page.route('**/api/auth/login', route => route.fulfill({ json: { access_token: 'cookie-session', user: account } }))
+  await page.route('**/api/auth/me', route => route.fulfill({ json: account }))
+  await page.route('**/api/users?*', route => route.fulfill({ json: [{ ...account, createdAt: '2026-11-01T10:00:00Z' }],
+    headers: { 'x-total-count': '1' } }))
+  await page.route('**/api/settings/my-permissions*', route => route.fulfill({ json: {
+    role, modules: ['SCHEDULE', 'STABLES', 'VETERINARY', 'CASHBOX', 'STAFF_PAYROLL']
+      .map(module => ({ module, isEnabled: true, accessLevel: 'FULL' })),
+  } }))
+  await page.route('**/api/staff/candidates', route => route.fulfill({ json: attached ? [] : [account] }))
+  await page.route('**/api/staff?*', route => route.fulfill({ json: attached ? { total: 1, data: [
+    { id: profileId, userId: id, fullName: 'Валерий Соколов', roleTitle: 'Руководитель клуба', isActive: true, user: account },
+  ] } : { total: 0, data: [] } }))
+  await page.route('**/api/staff', route => {
+    const body: unknown = route.request().postDataJSON()
+    expect(body).toMatchObject({ userId: id, role: 'OWNER', fullName: 'Валерий Соколов' })
+    expect(body).not.toHaveProperty('createCrmAccess')
+    attached = true
+    return route.fulfill({ status: 201, json: { id: profileId } })
+  })
+
+  await page.goto('/staff')
+  await expect(page).toHaveURL(/\/login/)
+  await page.getByLabel('Email').fill(account.email)
+  await page.getByLabel('Пароль').fill('test-password')
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page).toHaveURL(/\/staff$/)
+  await expect(page.getByRole('heading', { name: 'Персонал' })).toBeVisible()
+  const navigation = page.getByRole('complementary')
+  await expect(navigation.getByRole('link', { name: 'Дашборд', exact: true })).toBeVisible()
+  for (const [category, links] of [
+    ['Занятия', ['Расписание', 'Журнал занятий']],
+    ['Клиенты и финансы', ['Клиенты', 'Абонементы', 'Тарифы', 'Оплаты', 'Касса', 'Финансовые отчёты']],
+    ['Лошади и постой', ['Лошади', 'Карта денников', 'Ветеринарный журнал', 'Журнал здоровья', 'Денники', 'Договоры постоя']],
+    ['Клуб и команда', ['Персонал', 'Услуги', 'Манежи']],
+    ['Администрирование', ['Пользователи', 'Настройки']],
+  ] as const) {
+    const menu = navigation.getByRole('menuitem', { name: new RegExp(category + '$') })
+    if (await menu.getAttribute('aria-expanded') === 'false') await menu.click()
+    for (const link of links) await expect(navigation.getByRole('link', { name: link, exact: true })).toBeVisible()
+  }
+  for (const tab of ['Сотрудники', 'График смен', 'Табель и расчет зарплаты', 'Выплаты тренерам', 'Настройки ставок', 'Сформированные ведомости'])
+    await expect(page.getByRole('tab', { name: tab, exact: true })).toBeVisible()
+  const add = page.getByRole('button', { name: '+ Добавить сотрудника', exact: true })
+  await expect(add).toBeEnabled()
+  await navigation.getByRole('link', { name: 'Пользователи', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Создать', exact: true })).toBeVisible()
+  const accountRow = page.getByRole('row', { name: /account@example.test/ })
+  await expect(accountRow.getByText(role, { exact: true })).toBeVisible()
+  await expect(accountRow.getByText('Включён', { exact: true })).toBeVisible()
+  if (role === 'ADMIN') return
+  await page.goto('/staff')
+
+  await add.click()
+  const drawer = page.getByRole('dialog', { name: 'Добавить сотрудника', exact: true })
+  await drawer.getByRole('combobox', { name: 'Учетная запись' }).click()
+  await page.locator('.ant-select-dropdown:visible').getByText(account.email, { exact: true }).click()
+  await expect(drawer.getByRole('combobox', { name: 'Роль', exact: true })).toBeDisabled()
+  await expect(drawer.getByText('Владелец клуба', { exact: true })).toBeVisible()
+  await drawer.getByRole('textbox', { name: 'ФИО', exact: true }).fill('Валерий Соколов')
+  await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(drawer).toBeHidden()
+  const row = page.getByRole('row', { name: /Валерий Соколов/ })
+  await expect(row.getByText('Владелец клуба', { exact: true })).toBeVisible()
+  const access = row.getByRole('switch', { name: 'Доступ в CRM: Валерий Соколов' })
+  await expect(access).toBeChecked()
+  await expect(access).toBeDisabled()
+  await page.getByRole('button', { name: 'Владелец и администраторы', exact: true }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('group') === 'administration')
+  await expect(row.getByText('Владелец клуба', { exact: true })).toBeVisible()
+
+  await page.evaluate(() => localStorage.setItem('horsecrm.role', 'ADMIN'))
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('horsecrm.role'))).toBe('OWNER')
+  await expect(row.getByText('Владелец клуба', { exact: true })).toBeVisible()
+})

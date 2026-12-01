@@ -30,7 +30,7 @@ import type { Trainer } from '../catalogs/types'
 
 type StaffTrainer = Trainer & { payScheme?: 'LEGACY' | 'PERCENT' | 'FIXED' | 'CLUB'; fixedPay?: string | number }
 
-type ProfileValues = TrainerDirections & { isPublic?: boolean; imageUrl?: string | null; description?: string | null; payScheme?: 'LEGACY' | 'PERCENT' | 'FIXED' | 'CLUB'; commissionPercent?: number; fixedPay?: number; userId?: string; trainerId?: string; role: Role; fullName: string; roleTitle?: string; email?: string; vkId?: string; phone?: string; temporaryPassword?: string; createCrmAccess?: boolean; isActive: boolean; scheduleColor?: string; shiftRate?: number; lessonRate?: number; groupLessonRate?: number }
+type ProfileValues = TrainerDirections & { isPublic?: boolean; imageUrl?: string | null; description?: string | null; payScheme?: 'LEGACY' | 'PERCENT' | 'FIXED' | 'CLUB'; commissionPercent?: number; fixedPay?: number; userId?: string; trainerId?: string; role: Role; fullName: string; roleTitle?: string; email?: string; vkId?: string; phone?: string; temporaryPassword?: string; createCrmAccess?: boolean; isActive?: boolean; scheduleColor?: string; shiftRate?: number; lessonRate?: number; groupLessonRate?: number }
 
 const required = [{ required: true, message: 'Заполните поле' }]
 const moneyProps = { min: 0, max: 9999999999.99, precision: 2, style: { width: '100%' } }
@@ -41,9 +41,10 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
   const access = Form.useWatch('createCrmAccess', form)
   const linkedUser = Form.useWatch('userId', form)
   const staffRole = Form.useWatch('role', form)
+  const ownerProfile = staff?.user?.role === 'OWNER' || staffRole === 'OWNER'
   const payScheme = Form.useWatch('payScheme', form)
   const { result: trainers } = useList<StaffTrainer>({ resource: 'trainers', pagination: { pageSize: 200 }, queryOptions: { enabled: staffRole === 'TRAINER' && !staff?.user?.trainerId } })
-  const [candidates, setCandidates] = useState<Array<{ id: string; role?: string; email: string; crmAccess?: boolean; vkId?: string | null; trainer?: StaffTrainer }>>([])
+  const [candidates, setCandidates] = useState<Array<{ id: string; role: Role; email: string; crmAccess: boolean; vkId?: string | null; trainer?: StaffTrainer }>>([])
   const [error, setError] = useState<string>()
   useEffect(() => {
     if (staff) return
@@ -67,6 +68,12 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
       }
       if (!values.roleTitle?.trim()) delete payload.roleTitle
       if (!values.createCrmAccess) delete payload.temporaryPassword
+      if (values.role === 'OWNER') {
+        delete payload.email
+        delete payload.createCrmAccess
+        delete payload.temporaryPassword
+        if (values.isActive === staff?.isActive) delete payload.isActive
+      }
       return staff ? httpClient.patch(`${API_URL}/staff/${staff.id}`, payload) : httpClient.post(`${API_URL}/staff`, payload)
     }}>
     {error && <Alert type="error" message={error} />}
@@ -82,19 +89,19 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
     }} /></Form.Item>}
     <section aria-label="Основное"><Typography.Title level={5}>Основное</Typography.Title>
     <Form.Item name="fullName" label="ФИО" initialValue={staff?.fullName} rules={required}><Input aria-label="ФИО" maxLength={150} /></Form.Item>
-    <Form.Item name="role" label="Роль" initialValue={staff?.user?.role ?? 'OTHER'} rules={required}><Select aria-label="Роль" options={Object.entries(staffRoles).filter(([value]) => isAdministrativeRole(role) || value !== 'ADMIN').map(([value, label]) => ({ value, label }))} /></Form.Item>
+    <Form.Item name="role" label="Роль" initialValue={staff?.user?.role ?? 'OTHER'} rules={required}><Select aria-label="Роль" disabled={ownerProfile} options={Object.entries(staffRoles).filter(([value]) => value === 'OWNER' ? ownerProfile : isAdministrativeRole(role) || value !== 'ADMIN').map(([value, label]) => ({ value, label }))} /></Form.Item>
     <PhoneField initialValue={staff?.phone} />
     <Form.Item name="roleTitle" label="Должность" initialValue={staff?.roleTitle}><Input aria-label="Должность" maxLength={150} /></Form.Item>
     <Form.Item name="scheduleColor" label="Цвет в расписании" initialValue={staff?.scheduleColor} rules={[{ pattern: /^#[0-9a-fA-F]{6}$/, message: 'Укажите цвет в формате #724C39' }]}><Input aria-label="Цвет в расписании" maxLength={7} placeholder="#724C39" /></Form.Item>
     </section>
     <section aria-label="Доступ и уведомления"><Typography.Title level={5}>Доступ и уведомления</Typography.Title>
     <>
-      <Form.Item name="createCrmAccess" valuePropName="checked" initialValue={staff?.user?.crmAccess ?? false}><CrmAccessToggle name={staff?.fullName} self={!!staff?.user?.email && staff.user.email === getIdentity()?.email} disabled={staff?.isActive === false} /></Form.Item>
-      <Form.Item name="email" label="Email" initialValue={staff?.user?.email?.endsWith('@staff.invalid') ? undefined : staff?.user?.email} rules={[{ type: 'email', message: 'Укажите корректный email' }, ...(access ? required : [])]}><Input aria-label="Email" autoComplete="off" /></Form.Item>
-      {access && <Form.Item name="temporaryPassword" label="Временный пароль" rules={[...(!staff && !linkedUser || staff?.user?.email?.endsWith('@staff.invalid') || candidates.find(user => user.id === linkedUser)?.email.endsWith('@staff.invalid') ? required : []), { min: 8, message: 'Не менее 8 символов' }]}><Input.Password aria-label="Временный пароль" autoComplete="new-password" maxLength={72} /></Form.Item>}
+      <Form.Item name="createCrmAccess" valuePropName="checked" initialValue={staff?.user?.crmAccess ?? false}><CrmAccessToggle name={staff?.fullName} self={ownerProfile || (!!staff?.user?.email && staff.user.email === getIdentity()?.email)} disabled={staff?.isActive === false} /></Form.Item>
+      <Form.Item name="email" label="Email" initialValue={staff?.user?.email?.endsWith('@staff.invalid') ? undefined : staff?.user?.email} rules={[{ type: 'email', message: 'Укажите корректный email' }, ...(access ? required : [])]}><Input aria-label="Email" readOnly={ownerProfile} autoComplete="off" /></Form.Item>
+      {access && !ownerProfile && <Form.Item name="temporaryPassword" label="Временный пароль" rules={[...(!staff && !linkedUser || staff?.user?.email?.endsWith('@staff.invalid') || candidates.find(user => user.id === linkedUser)?.email.endsWith('@staff.invalid') ? required : []), { min: 8, message: 'Не менее 8 символов' }]}><Input.Password aria-label="Временный пароль" autoComplete="new-password" maxLength={72} /></Form.Item>}
     </>
     {staff && <VkProfileLink id={staff.userId} name={staff.fullName} vkId={staff.user?.vkId} kind="STAFF" readOnly />}
-    {staff && <TelegramProfileLink id={staff.userId} name={staff.fullName} kind="user" role={staff.user?.role === 'ADMIN' ? 'admin' : staff.user?.role === 'TRAINER' ? 'trainer' : 'staff'} telegramUserId={staff.user?.telegramUserId} telegramUsername={staff.user?.telegramUsername} readOnly={staff.user?.role === 'OWNER' ? role !== 'OWNER' : staff.user?.role === 'ADMIN' && !isAdministrativeRole(role)} onChanged={onTelegramChanged} />}
+    {staff && <TelegramProfileLink id={staff.userId} name={staff.fullName} kind="user" role={isAdministrativeRole(staff.user?.role) ? 'admin' : staff.user?.role === 'TRAINER' ? 'trainer' : 'staff'} telegramUserId={staff.user?.telegramUserId} telegramUsername={staff.user?.telegramUsername} onChanged={onTelegramChanged} />}
     <VkProfileField initialValue={staff?.user?.vkId} />
     </section>
     {staffRole === 'TRAINER' && !staff?.user?.trainerId && trainers?.data.some(trainer => !trainer.user) && <Form.Item name="trainerId" label="Существующая карточка тренера" extra="Выберите тренера из расписания, чтобы сохранить занятия и начисления."><Select aria-label="Существующая карточка тренера" virtual={false} allowClear showSearch optionFilterProp="label" onChange={id => {
@@ -129,7 +136,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
       {([['lessonRate', 'Индивидуальное занятие (₽)'], ['groupLessonRate', 'Групповое занятие (₽)']] as const).map(([name, label]) =>
         <Form.Item key={name} name={name} label={label} initialValue={staff?.[name] == null ? undefined : Number(staff[name])}><InputNumber {...moneyProps} /></Form.Item>)}
     </>}
-    <Form.Item name="isActive" label="Активный сотрудник" valuePropName="checked" initialValue={staff?.isActive ?? true}><Switch /></Form.Item>
+    <Form.Item name="isActive" label="Активный сотрудник" valuePropName="checked" initialValue={staff?.isActive ?? true}><Switch disabled={ownerProfile && staff?.isActive !== false} /></Form.Item>
   </StableEntryModal>
 }
 

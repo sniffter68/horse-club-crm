@@ -104,7 +104,10 @@ test('digest queues once per day and recipient in Moscow; disabled digest does n
   const tx = {
     clubNotificationSettings: { findUnique: async () => ({ adminDigest: enabled, adminDigestTime: '20:00', adminRecipientIds: ['admin'] }) },
     lesson: { findMany: async () => [{ status: 'SCHEDULED' }, { status: 'CANCELLED' }] },
-    booking: { findMany: async () => [] }, user: { findMany: async () => [{ telegramUserId: '42' }] },
+    booking: { findMany: async () => [] }, user: { findMany: async ({ where }) => {
+      assert.deepEqual(where.role.in, ['ADMIN', 'OWNER']);
+      return [{ telegramUserId: '42' }];
+    } },
     telegramNotification: { upsert: async ({ create }) => rows.set(create.key, create) },
   };
   const service = new NotificationDigestService({ $transaction: async callback => callback(tx) });
@@ -126,7 +129,7 @@ test('digest delivery rechecks disabled settings and revoked recipients before c
     const prisma = {
       clubNotificationSettings: { findUnique: async () => ({ adminDigest: enabled, adminRecipientIds: recipient ? ['admin'] : [] }) },
       client: { findUnique: async () => null },
-      user: { findUnique: async () => ({ id: 'admin', role: 'ADMIN', crmAccess: true }) },
+      user: { findUnique: async () => ({ id: 'admin', role: 'OWNER', crmAccess: true }) },
       telegramNotification: { findMany: async () => [row], update: async () => ({}), updateMany: async () => ({ count: 1 }) },
     };
     const delivery = new TelegramDelivery(prisma);

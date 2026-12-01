@@ -1,3 +1,4 @@
+import { administrativeRoles } from '../auth/administrative-role';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DateTime } from 'luxon';
@@ -23,7 +24,7 @@ export class NotificationDigestService {
         const [lessons, bookings, admins] = await Promise.all([
           tx.lesson.findMany({ where: { startTime: window, deletedAt: null }, select: { status: true } }),
           tx.booking.findMany({ where: { startTime: window, lessonId: null }, select: { status: true } }),
-          tx.user.findMany({ where: { id: { in: settings.adminRecipientIds }, role: 'ADMIN', crmAccess: true,
+          tx.user.findMany({ where: { id: { in: settings.adminRecipientIds }, role: { in: administrativeRoles }, crmAccess: true,
             telegramUserId: { not: null } }, select: { telegramUserId: true } }),
         ]);
         const cancelled = lessons.filter(row => row.status === 'CANCELLED').length

@@ -140,7 +140,7 @@ test('new lead notification is queued using a stable deduplication key', async (
   } finally { if (original === undefined) delete process.env.VK_ADMIN_PEER_ID; else process.env.VK_ADMIN_PEER_ID = original; }
 });
 
-test('new lead targets only ADMIN VK recipients, deduplicates delivery and names the service', async () => {
+test('new lead targets administrative VK recipients, deduplicates delivery and names the service', async () => {
   let query, created = 0;
   const queued = new Map();
   const tx = {
@@ -155,7 +155,7 @@ test('new lead targets only ADMIN VK recipients, deduplicates delivery and names
     const leads = new LeadsService({ $transaction: async fn => fn(tx) });
     const dto = { firstName: 'Анна', phone: '+79991234567', serviceId: 'service', consentVersion: '2026-09-19' };
     await leads.create(dto, 'VK'); await leads.create(dto, 'VK');
-    assert.deepEqual(query.where, { role: 'ADMIN', vkUserId: { not: null } });
+    assert.deepEqual(query.where, { role: { in: ['ADMIN', 'OWNER'] }, vkUserId: { not: null } });
     assert.equal(created, 1); assert.equal(queued.size, 2);
     assert.match([...queued.values()][0].message, /🐎 Новая заявка: Анна, \+79991234567, Выездка/);
   } finally { if (original !== undefined) process.env.VK_ADMIN_PEER_ID = original; }
@@ -312,12 +312,12 @@ test('VK management endpoints validate input and enforce ADMIN/MANAGER permissio
       await request(app.getHttpServer()).patch(path).set('x-role', 'ADMIN').send(body).expect(400);
     }
     await request(app.getHttpServer()).patch(path).set('x-role', 'ADMIN').send({ vkUserId: '42' }).expect(200);
-    await request(app.getHttpServer()).patch(path).set('x-role', 'ADMIN').send({ vkUserId: null }).expect(200);
-    assert.deepEqual(calls.slice(-2), [[bookingId, '42'], [bookingId, null]]);
+    await request(app.getHttpServer()).patch(path).set('x-role', 'OWNER').send({ vkUserId: null }).expect(200);
+    assert.deepEqual(calls.slice(-2), [[bookingId, '42', { role: 'ADMIN' }], [bookingId, null, { role: 'OWNER' }]]);
   } finally { await app.close(); }
 });
 
-test('administrator recipient configuration rejects non-admin users and revokes pending leads and help', async () => {
+test('owner can manage their VK recipient binding and revokes pending leads and help on unlink', async () => {
   const { UsersService } = require('../dist/users/users.service');
   const deleted = [];
   let user = { role: 'MANAGER', vkUserId: null };
@@ -325,9 +325,11 @@ test('administrator recipient configuration rejects non-admin users and revokes 
     assert.equal(select.passwordHash, undefined); return Object.assign(user, data);
   } }, vkNotification: { deleteMany: async args => deleted.push(args) } };
   const service = new UsersService({ ...tx, $transaction: async fn => fn(tx) });
-  await assert.rejects(service.setVkRecipient(bookingId, '42'), /только администратор/);
-  user = { role: 'ADMIN', vkUserId: 42n };
-  await service.setVkRecipient(bookingId, null);
+  const owner = { id: bookingId, role: 'OWNER' };
+  await assert.rejects(service.setVkRecipient(bookingId, '42', owner), { status: 400 });
+  user = { id: bookingId, role: 'OWNER', vkUserId: 42n };
+  await assert.rejects(service.setVkRecipient(bookingId, null, { ...owner, role: 'ADMIN' }), { status: 403 });
+  await service.setVkRecipient(bookingId, null, owner);
   assert.equal(user.vkUserId, null);
   assert.deepEqual(deleted[0].where, { peerId: { in: [42n] }, sentAt: null });
 });

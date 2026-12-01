@@ -151,7 +151,9 @@ test('HTTP role settings enforce health, boarding and report permissions without
     assert.equal(normalized.lessonCreateAny, true);
     assert.equal(normalized.lessonCreateOwn, true);
     const adminAccess = await request('/settings/role-access', 'admin');
-    const adminPolicy = (await adminAccess.json()).find(row => row.role === 'ADMIN');
+    const policies = await adminAccess.json();
+    const adminPolicy = policies.find(row => row.role === 'ADMIN');
+    assert.deepEqual(policies.find(row => row.role === 'OWNER'), { ...adminPolicy, role: 'OWNER' });
     assert.equal(adminPolicy.lessonCreateOwn, true);
     assert.equal(adminPolicy.lessonCreateAny, true);
     assert.equal((await request('/settings/role-access/TRAINER', 'trainer', policy)).status, 403);

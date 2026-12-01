@@ -12,7 +12,7 @@ const resources: Record<string, SystemModule> = {
   stalls: 'STABLES', stable: 'STABLES', 'stall-map': 'STABLES', 'boarding-contracts': 'STABLES', boarding: 'STABLES',
   vet: 'VETERINARY', 'horse-health-logs': 'VETERINARY',
   payments: 'CASHBOX', 'cash-desk': 'CASHBOX', 'financial-reports': 'CASHBOX', finance: 'CASHBOX',
-  staff: 'STAFF_PAYROLL', payroll: 'STAFF_PAYROLL', shifts: 'STAFF_PAYROLL',
+  staff: 'STAFF_PAYROLL', payroll: 'STAFF_PAYROLL', shifts: 'STAFF_PAYROLL', users: 'STAFF_PAYROLL',
 }
 export const moduleForResource = (resource?: string) => resource ? resources[resource] : undefined
 export interface PermissionsState {

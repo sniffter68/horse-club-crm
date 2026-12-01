@@ -1,3 +1,4 @@
+import { administrativeRoles } from '../auth/administrative-role';
 import { paymentSettingsSelect, readPaymentSettings } from '../payments/payment-channels';
 import type { UpdatePaymentMethodsDto } from './dto/update-payment-methods.dto';
 import { BadRequestException, Injectable } from '@nestjs/common';
@@ -80,12 +81,12 @@ export class SettingsService {
     const recipients = dto.adminRecipientIds ?? current.adminRecipientIds;
     if ((dto.adminDigest ?? current.adminDigest) && !recipients.length)
       throw new BadRequestException('Выберите получателей сводки');
-    if ((dto.adminDigest ?? current.adminDigest) && recipients.length && await this.prisma.user.count({ where: { id: { in: recipients }, role: 'ADMIN', crmAccess: true, telegramUserId: { not: null } } }) !== recipients.length)
+    if ((dto.adminDigest ?? current.adminDigest) && recipients.length && await this.prisma.user.count({ where: { id: { in: recipients }, role: { in: administrativeRoles }, crmAccess: true, telegramUserId: { not: null } } }) !== recipients.length)
       throw new BadRequestException('Получателями могут быть только активные администраторы с привязанным Telegram');
     return this.prisma.clubNotificationSettings.update({ where: { id: 1 }, data: dto });
   }
 
   notificationRecipients() {
-    return this.prisma.user.findMany({ where: { role: 'ADMIN', crmAccess: true, telegramUserId: { not: null } }, select: { id: true, email: true }, orderBy: { email: 'asc' } });
+    return this.prisma.user.findMany({ where: { role: { in: administrativeRoles }, crmAccess: true, telegramUserId: { not: null } }, select: { id: true, email: true }, orderBy: { email: 'asc' } });
   }
 }

@@ -120,11 +120,13 @@ test('administrator can replace a horse in a legacy group lesson', async ({ page
   await expect(page.getByRole('dialog', { name: 'Карточка занятия' }).getByRole('button', { name: 'Сменить лошадь', exact: true })).toBeVisible()
 })
 
-async function setupRoles(page: Page) {
-  await setup(page, 'ADMIN')
+async function setupRoles(page: Page, role = 'ADMIN') {
+  await setup(page, role)
   let trainerPolicy = { ...permissions }
   await page.route('**/api/users?*', route => route.fulfill({ json: [{ id: userId, email: 'trainer@example.com', role: 'TRAINER', trainerId: null }], headers: { 'x-total-count': '1' } }))
-  await page.route('**/api/settings/role-access', route => route.fulfill({ json: [{ role: 'ADMIN', ...adminPermissions }, { role: 'TRAINER', ...trainerPolicy }] }))
+  await page.route('**/api/settings/role-access', route => route.fulfill({ json: [
+    { role: 'OWNER', ...adminPermissions }, { role: 'ADMIN', ...adminPermissions }, { role: 'TRAINER', ...trainerPolicy },
+  ] }))
   await page.route('**/api/settings/role-access/TRAINER', route => {
     trainerPolicy = route.request().postDataJSON()
     if (trainerPolicy.horseReplaceAny) expect(trainerPolicy.horseReplaceOwn).toBe(true)
@@ -135,9 +137,12 @@ async function setupRoles(page: Page) {
   return () => trainerPolicy
 }
 
-for (const width of [1280, 375]) test(`administrator configures persistent role permissions at ${width}px`, async ({ page }, testInfo) => {
+for (const [width, role] of [[1280, 'ADMIN'], [375, 'OWNER']] as const) test(`${role} configures persistent role permissions at ${width}px`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 })
-  const policy = await setupRoles(page)
+  const policy = await setupRoles(page, role)
+  const ownerSwitch = page.getByRole('switch', { name: 'Владелец клуба: Доступ к финансовым отчётам' })
+  await expect(ownerSwitch).toBeChecked()
+  await expect(ownerSwitch).toBeDisabled()
   const ownSwitch = page.getByRole('switch', { name: 'Тренер: Замена лошади в своих занятиях' })
   await expect(ownSwitch).toBeChecked()
   const anySwitch = page.getByRole('switch', { name: 'Тренер: Замена лошади в любых занятиях' })

@@ -96,7 +96,7 @@ export class PayoutDto {
 
 export class StaffQueryDto extends ShiftQueryDto {
   @Transform(empty) @IsOptional() @IsEnum(Role) role?: Role;
-  @Transform(empty) @IsOptional() @IsIn(['stable']) group?: 'stable';
+  @Transform(empty) @IsOptional() @IsIn(['administration', 'stable']) group?: 'administration' | 'stable';
   @Transform(empty) @IsOptional() @IsIn(['active', 'archived']) activity?: 'active' | 'archived';
   @Transform(empty) @IsOptional() @IsIn(['on', 'off']) duty?: 'on' | 'off';
 }

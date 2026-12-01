@@ -1,3 +1,4 @@
+import { administrativeRoles } from '../auth/administrative-role';
 import { vkGroupToken } from './vk-bot.config';
 import { Injectable, Logger, Module, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -24,7 +25,7 @@ export async function queueVkAdminChatNotification(tx: Prisma.TransactionClient,
 }
 
 export async function queueVkAdministratorNotification(tx: Prisma.TransactionClient, key: string, message: string): Promise<number> {
-  const admins = await tx.user.findMany({ where: { role: 'ADMIN', vkUserId: { not: null } }, select: { vkUserId: true } });
+  const admins = await tx.user.findMany({ where: { role: { in: administrativeRoles }, vkUserId: { not: null } }, select: { vkUserId: true } });
   const recipients = new Set(admins.flatMap(admin => admin.vkUserId ? [admin.vkUserId] : []));
   const peer = Number(process.env.VK_ADMIN_PEER_ID);
   if (Number.isSafeInteger(peer) && peer > 0) recipients.add(BigInt(peer));
