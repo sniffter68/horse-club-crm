@@ -542,6 +542,35 @@ html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); borde
 .cash-desk-modal { top: 16px; padding-bottom: 16px; }
 .cash-desk-modal .ant-modal-body { max-height: calc(100dvh - 180px); overflow-y: auto; padding-right: 4px; }
 .cash-desk-modal .ant-modal-footer { margin-top: 16px; }
+.period-closing-modal { top: 16px; margin-block: 0; padding-bottom: 16px; }
+.period-closing-modal .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+.period-closing-modal .ant-modal-header { flex: none; padding-inline-end: 32px; }
+.period-closing-modal .ant-modal-body { display: flex; flex-direction: column; min-height: 0; }
+.period-closing-modal .ant-modal-footer { flex: none; }
+.period-closing-controls { display: grid; flex: none; gap: 8px; overflow-wrap: anywhere; }
+.period-closing-controls .ant-picker { width: 144px; }
+.period-closing-report {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  margin-block-start: 12px;
+  padding: 2px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.period-closing-report:focus-visible { outline-offset: -2px; }
+.period-closing-cashboxes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.period-closing-cashboxes > * { min-width: 0; }
+.period-closing-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.period-closing-actions .ant-btn { max-width: 100%; height: auto; min-height: 32px; white-space: normal; }
+@media (min-width: 768px) {
+  .period-closing-cashboxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 767px) { .cash-desk-header { padding-top: 76px; padding-right: 24px; } }
 
 .module-permissions-table { width: 100%; border-collapse: collapse; }

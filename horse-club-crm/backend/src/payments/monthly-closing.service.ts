@@ -32,7 +32,7 @@ export class MonthlyClosingService {
     return { start: start.toJSDate(), end: start.plus({ months: 1 }).toJSDate() };
   }
 
-  private async calculate(tx: Prisma.TransactionClient, dto: MonthlyClosingDto) {
+  private async calculate(tx: Prisma.TransactionClient, dto: MonthlyClosingDto, ledger?: Awaited<ReturnType<typeof monthlyLedgerSnapshot>>) {
     const { start, end } = this.period(dto);
     const [income, expenses, revenue, unvaluedCompleted, memberships, cash, ledgerSnapshot] = await Promise.all([
       tx.payment.aggregate({ where: { archivedAt: null, status: 'PAID', operationType: 'INCOME', OR: [
@@ -50,7 +50,7 @@ export class MonthlyClosingService {
         payments: { some: { status: 'PAID', OR: [{ paidAt: { lt: end } }, { paidAt: null, createdAt: { lt: end } }] } } },
         include: { client: true, pricingPlan: true, revenueRecognitions: { where: { recognizedAt: { lt: end } } } }, orderBy: { id: 'asc' } }),
       currentCashBalance(tx, end),
-      monthlyLedgerSnapshot(tx, start, end),
+      ledger ?? monthlyLedgerSnapshot(tx, start, end),
     ]);
     const carrying = memberships.map(m => {
       const used = m.revenueRecognitions.reduce((n, r) => n + recognizedLessonDelta(r.type), 0);
@@ -111,20 +111,29 @@ export class MonthlyClosingService {
       }
     }
   }
+  async prepareClosing(tx: Prisma.TransactionClient, dto: MonthlyClosingDto, ledger?: Awaited<ReturnType<typeof monthlyLedgerSnapshot>>) {
+    const { end } = this.period(dto);
+    const [openShift, newer] = await Promise.all([
+      tx.cashShift.findFirst({ where: { archivedAt: null, closedAt: null, openedAt: { lt: end } }, select: { id: true } }),
+      tx.monthlyFinancialClosing.findFirst({ where: { OR: [
+        { year: { gt: dto.year } }, { year: dto.year, month: { gt: dto.month } },
+      ] }, select: { id: true } }),
+    ]);
+    if (openShift) throw new ConflictException('Не закрыта кассовая смена. Закройте её перед закрытием месяца');
+    if (newer) throw new ConflictException('Более поздний месяц уже закрыт');
+    return this.calculate(tx, dto, ledger);
+  }
+
   async closeInTransaction(tx: Prisma.TransactionClient, dto: ConfirmMonthlyClosingDto, closedById: string) {
     const { start, end } = this.period(dto);
-    if (end > new Date()) throw new BadRequestException('Закрыть можно только завершённый месяц по Москве');
+    if (end.getTime() > DateTime.now().toMillis()) throw new BadRequestException('Закрыть можно только завершённый месяц по Москве');
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(6842026)::text`;
     const closed = await tx.monthlyFinancialClosing.findUnique({ where: { year_month: { year: dto.year, month: dto.month } } });
     if (closed) throw new ConflictException('Месяц уже закрыт. Остатки уже перенесены');
     if (await tx.lesson.count({ where: { status: 'SCHEDULED', startTime: { gte: start, lt: end } } })) {
       throw new ConflictException('Отметьте все занятия перед закрытием периода');
     }
-    const newer = await tx.monthlyFinancialClosing.findFirst({ where: { OR: [
-      { year: { gt: dto.year } }, { year: dto.year, month: { gt: dto.month } },
-    ] } });
-    if (newer) throw new ConflictException('Более поздний месяц уже закрыт');
-    const { values, carrying } = await this.calculate(tx, dto);
+    const { values, carrying } = await this.prepareClosing(tx, dto);
     const nextEnd = DateTime.fromJSDate(end, { zone }).endOf('month');
     const validUntil = DateTime.max(nextEnd, DateTime.now().setZone(zone).endOf('month')).toJSDate();
     await tx.membership.updateMany({ where: { id: { in: carrying.map(m => m.id) }, remainedLessons: { gt: 0 },

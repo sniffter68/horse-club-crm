@@ -1,5 +1,79 @@
 import { test, expect, type Page } from './fixtures'
 
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
+  test(`period closing explains blockers at ${viewport.width}×${viewport.height}`, async ({ page }, info) => {
+    await setup(page)
+    await page.clock.setFixedTime(new Date('2026-11-30T21:00:00Z'))
+    await page.setViewportSize(viewport)
+    const snapshot = {
+      isClosed: false, pendingLessons: 0, warnings: [],
+      cashboxes: ['BOARDING', 'MAIN'].map(cashbox => ({
+        cashbox, opening: '1000000.00', income: '500000.00', expense: '300000.00', closing: '1200000.00',
+        oneOff: '200', memberships: '200', other: '100',
+      })),
+      memberships: { recognizedRevenue: '200', remainingLessons: 4, deferred: '800' },
+    }
+    const shiftReason = 'Не закрыта кассовая смена. Закройте её перед закрытием месяца'
+    const decemberReason = 'Выберите завершённый месяц — ноябрь 2026'
+    let pendingLessons = 0
+    await page.route('**/api/finance/closing-preview?*', route => {
+      const month = new URL(route.request().url()).searchParams.get('month')
+      const blockingReason = month === '2026-12' ? decemberReason : month === '2026-10' ? shiftReason : undefined
+      return route.fulfill({ json: { ...snapshot, pendingLessons, blockingReason } })
+    })
+    await page.route('**/api/finance/close-period', route => {
+      expect(route.request().postDataJSON()).toEqual({ type: 'MONTH', month: '2026-11' })
+      return route.fulfill({ json: { ...snapshot, isClosed: true } })
+    })
+    await page.goto('/cash-desk')
+    await page.getByRole('button', { name: 'Закрытие смены / месяца' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Закрытие смены / месяца' })
+    const confirm = dialog.getByRole('button', { name: 'Подтвердить закрытие периода' })
+    const type = dialog.getByRole('combobox', { name: 'Тип закрытия' })
+    await type.press('ArrowDown')
+    await page.getByRole('option', { name: 'Закрыть месяц', exact: true }).click()
+    const picker = dialog.getByRole('textbox', { name: 'Период закрытия' })
+    const pick = async (value: string) => {
+      await picker.fill(value)
+      await picker.press('Enter')
+    }
+    await expect(picker).toHaveValue('11.2026')
+    await expect(confirm).toBeEnabled()
+    await pick('12.2026')
+    await expect(confirm).toBeDisabled()
+    await expect(dialog.getByRole('status')).toHaveText(decemberReason)
+
+    pendingLessons = 2
+    await pick('11.2026')
+    await expect(confirm).toBeDisabled()
+    await expect(dialog.getByRole('status')).toContainText('Осталось: 2')
+    pendingLessons = 0
+    await pick('10.2026')
+    await expect(confirm).toBeDisabled()
+    await expect(dialog.getByRole('status')).toHaveText(shiftReason)
+    await pick('11.2026')
+    await expect(confirm).toBeEnabled()
+
+    const report = dialog.getByRole('region', { name: 'Сверка касс' })
+    const main = await report.getByText('Основная касса', { exact: true }).boundingBox()
+    const boarding = await report.getByText('Касса постоя', { exact: true }).boundingBox()
+    expect(main!.x).toBeLessThan(boarding!.x)
+    expect(main!.y).toBe(boarding!.y)
+    await expect(report.locator('.ant-card-head-title')).toHaveText(['Основная касса', 'Касса постоя', 'Переходящие абонементы'])
+    expect(await report.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await confirm.click()
+    await page.getByRole('dialog', { name: 'Закрыть выбранный месяц?' }).getByRole('button', { name: 'Закрыть период', exact: true }).click()
+    await expect(confirm).toBeDisabled()
+    await expect(dialog.getByRole('status')).toHaveText('Период закрыт. Редактирование заблокировано.')
+    await report.evaluate(node => { node.scrollTop = node.scrollHeight })
+    for (const control of [type, picker, dialog.getByRole('status'), dialog.getByRole('button', { name: 'Отмена', exact: true }),
+      dialog.getByRole('button', { name: 'Выгрузить отчёт' }), confirm]) {
+      await expect(control).toBeInViewport({ ratio: 1 })
+    }
+    await dialog.screenshot({ path: info.outputPath('period-closing.png'), animations: 'disabled' })
+  })
+}
+
 for (const failure of [
   { status: 400, message: ['Укажите сумму', 'Укажите дату'], expected: 'Укажите сумму. Укажите дату' },
   { status: 401, message: 'Unauthorized', expected: 'Сессия истекла. Войдите снова' },

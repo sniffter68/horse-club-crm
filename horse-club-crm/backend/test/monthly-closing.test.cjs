@@ -45,6 +45,7 @@ function fixture({ missingPrice = false, fail = false, failOpening = false, zero
   const memberships = zero ? [] : [{ id: 'membership', clientId: 'client', client: { name: 'Анна Орлова' }, title: '8 занятий', remainedLessons: 3, totalLessons: 8, revenueRecognitions: Array.from({ length: 5 }, () => ({ type: 'REVENUE_RECOGNITION', amount: decimal(1000) })), totalPrice: missingPrice ? null : decimal(8000), pricePerLesson: decimal(1000) }];
   const tx = {
     $queryRaw: async (sql, ...values) => { queries.push({ sql: sql.join(''), values }); return []; },
+    cashShift: { findFirst: async () => null },
     monthlyFinancialClosing: {
       findUnique: async ({ where }) => saved?.year === where.year_month.year && saved?.month === where.year_month.month ? saved : null, findFirst: async () => null,
       create: async ({ data }) => { if (fail) throw new Error('snapshot failed'); return saved = { id: 'closing', closedAt: new Date(), ...data }; },

@@ -3,8 +3,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { BadRequestException, ConflictException, ForbiddenException, NotFoundException, HttpException, InternalServerErrorException, Logger } = require('@nestjs/common');
 const { Prisma } = require('@prisma/client');
+const { Settings } = require('luxon');
 const { AllExceptionsFilter } = require('../dist/common/all-exceptions.filter');
 const { PeriodClosingService } = require('../dist/payments/period-closing.service');
+const { MonthlyClosingService } = require('../dist/payments/monthly-closing.service');
 const { CashDeskService } = require('../dist/payments/cash-desk.service');
 
 function render(error) {
@@ -74,4 +76,41 @@ test('future periods return 400; absent or already closed cashier shift returns 
   await assert.rejects(service.closeShift('shift', 'cashier'), error => {
     assert.deepEqual(render(error), { statusCode: 409, message: 'Открытая смена не найдена', error: 'Conflict' }); return true;
   });
+});
+
+test('November month eligibility uses Moscow midnight and blocks only open shifts started before the end', async t => {
+  const now = Settings.now;
+  const end = Date.parse('2026-11-30T21:00:00Z');
+  Settings.now = () => end - 1;
+  t.after(() => { Settings.now = now; });
+  let openedAt = new Date(end);
+  let writes = 0;
+  const tx = {
+    $queryRaw: async () => [],
+    financialPeriodClosing: { create: () => { writes++; } },
+    monthlyFinancialClosing: { findUnique: async () => null, findFirst: async () => null },
+    lesson: { count: async () => 0 },
+    cashShift: {
+      findFirst: async ({ where }) => {
+        assert.deepEqual(where, { archivedAt: null, closedAt: null, openedAt: { lt: new Date(end) } });
+        return openedAt < where.openedAt.lt ? { id: 'shift' } : null;
+      },
+      updateMany: () => { writes++; },
+    },
+  };
+  const prisma = { $transaction: work => work(tx) };
+  const monthly = new MonthlyClosingService(prisma);
+  monthly.calculate = async () => ({});
+  const periods = new PeriodClosingService(prisma, monthly);
+  periods.calculate = async () => ({ isClosed: false, pendingLessons: 0 });
+  const november = { type: 'MONTH', month: '2026-11' };
+  assert.equal((await periods.preview(november)).blockingReason, 'Выберите завершённый месяц — октябрь 2026');
+  Settings.now = () => end;
+  assert.equal((await periods.preview(november)).blockingReason, undefined);
+  assert.equal((await periods.preview({ type: 'MONTH', month: '2026-12' })).blockingReason, 'Выберите завершённый месяц — ноябрь 2026');
+  openedAt = new Date(end - 1);
+  const { blockingReason } = await periods.preview(november);
+  assert.match(blockingReason, /Не закрыта кассовая смена/);
+  await assert.rejects(periods.close(november, {}), { status: 409, message: blockingReason });
+  assert.equal(writes, 0);
 });

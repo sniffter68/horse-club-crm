@@ -58,7 +58,7 @@ export class PeriodClosingService {
         COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start.toJSDate()} AND kind='memberships'),0) AS memberships,
         COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start.toJSDate()} AND kind='other'),0) AS other
       FROM (VALUES ('MAIN'),('BOARDING')) b(cashbox) LEFT JOIN movements m ON m.cashbox=b.cashbox AND m.at < ${end.toJSDate()}
-      GROUP BY b.cashbox ORDER BY b.cashbox`;
+      GROUP BY b.cashbox ORDER BY b.cashbox DESC`;
     const [revenue, memberships, pending] = await Promise.all([
       tx.revenueRecognition.aggregate({ where: { membershipId: { not: null }, recognizedAt: { gte: start.toJSDate(), lt: end.toJSDate() } }, _sum: { amount: true } }),
       // Historical carry: reconstruct from sales and immutable recognition up to the period boundary.
@@ -84,7 +84,29 @@ export class PeriodClosingService {
       warnings: pending ? [`Не отмечены занятия: ${pending} шт. Проверьте их перед закрытием.`] : [], pendingLessons: pending };
   }
   preview(dto: PeriodClosingDto) {
-    return this.prisma.$transaction(tx => this.calculate(tx, dto), { isolationLevel: 'RepeatableRead' });
+    const { start, end } = closingRange(dto);
+    return this.prisma.$transaction(async tx => {
+      const snapshot = await this.calculate(tx, dto);
+      if (snapshot.isClosed) return snapshot;
+
+      const now = DateTime.now().setZone(zone);
+      if (end > now) {
+        const lastMonth = now.minus({ months: 1 }).setLocale('ru').toFormat('LLLL yyyy');
+        return { ...snapshot, blockingReason: dto.type === 'MONTH'
+          ? `Выберите завершённый месяц — ${lastMonth}`
+          : 'Выберите завершённый день по Москве' };
+      }
+
+      if (dto.type === 'MONTH' && !snapshot.pendingLessons) {
+        try {
+          await this.monthly.prepareClosing(tx, { year: start.year, month: start.month }, snapshot.ledgerSnapshot as Awaited<ReturnType<typeof monthlyLedgerSnapshot>>);
+        } catch (error) {
+          if (!(error instanceof ConflictException)) throw error;
+          return { ...snapshot, blockingReason: error.message };
+        }
+      }
+      return snapshot;
+    }, { isolationLevel: 'RepeatableRead' });
   }
   async close(dto: PeriodClosingDto, actor: { id: string; email: string }) {
     const { start, end } = closingRange(dto);
@@ -96,8 +118,8 @@ export class PeriodClosingService {
           const snapshot = await this.calculate(tx, dto);
           if (snapshot.isClosed) throw new ConflictException('Период уже закрыт');
           if (Number(snapshot.pendingLessons) > 0) throw new ConflictException('Отметьте все занятия перед закрытием периода');
-          await tx.cashShift.updateMany({ where: { archivedAt: null, closedAt: null, openedAt: { lt: end.toJSDate() } }, data: { closedAt: end.toJSDate() } });
           if (dto.type === 'MONTH') await this.monthly.closeInTransaction(tx, { year: start.year, month: start.month }, actor.id);
+          else await tx.cashShift.updateMany({ where: { archivedAt: null, closedAt: null, openedAt: { lt: end.toJSDate() } }, data: { closedAt: end.toJSDate() } });
           const json = JSON.parse(JSON.stringify(snapshot)) as Prisma.InputJsonObject;
           const row = await tx.financialPeriodClosing.create({ data: { type: dto.type, periodStart: start.toJSDate(), periodEnd: end.toJSDate(), snapshot: json, closedById: actor.id } });
           await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'FINANCIAL_PERIOD_CLOSED', actorId: actor.id, actorName: actor.email,
