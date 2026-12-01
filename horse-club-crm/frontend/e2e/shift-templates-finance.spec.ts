@@ -68,7 +68,7 @@ for (const width of [390, 1440]) test(`all financial KPIs filter the journal ${w
   await page.route('**/api/payments/shifts/current', route => route.fulfill({ json: null }))
   await page.route('**/api/finance/summary?*', route => route.fulfill({ json: { totalRevenue: '1000', totalCash: '300', totalCard: '700', totalMemberships: '500', totalExpenses: '200', operations: [], operationsCount: 0 } }))
   const cases = [
-    ['Общие поступления', 'INCOME', null, null], ['Наличные', 'INCOME', 'CASH', null], ['Безналичные', 'INCOME', 'BANK', null], ['Продажи абонементов', 'INCOME', null, 'MEMBERSHIP'], ['Расходы', 'EXPENSE', null, null],
+    ['Общие поступления', 'INCOME', null, null], ['Наличные', 'INCOME', 'CASH', null], ['Карта владельца', 'INCOME', 'CARD', null], ['Расчётный счёт', 'INCOME', 'BANK_ACCOUNT', null], ['Продажи абонементов', 'INCOME', null, 'MEMBERSHIP'], ['Расходы', 'EXPENSE', null, null],
   ] as const
   for (const [title, operation, method, source] of cases) {
     await page.goto('/finance?period=week')

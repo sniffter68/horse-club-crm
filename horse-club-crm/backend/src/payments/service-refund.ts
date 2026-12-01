@@ -1,3 +1,4 @@
+import { paymentChannel } from './payment-channels';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -44,8 +45,9 @@ export async function serviceRefundQuote(tx: Prisma.TransactionClient, source: R
   const payments = await tx.payment.findMany({ where: { ...where, status: 'PAID', refundExpense: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
   const paid = payments.reduce((sum, p) => sum.plus(p.amount), new Prisma.Decimal(0));
   const amount = cancelled ? new Prisma.Decimal(0) : Prisma.Decimal.min(paid, cap ?? paid.mul(paidFraction ?? 1).toDecimalPlaces(2));
-  const methods = new Set(payments.map(p => p.method === 'CASH' ? 'CASH' : p.method === 'UNSPECIFIED' ? 'UNKNOWN' : 'BANK'));
-  const refundMethod = methods.size === 1 && !methods.has('UNKNOWN') ? [...methods][0] as 'CASH' | 'BANK' : undefined;
+  const methods = new Set(payments.map(p => paymentChannel(p.method)));
+  const [channel] = methods;
+  const refundMethod = methods.size === 1 && channel !== 'UNSPECIFIED' ? channel : undefined;
   return { amount, paid, refundMethod, cancelled, label, payments, where };
 }
 
@@ -67,7 +69,8 @@ export async function refundService(tx: Prisma.TransactionClient, source: Refund
     for (const payment of quote.payments) {
       const amount = Prisma.Decimal.min(remaining, payment.amount);
       if (amount.lte(0)) break;
-      await tx.expense.create({ data: { amount, operationType: 'REFUND', paymentMethod: method === 'CASH' ? 'CASH' : 'CARD', category: 'OTHER',
+      // The client receives the gross refund. The original bank fee remains a cost.
+      await tx.expense.create({ data: { amount, operationType: 'REFUND', paymentMethod: method === 'BANK' ? 'CARD' : method, category: 'OTHER',
         description: `${quote.label}${dto.reason?.trim() ? `: ${dto.reason.trim()}` : ''}`.slice(0, 500),
         refundPaymentId: payment.id, createdById: actor.id, shiftId: shift?.id } });
       remaining = remaining.minus(amount);

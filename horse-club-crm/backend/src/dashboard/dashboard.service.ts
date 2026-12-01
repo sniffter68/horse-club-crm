@@ -54,7 +54,7 @@ export interface DashboardLeadRequest {
 
 export interface DashboardSummary {
   todayLessons?: { total: number; completed: number; cancelled: number };
-  cashboxSummary?: { cash: string; card: string; revenueToday: string; expensesToday: string };
+  cashboxSummary?: { cash: string; card: string; bankAccount: string; revenueToday: string; expensesToday: string };
   horsesStatus?: { total: number; healthy: number; treatment: number; quarantine: number };
   activeShifts?: number;
   onDutyStaff?: Array<{ id: string; staffId: string; fullName: string; roleTitle: string; startTime: string; endTime: string; status: string }>;
@@ -290,11 +290,11 @@ export class DashboardService {
     // RepeatableRead keeps the four aggregates on the same ledger snapshot.
     return this.prisma.$transaction(async tx => {
       const [todayIncome, todayExpenses, balance] = await Promise.all([
-        tx.payment.groupBy({ by: ['method'], where: { archivedAt: null, status: 'PAID', OR: [{ paidAt: { gte: start, lt: end } }, { paidAt: null, createdAt: { gte: start, lt: end } }] }, _sum: { amount: true }, _count: { _all: true } }),
+        tx.payment.groupBy({ by: ['method'], where: { archivedAt: null, status: 'PAID', OR: [{ paidAt: { gte: start, lt: end } }, { paidAt: null, createdAt: { gte: start, lt: end } }] }, _sum: { amount: true, acquiringFee: true }, _count: { _all: true } }),
         tx.expense.groupBy({ by: ['paymentMethod'], where: { archivedAt: null, cancelledAt: null, isEncashment: false, date: { gte: start, lt: end } }, _sum: { amount: true } }),
         currentCashBalance(tx, now),
       ]);
-      return { cash: balance.balanceCash.toFixed(2), card: balance.balanceCard.toFixed(2),
+      return { cash: balance.balanceCash.toFixed(2), card: balance.balanceCard.toFixed(2), bankAccount: balance.balanceBankAccount.toFixed(2),
         revenueToday: aggregatePaymentMethods(todayIncome).totalRevenue.toFixed(2), expensesToday: expenseTotals(todayExpenses).total.toFixed(2) };
     }, { isolationLevel: 'RepeatableRead' });
   }

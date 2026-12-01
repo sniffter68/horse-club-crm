@@ -22,6 +22,7 @@ function harness({ enabled = true, failLedger = false, role = 'ADMIN', cost = 15
         user: { findMany: async () => [] },
         service: { findUnique: async () => ({ id: 'service', isPerPerson, durationMinutes: 60, price: cost, maxCapacity: 1, allowMembership: true, name: 'Тренировка' }) },
         clubSchedule: { findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [] }) },
+        clubPaymentSettings: { findUnique: async () => null },
         clubModuleSettings: { findUnique: async () => ({ isEnabled: enabled }) },
         roleModulePermission: { findUnique: async () => ({ accessLevel: 'READ_ONLY' }) },
         cashShift: { findFirst: async () => ({ id: 'shift' }) },

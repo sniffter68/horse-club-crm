@@ -10,6 +10,7 @@ const { StaffService } = require('../dist/staff/staff.service');
 const { TrainerPayoutService } = require('../dist/staff/trainer-payout.service');
 const { CashDeskService } = require('../dist/payments/cash-desk.service');
 const { CashManagementService } = require('../dist/payments/cash-management.service');
+const { refundService } = require('../dist/payments/service-refund');
 const { FinanceService } = require('../dist/payments/finance.service');
 
 test('PostgreSQL: immutable month, cash channels, historical rollover and later salary settlement', {
@@ -51,14 +52,14 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
     const receiptsBefore = await p.payment.count();
     const monthly = new MonthlyClosingService(p), periods = new PeriodClosingService(p, monthly);
     const report = await monthly.close({ year: 2026, month: 11 }, actor.id);
-    await t.test('four cash channels carry exact closing balances without creating receipts', async () => {
+    await t.test('six cash channels carry exact closing balances without creating receipts', async () => {
       const box = (cashbox, method) => report.ledgerSnapshot.cashboxes.find(r => r.cashbox === cashbox && r.method === method);
       assert.equal(box('MAIN', 'CASH').opening, '40.00');
       assert.equal(box('MAIN', 'CASH').income, '1000.00');
       assert.equal(box('MAIN', 'CASH').closing, '1040.00');
-      assert.equal(box('MAIN', 'BANK').closing, '2000.00');
+      assert.equal(box('MAIN', 'CARD').closing, '2000.00');
       assert.equal(box('BOARDING', 'CASH').closing, '2900.00');
-      assert.equal(box('BOARDING', 'BANK').closing, '4000.00');
+      assert.equal(box('BOARDING', 'CARD').closing, '4000.00');
       assert.equal(report.cashBalanceCarriedOver.toFixed(2), '9940.00');
       const next = await p.openingBalance.findUniqueOrThrow({ where: { year_month: { year: 2026, month: 12 } } });
       for (const channel of next.ledgerSnapshot.cashboxes) {
@@ -149,8 +150,34 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       assert.equal((await finance.summary(range)).totalExpenses.toString(),
         String(operating.data.reduce((sum, expense) => sum + Number(expense.amount), 0)));
       const plan = await management.monthlyTransferStatus(dto);
-      assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'BOARDING').map(row => [row.transferred, row.remaining]), [['1900.00', '1000.00'], ['4000.00', '0.00']]);
+      assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'BOARDING').map(row => [row.transferred, row.remaining]), [['1900.00', '1000.00'], ['4000.00', '0.00'], [null, '0.00']]);
       assert.deepEqual((await monthly.status(dto)).ledgerSnapshot, report.ledgerSnapshot);
+    });
+    await t.test('terminal deposit credits the client gross, journals net and refunds the gross from bank', async () => {
+      const currentDeposit = await p.membership.create({ data: { clientId: client.id, type: 'deposit', title: 'Terminal deposit',
+        initialUnits: 0, remainingUnits: 0, validTo: new Date('2099-12-31') } });
+      const desk = new CashDeskService(p);
+      const dto = { clientId: client.id, membershipId: currentDeposit.id, amount: 2000, method: 'TERMINAL', requestId: randomUUID() };
+      await assert.rejects(desk.pay(dto, actor.id), { status: 400 });
+      assert.equal((await p.membership.findUniqueOrThrow({ where: { id: currentDeposit.id } })).remainingUnits.toFixed(2), '0.00');
+      await p.clubPaymentSettings.create({ data: { enableTerminal: true, terminalAcquiringPercent: 1.8, enableBankAccount: true } });
+      const paid = await desk.pay(dto, actor.id);
+      assert.equal(paid.amount.toFixed(2), '2000.00');
+      assert.equal(paid.acquiringFee.toFixed(2), '36.00');
+      assert.equal(paid.netAmount.toFixed(2), '1964.00');
+      assert.equal((await p.membership.findUniqueOrThrow({ where: { id: currentDeposit.id } })).remainingUnits.toFixed(2), '2000.00');
+      await desk.pay({ clientId: client.id, amount: 500, method: 'BANK_ACCOUNT', requestId: randomUUID() }, actor.id);
+      const finance = new FinanceService(p);
+      const range = { from: '2026-12-01', to: new Date(Date.now() + 1000).toISOString(), dateBasis: 'payment', page: 1, pageSize: 20 };
+      const bank = await finance.journal({ ...range, paymentMethod: 'BANK_ACCOUNT' });
+      assert.deepEqual(bank.data.map(row => [row.method, row.netAmount]).sort((a, b) => a[0].localeCompare(b[0])), [['BANK_ACCOUNT', '500.00'], ['TERMINAL', '1964.00']]);
+      assert.equal((await finance.summary(range)).balanceBankAccount.toFixed(2), '2464.00');
+      await p.$transaction(tx => refundService(tx, 'memberships', currentDeposit.id, { refund: true }, actor));
+      const expense = await p.expense.findUniqueOrThrow({ where: { refundPaymentId: paid.id } });
+      assert.equal(expense.paymentMethod, 'BANK_ACCOUNT');
+      assert.equal(expense.amount.toFixed(2), '2000.00');
+      assert.equal((await finance.summary(range)).balanceBankAccount.toFixed(2), '464.00');
+      assert.deepEqual((await monthly.status({ year: 2026, month: 11 })).ledgerSnapshot, report.ledgerSnapshot);
     });
   } finally { await p.$disconnect(); }
 });

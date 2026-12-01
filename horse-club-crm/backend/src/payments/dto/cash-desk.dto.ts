@@ -1,3 +1,4 @@
+import { acceptedPaymentMethods, type CashChannel } from '../payment-channels';
 import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
@@ -10,7 +11,7 @@ export class CashDeskPaymentDto {
   @IsOptional() @IsString() @MaxLength(150) serviceType?: string;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99) amount!: number;
   @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99) lessonCost?: number;
-  @IsIn(['CASH', 'CARD_TERMINAL', 'SBP', 'TRANSFER']) method!: 'CASH' | 'CARD_TERMINAL' | 'SBP' | 'TRANSFER';
+  @IsIn(acceptedPaymentMethods) method!: typeof acceptedPaymentMethods[number];
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999.99) cashGiven?: number;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }
@@ -26,7 +27,7 @@ export class CashSummaryQueryDto {
 export class CashJournalQueryDto extends CashSummaryQueryDto {
   @Transform(({ value }: { value: unknown }) => value === '' ? undefined : value) @IsOptional() @IsIn(['MEMBERSHIP']) source?: 'MEMBERSHIP';
   @Transform(({ value }: { value: unknown }) => value === '' ? undefined : value) @IsOptional() @IsIn(['MAIN', 'BOARDING']) cashboxType?: 'MAIN' | 'BOARDING';
-  @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['CASH', 'BANK']) paymentMethod?: 'CASH' | 'BANK';
+  @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['CASH', 'CARD', 'BANK_ACCOUNT', 'BANK']) paymentMethod?: CashChannel | 'BANK';
   @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['INCOME', 'EXPENSE', 'ENCASHMENT']) operationType?: 'INCOME' | 'EXPENSE' | 'ENCASHMENT';
   @Transform(({ value }) => typeof value === 'string' ? value.trim() || undefined : value) @IsOptional() @IsString() @MaxLength(150) search?: string;
 }

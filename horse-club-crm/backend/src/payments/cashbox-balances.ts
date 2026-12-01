@@ -1,9 +1,10 @@
+import { paymentChannelSql, type CashChannel } from './payment-channels';
 import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 
 const movements = Prisma.sql`
   SELECT CASE WHEN "boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END AS cashbox,
-    method::text AS method, COALESCE("paidAt", "createdAt") AS at, amount, false AS encashment
+    ${paymentChannelSql(Prisma.sql`method::text`)} AS method, COALESCE("paidAt", "createdAt") AS at, COALESCE("netAmount", amount) AS amount, false AS encashment
   FROM "Payment" WHERE status = 'PAID' AND "archivedAt" IS NULL
   UNION ALL
   SELECT CASE WHEN p."boardingContractId" IS NOT NULL THEN 'BOARDING' ELSE e."cashboxType" END,
@@ -22,29 +23,31 @@ export async function cashboxBalances(tx: Prisma.TransactionClient, asOf: Date) 
 
 export async function monthlyCashActivity(tx: Prisma.TransactionClient, asOf: Date) {
   const start = DateTime.fromJSDate(asOf, { zone: 'Europe/Moscow' }).startOf('month').toJSDate();
-  const rows = await tx.$queryRaw<Array<{ cashbox: string; net: Prisma.Decimal | null; count: bigint;
-    bankOpening: Prisma.Decimal | null; bankNet: Prisma.Decimal | null; bankTransfers: Prisma.Decimal | null }>>`
+  const rows = await tx.$queryRaw<Array<{ cashbox: string; method: string; net: Prisma.Decimal | null; count: bigint;
+    opening: Prisma.Decimal | null; transfers: Prisma.Decimal | null }>>`
     WITH movements AS (${movements})
-    SELECT cashbox, SUM(amount) FILTER (WHERE at >= ${start} AND NOT encashment) AS net,
+    SELECT cashbox, method, SUM(amount) FILTER (WHERE at >= ${start} AND NOT encashment) AS net,
       COUNT(*) FILTER (WHERE at >= ${start}) AS count,
-      SUM(amount) FILTER (WHERE at < ${start} AND method NOT IN ('CASH', 'UNSPECIFIED')) AS "bankOpening",
-      SUM(amount) FILTER (WHERE at >= ${start} AND NOT encashment AND method NOT IN ('CASH', 'UNSPECIFIED')) AS "bankNet",
-      SUM(-amount) FILTER (WHERE at >= ${start} AND encashment AND method <> 'CASH') AS "bankTransfers"
-    FROM movements WHERE at < ${asOf} GROUP BY cashbox`;
+      SUM(amount) FILTER (WHERE at < ${start}) AS opening,
+      SUM(-amount) FILTER (WHERE at >= ${start} AND encashment) AS transfers
+    FROM movements WHERE at < ${asOf} GROUP BY cashbox, method`;
+  const sum = (selected: typeof rows, field: 'opening' | 'net' | 'transfers') =>
+    selected.reduce((total, row) => total.plus(row[field] ?? 0), new Prisma.Decimal(0)).toFixed(2);
   const box = (cashbox: string) => {
-    const row = rows.find(item => item.cashbox === cashbox);
-    return { net: new Prisma.Decimal(row?.net ?? 0).toFixed(2), operationsCount: Number(row?.count ?? 0) };
+    const selected = rows.filter(row => row.cashbox === cashbox);
+    return { net: sum(selected, 'net'), operationsCount: selected.reduce((count, row) => count + Number(row.count ?? 0), 0) };
   };
-  const bank = (field: 'bankOpening' | 'bankNet' | 'bankTransfers') =>
-    rows.reduce((sum, row) => sum.plus(row[field] ?? 0), new Prisma.Decimal(0)).toFixed(2);
-  return { main: box('MAIN'), boarding: box('BOARDING'),
-    bank: { opening: bank('bankOpening'), net: bank('bankNet'), transfers: bank('bankTransfers') } };
+  const channel = (method: CashChannel) => {
+    const selected = rows.filter(row => row.method === method);
+    return { opening: sum(selected, 'opening'), net: sum(selected, 'net'), transfers: sum(selected, 'transfers') };
+  };
+  return { main: box('MAIN'), boarding: box('BOARDING'), cash: channel('CASH'), card: channel('CARD'), bank: channel('BANK_ACCOUNT') };
 }
 
-export async function cashboxChannelBalance(tx: Prisma.TransactionClient, cashbox: string, method: 'CASH' | 'CARD', asOf: Date) {
+export async function cashboxChannelBalance(tx: Prisma.TransactionClient, cashbox: string, method: CashChannel, asOf: Date) {
   const [row] = await tx.$queryRaw<Array<{ balance: Prisma.Decimal }>>`
     WITH movements AS (${movements}) SELECT COALESCE(SUM(amount), 0) AS balance FROM movements
     WHERE cashbox = ${cashbox} AND at <= ${asOf}
-      AND ${method === 'CASH' ? Prisma.sql`method = 'CASH'` : Prisma.sql`method NOT IN ('CASH', 'UNSPECIFIED')`}`;
+      AND method = ${method}`;
   return row?.balance ?? new Prisma.Decimal(0);
 }

@@ -43,7 +43,7 @@ test('dashboard and cash desk share current club balances regardless of period, 
   const finance = new FinanceService(prisma);
   const now = new Date();
   const summary = await dashboard.cashboxSummary(new Date('2020-01-01'), new Date('2020-01-02'), now);
-  assert.deepEqual(summary, { cash: '52500.00', card: '16350.00', revenueToday: '0.00', expensesToday: '0.00' });
+  assert.deepEqual(summary, { cash: '52500.00', card: '16350.00', bankAccount: '0.00', revenueToday: '0.00', expensesToday: '0.00' });
   const header = await new CashboxService(prisma).summary();
   assert.equal(header.balanceCash, summary.cash);
   assert.equal(header.balanceCard, summary.card);

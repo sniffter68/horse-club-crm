@@ -1,3 +1,5 @@
+import { closingChannels } from './closing-channels';
+import { cashChannels, type CashChannel } from './payment-channels';
 import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
@@ -13,21 +15,12 @@ import { rethrowFinancialPeriod } from './financial-period-error';
 
 const zone = 'Europe/Moscow';
 const cashboxes = ['MAIN', 'BOARDING'] as const;
-const methods = ['CASH', 'CARD'] as const;
+const methods = cashChannels;
 
 function monthlyTransferKey(closingId: string, cashbox: string, method: string) {
   // The expense request ID reserves one transfer per closing and channel.
   const hash = createHash('sha256').update(`monthly-transfer:${closingId}:${cashbox}:${method}`).digest('hex');
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
-}
-
-function closingBalance(snapshot: Prisma.JsonValue, cashbox: string, method: string) {
-  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) || !Array.isArray(snapshot.cashboxes)) return null;
-  for (const row of snapshot.cashboxes) {
-    if (row && typeof row === 'object' && !Array.isArray(row) && row.cashbox === cashbox && row.method === method
-      && typeof row.closing === 'string' && /^-?\d+(\.\d{1,2})?$/.test(row.closing)) return new Prisma.Decimal(row.closing);
-  }
-  return null;
 }
 
 @Injectable()
@@ -116,8 +109,10 @@ export class CashManagementService {
     const canPost = (at: DateTime) => at >= next && at <= now && (!lockedUntil || at >= lockedUntil)
       && !lockedDays.some(day => day.periodStart <= at.toJSDate() && at.toJSDate() < day.periodEnd);
     const date = canPost(next) ? next.toJSDate() : canPost(now) ? now.toJSDate() : null;
+    const frozen = closingChannels(closing.ledgerSnapshot);
     const channels = cashboxes.flatMap(cashboxType => methods.map(paymentMethod => {
-      const balance = closingBalance(closing.ledgerSnapshot, cashboxType, paymentMethod === 'CASH' ? 'CASH' : 'BANK');
+      const value = frozen.find(row => row.cashbox === cashboxType && row.method === paymentMethod)?.closing;
+      const balance = value == null ? null : new Prisma.Decimal(value);
       // Some of the frozen balance may already have reached the owner through another transfer.
       const alreadyTransferred = transfers.find(row => row.cashboxType === cashboxType && row.paymentMethod === paymentMethod)?._sum.amount ?? 0;
       const key = monthlyTransferKey(closing.id, cashboxType, paymentMethod);
@@ -134,7 +129,8 @@ export class CashManagementService {
 
   transferMonthlyRevenue(dto: TransferMonthlyRevenueDto, user: AuthUser) {
     if (user.role !== Role.ADMIN && user.role !== Role.MANAGER) throw new ForbiddenException('Требуется доступ к управлению кассой');
-    const fingerprint = JSON.stringify([dto.year, dto.month, dto.cashboxType, dto.changeToKeep ?? null, dto.transferBank, dto.cashAmount, dto.bankAmount]);
+    const fingerprint = JSON.stringify([dto.year, dto.month, dto.cashboxType, dto.changeToKeep ?? null, dto.transferBank, dto.cashAmount, dto.bankAmount,
+      ...(dto.transferBankAccount === undefined && dto.bankAccountAmount === undefined ? [] : [dto.transferBankAccount, dto.bankAccountAmount])]);
     return this.atomic(async tx => {
       await tx.$executeRaw`LOCK TABLE "Payment", "Expense" IN EXCLUSIVE MODE`;
       const previous = await tx.cashAuditLog.findUnique({ where: { requestId: dto.requestId } });
@@ -148,16 +144,16 @@ export class CashManagementService {
       const { closingId, date, channels } = await this.monthlyTransferPlan(tx, dto, now);
       if (!date) throw new ConflictException('Нет открытой даты для передачи выручки');
       const period = `${dto.year}-${String(dto.month).padStart(2, '0')}`;
-      const entries: Array<{ expenseId: string; paymentMethod: 'CASH' | 'CARD'; amount: string }> = [];
+      const entries: Array<{ expenseId: string; paymentMethod: CashChannel; amount: string }> = [];
       for (const channel of channels.filter(row => row.cashboxType === dto.cashboxType)) {
         const { cashboxType, paymentMethod, transferred, remaining } = channel;
-        const keep = paymentMethod === 'CASH' ? dto.changeToKeep : dto.transferBank ? 0 : undefined;
+        const keep = paymentMethod === 'CASH' ? dto.changeToKeep : (paymentMethod === 'CARD' ? dto.transferBank : dto.transferBankAccount) ? 0 : undefined;
         if (keep == null) continue;
         if (transferred !== null) throw new ConflictException('Передача по выбранному счёту уже оформлена');
         if (remaining === null) throw new ConflictException('В снимке закрытия нет разбивки по выбранному счёту');
         const amount = new Prisma.Decimal(remaining).minus(keep);
         if (amount.lte(0)) throw new BadRequestException('Сумма к передаче должна быть больше нуля с учётом размена');
-        const confirmed = paymentMethod === 'CASH' ? dto.cashAmount : dto.bankAmount;
+        const confirmed = paymentMethod === 'CASH' ? dto.cashAmount : paymentMethod === 'CARD' ? dto.bankAmount : dto.bankAccountAmount;
         if (confirmed === undefined || !amount.equals(confirmed)) throw new ConflictException('Сумма к передаче изменилась. Обновите сверку и проверьте остатки');
         if ((await cashboxChannelBalance(tx, cashboxType, paymentMethod, now.toJSDate())).lt(amount))
           throw new BadRequestException('Текущий остаток на выбранном счёте меньше суммы к передаче');
@@ -166,7 +162,7 @@ export class CashManagementService {
           description: `Передача выручки владельцу за ${period}`, createdById: user.id } });
         entries.push({ expenseId: expense.id, paymentMethod, amount: amount.toFixed(2) });
       }
-      if (!entries.length) throw new BadRequestException('Выберите наличные или безнал для передачи');
+      if (!entries.length) throw new BadRequestException('Выберите канал для передачи');
       const details = { closingId, period, date: date.toISOString(), cashboxType: dto.cashboxType, fingerprint, entries };
       await tx.cashAuditLog.create({ data: { requestId: dto.requestId, action: 'MONTHLY_REVENUE_TRANSFER', actorId: user.id, actorName: user.email, details } });
       return details;

@@ -1,3 +1,5 @@
+import { usePaymentMethods } from '../payments/usePaymentMethods'
+import { paymentMethods, type ReceiptMethod } from '../payments/methods'
 import { LessonTrainerField } from './LessonTrainerField'
 import { isUuid } from '../../uuid'
 import { useRef, useState } from 'react'
@@ -29,6 +31,7 @@ export function LessonPriceFields({ price, perPerson = false }: { price?: number
   const form = Form.useFormInstance()
   const modules = usePermissions()
   const cost = Form.useWatch('cost', form) as number | undefined
+  const methods = usePaymentMethods()
   const prepayment = Form.useWatch('prepaymentAmount', form) as number | undefined
   const count = Form.useWatch('participantsCount', form) as number | undefined
   const rate = Form.useWatch('pricePerPerson', form) as number | undefined
@@ -50,7 +53,7 @@ export function LessonPriceFields({ price, perPerson = false }: { price?: number
     <Form.Item label="Оплата занятия">
       <Radio.Group aria-label="Оплата занятия" value={enabled ? 'PREPAYMENT' : 'LATER'} onChange={event => {
         const value = event.target.value === 'PREPAYMENT'
-        setEnabled(value); form.setFieldsValue({ prepaymentAmount: 0, prepaymentMethod: value ? 'CASH' : undefined })
+        setEnabled(value); form.setFieldsValue({ prepaymentAmount: 0, prepaymentMethod: value ? methods.options[0]?.value : undefined })
       }}>
         <Space direction="vertical"><Radio value="LATER">Оплатить позже (отложенный платёж)</Radio><Radio value="PREPAYMENT" disabled={!canPay}>Внесена предоплата</Radio></Space>
       </Radio.Group>
@@ -63,8 +66,9 @@ export function LessonPriceFields({ price, perPerson = false }: { price?: number
       } }]} dependencies={['cost']}>
         <InputNumber min={0.01} max={Number(cost ?? price ?? 0)} precision={2} style={{ width: '100%' }} />
       </Form.Item>
+      {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
       <Form.Item name="prepaymentMethod" label="Способ предоплаты" rules={[{ required: true, message: 'Выберите способ оплаты' }]}>
-        <Radio.Group options={[{ value: 'CASH', label: 'Наличные' }, { value: 'CARD', label: 'Безналичные' }]} />
+        <Radio.Group disabled={methods.loading} options={methods.options} />
       </Form.Item>
       <Typography.Paragraph type="secondary" aria-live="polite">{modules.isEnabled('CASHBOX') ? `Сумма ${rubles(prepayment)} будет сразу внесена в кассу` : 'Предоплата будет сохранена в занятии. Модуль кассы выключен.'}</Typography.Paragraph>
     </>}
@@ -76,7 +80,8 @@ export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Less
   const { message } = App.useApp()
   const [currentLesson, setCurrentLesson] = useState(lesson)
   const [trainerBusy, setTrainerBusy] = useState(false)
-  const [method, setMethod] = useState<'CASH' | 'CARD' | 'DEBT'>('DEBT')
+  const methods = usePaymentMethods()
+  const [method, setMethod] = useState<ReceiptMethod | 'DEBT'>('DEBT')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const busyRef = useRef(false)
@@ -107,12 +112,16 @@ export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Less
       <LessonGroupSummary lesson={lesson} />
       <Descriptions column={1} items={[
         { key: 'cost', label: 'Стоимость', children: rubles(cost) },
-        { key: 'prepayment', label: 'Предоплата', children: `${rubles(prepayment)}${prepayment > 0 ? lesson.prepaymentMethod === 'CASH' ? ' · Наличные' : ' · Безналичные' : ''}` },
+        { key: 'prepayment', label: 'Предоплата', children: `${rubles(prepayment)}${prepayment > 0 ? ` · ${paymentMethods.find(option => option.value === lesson.prepaymentMethod)?.label ?? 'Способ не указан'}` : ''}` },
         { key: 'remaining', label: 'Остаток к доплате', children: <strong>{rubles(remaining)}</strong> },
       ]} />
       {remaining > 0 ? <>
+        {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
         <Radio.Group aria-label="Доплата за занятие" value={method} disabled={busy} onChange={event => setMethod(event.target.value)}>
-          <Space direction="vertical"><Radio value="CASH" disabled={!canPay}>Оплачено наличными</Radio><Radio value="CARD" disabled={!canPay}>Оплачено картой</Radio><Radio value="DEBT">Оставить неоплаченным (долг)</Radio></Space>
+          <Space direction="vertical">
+            {methods.options.map(option => <Radio key={option.value} value={option.value} disabled={!canPay}>{option.label}</Radio>)}
+            <Radio value="DEBT">Оставить неоплаченным (долг)</Radio>
+          </Space>
         </Radio.Group>
         <Typography.Paragraph type="secondary">{!canPay ? 'Для приёма доплаты нужен полный доступ к кассе.' : modules.isEnabled('CASHBOX') ? 'Сумма доплаты будет проведена в кассу клуба' : 'Доплата будет сохранена в занятии. Модуль кассы выключен.'}</Typography.Paragraph>
       </> : <Tag color="success">Занятие полностью предоплачено</Tag>}

@@ -1,3 +1,4 @@
+import { cashChannels, type CashChannel } from '../payment-channels';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
@@ -12,6 +13,6 @@ export class CancelServiceDto {
 
   @Transform(({ value }) => value === '' ? undefined : value)
   @IsOptional()
-  @IsIn(['CASH', 'BANK'])
-  refundMethod?: 'CASH' | 'BANK';
+  @IsIn([...cashChannels, 'BANK'])
+  refundMethod?: CashChannel | 'BANK';
 }

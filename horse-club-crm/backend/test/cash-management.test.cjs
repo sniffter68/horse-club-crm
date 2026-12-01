@@ -55,12 +55,13 @@ function fixture(failAudit = false) {
   tx.$queryRaw = async (statement, ...parameters) => {
     if (Array.isArray(statement) && statement.join('').includes('at <=')) {
       const [, box, , channel] = parameters;
-      const matchesChannel = method => channel.sql.includes('NOT IN') ? method !== 'CASH' && method !== 'UNSPECIFIED' : method === 'CASH';
+      const { paymentChannel } = require('../dist/payments/payment-channels');
+      const matchesChannel = method => paymentChannel(method) === channel;
       const paid = state.payments.filter(row => row.status === 'PAID' && !row.archivedAt
         && (row.boardingContractId ? 'BOARDING' : 'MAIN') === box && matchesChannel(row.method));
       const expenses = state.expenses.filter(row => !row.archivedAt && !row.cancelledAt
         && (row.cashboxType ?? 'MAIN') === box && matchesChannel(row.paymentMethod));
-      return [{ balance: paid.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0))
+      return [{ balance: paid.reduce((sum, row) => sum.plus(row.netAmount ?? row.amount), new Prisma.Decimal(0))
         .minus(expenses.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0))) }];
     }
     if (!statement.sql) return [];
@@ -123,7 +124,7 @@ test('withdrawal keeps kopecks, preserves history, prevents overdraft and duplic
   await assert.rejects(() => f.finance.cancel(receipt.id, user), e => e.status === 409);
 });
 
-test('withdrawal debits the selected cashbox and combines card and transfer receipts on its bank account', async () => {
+test('withdrawal debits the selected cashbox and groups historical noncash under the owner card', async () => {
   const f = fixture();
   f.state().payments.push(
     { status: 'PAID', method: 'CARD_TERMINAL', amount: 100, boardingContractId: 'contract' },
@@ -162,12 +163,30 @@ test('monthly transfer uses frozen balances, posts at Moscow month start and is 
   assert.deepEqual(await f.service.transferMonthlyRevenue(dto, manager), result);
   await assert.rejects(() => f.service.transferMonthlyRevenue({ ...dto, requestId: randomUUID() }, manager), e => e.status === 409);
   const plan = await f.service.monthlyTransferStatus(dto);
-  assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'MAIN').map(row => [row.remaining, row.transferred]), [['100.00', '700.10'], ['0.00', '300.25']]);
+  assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'MAIN').map(row => [row.remaining, row.transferred]), [['100.00', '700.10'], ['0.00', '300.25'], [null, null]]);
   f.tx.monthlyFinancialClosing.findFirst = async () => ({ year: 2020, month: 12 });
   const currentPlan = await f.service.monthlyTransferStatus(dto);
   assert.ok(Date.now() - currentPlan.date.getTime() < 5000);
   f.tx.monthlyFinancialClosing.findUnique = async () => null;
   await assert.rejects(() => f.service.monthlyTransferStatus(dto), e => e.status === 409);
+});
+
+test('monthly bank account transfer uses the frozen net independently of owner card and cash', async () => {
+  const f = fixture();
+  f.state().payments.push({ status: 'PAID', method: 'TERMINAL', amount: 2000, netAmount: 1964 });
+  const closing = { id: randomUUID(), ledgerSnapshot: { cashboxes: [
+    { cashbox: 'MAIN', method: 'CASH', closing: '800.10' },
+    { cashbox: 'MAIN', method: 'CARD', closing: '300.25' },
+    { cashbox: 'MAIN', method: 'BANK_ACCOUNT', closing: '1964.00' },
+  ] } };
+  f.tx.monthlyFinancialClosing = { findUnique: async () => closing, findFirst: async () => null };
+  f.tx.financialPeriodClosing = { findMany: async () => [] };
+  const dto = { year: 2020, month: 11, cashboxType: 'MAIN', transferBank: false, transferBankAccount: true,
+    bankAccountAmount: 1964, requestId: randomUUID() };
+  const transfer = await f.service.transferMonthlyRevenue(dto, user);
+  assert.deepEqual(transfer.entries.map(row => [row.paymentMethod, row.amount]), [['BANK_ACCOUNT', '1964.00']]);
+  const plan = await f.service.monthlyTransferStatus(dto);
+  assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'MAIN').map(row => row.remaining), ['800.10', '300.25', '0.00']);
 });
 
 test('service denies all non-admin roles and reset without exact confirmation', () => {

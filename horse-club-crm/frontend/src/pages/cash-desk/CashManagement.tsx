@@ -1,3 +1,4 @@
+import { channelOptions, type CashChannel } from '../payments/methods'
 import { useRef, useState } from 'react'
 import { Alert, App, Button, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd'
 import { DeleteOutlined } from '@ant-design/icons'
@@ -5,7 +6,7 @@ import { useInvalidate } from '@refinedev/core'
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 
-type Withdrawal = { amount: number; cashboxType: 'MAIN' | 'BOARDING'; paymentMethod: 'CASH' | 'CARD' }
+type Withdrawal = { amount: number; cashboxType: 'MAIN' | 'BOARDING'; paymentMethod: CashChannel }
 
 export function CashManagement({ onReset }: { onReset: () => void }) {
   const [action, setAction] = useState<'reset' | 'withdraw'>()
@@ -73,7 +74,7 @@ function CashManagementForm({ action, onClose, onReset }: { action: 'reset' | 'w
           <Select options={[{ value: 'MAIN', label: 'Основная касса' }, { value: 'BOARDING', label: 'Касса постоя' }]} />
         </Form.Item>
         <Form.Item name="paymentMethod" label="Счёт">
-          <Select options={[{ value: 'CASH', label: 'Наличные' }, { value: 'CARD', label: 'Безнал (карта и переводы)' }]} />
+          <Select options={[...channelOptions]} />
         </Form.Item>
         <Form.Item name="amount" label="Сумма инкассации, ₽" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}>
           <InputNumber min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} />

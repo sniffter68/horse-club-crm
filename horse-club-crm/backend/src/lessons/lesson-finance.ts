@@ -1,3 +1,4 @@
+import { receiptAmounts } from '../payments/payment-channels';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PaymentMethod } from '@prisma/client';
@@ -19,9 +20,10 @@ export function paymentStatus(cost: Prisma.Decimal, paid: Prisma.Decimal) {
 export async function postLessonReceipt(tx: Prisma.TransactionClient, actor: AuthUser | undefined,
   booking: { id: string; clientId: string }, serviceId: string, amount: Prisma.Decimal,
   method: PaymentMethod | undefined, description: string, category: 'LESSON_PREPAYMENT' | 'LESSON_PAYMENT') {
-  if (!method || !['CASH', 'CARD'].includes(method)) throw new BadRequestException('Выберите наличные или карту');
+  if (!method) throw new BadRequestException('Выберите способ оплаты');
   if (!actor) throw new ForbiddenException('Для приёма оплаты требуется пользователь');
   const settings = await tx.clubModuleSettings.findUnique({ where: { module: 'CASHBOX' } });
+  const settlement = await receiptAmounts(tx, method, amount);
   if (settings?.isEnabled === false) return;
   if (actor.role !== 'ADMIN') {
     const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: actor.role, module: 'CASHBOX' } } });
@@ -31,7 +33,7 @@ export async function postLessonReceipt(tx: Prisma.TransactionClient, actor: Aut
   }
   const shift = await tx.cashShift.findFirst({ where: { cashierId: actor.id, closedAt: null } });
   const payment = await tx.payment.create({ data: {
-    clientId: booking.clientId, bookingId: booking.id, serviceId, amount, method,
+    clientId: booking.clientId, bookingId: booking.id, serviceId, amount, method, ...settlement,
     status: 'PAID', paidAt: new Date(), cashierId: actor.id, shiftId: shift?.id,
     serviceType: category, description,
   } });

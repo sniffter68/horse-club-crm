@@ -11,7 +11,7 @@ import type { ShiftStatus } from '../staff/types'
 
 export interface OperationalSummary {
   todayLessons?: { total: number; completed: number; cancelled: number }
-  cashboxSummary?: { cash: string; card: string; revenueToday: string; expensesToday: string }
+  cashboxSummary?: { cash: string; card: string; bankAccount?: string; revenueToday: string; expensesToday: string }
   horsesStatus?: { total: number; healthy: number; treatment: number; quarantine: number }
   activeShifts?: number
   onDutyStaff?: Array<{ id: string; staffId: string; fullName: string; roleTitle: string; startTime: string; endTime: string; status: ShiftStatus }>
@@ -39,7 +39,8 @@ export function OperationalDashboard({ summary, loading, refresh, complete, upda
       {modules.canRead('CASHBOX') && <Col xs={24} sm={12} xl={6}><Link to="/cash-desk" className="dashboard-metric-link" aria-label="Баланс кассы — открыть кассу"><Card title="Баланс кассы" extra={<ArrowRightOutlined aria-hidden />} className="dashboard-day-card dashboard-day-card--cash" loading={loading}>
         {cash ? <Space direction="vertical" size={4}>
           <span>Наличные в кассе <strong data-testid="dashboard-cash">{currency(cash.cash)}</strong></span>
-          <span>На счете <strong>{currency(cash.card)}</strong></span>
+          <span>Карта владельца <strong>{currency(cash.card)}</strong></span>
+          <span>Расчётный счёт <strong>{currency(cash.bankAccount)}</strong></span>
           <Typography.Text type="secondary">Выручка сегодня: {currency(cash.revenueToday)}</Typography.Text>
           <Typography.Text type="secondary">Расходы сегодня: {currency(cash.expensesToday)}</Typography.Text>
         </Space> : <Typography.Text type="secondary">Данные кассы недоступны</Typography.Text>}

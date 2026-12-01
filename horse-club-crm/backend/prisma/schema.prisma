@@ -184,6 +184,8 @@ enum PaymentMethod {
   SBP
   CARD
   TRANSFER
+  TERMINAL
+  BANK_ACCOUNT
 }
 
 enum PaymentStatus {
@@ -778,6 +780,7 @@ model CashShift {
 enum ExpensePaymentMethod {
   CASH
   CARD
+  BANK_ACCOUNT
 }
 
 enum CashOperationType {
@@ -902,6 +905,9 @@ model PayrollCalculation {
 }
 
 model Payment {
+  acquiringFee Decimal @default(0) @db.Decimal(12, 2)
+  netAmount Decimal? @db.Decimal(12, 2)
+  acquiringPercent Decimal? @db.Decimal(5, 2)
   operationType CashOperationType @default(INCOME)
   refundExpense Expense?
   archivedAt DateTime? @db.Timestamptz(6)
@@ -1010,8 +1016,8 @@ model MembershipOp {
   lesson       Lesson?          @relation(fields: [lessonId], references: [id], onDelete: SetNull)
   createdAt    DateTime         @default(now()) @db.Timestamptz(6)
 
-  // PostgreSQL допускает несколько строк с lessonId = NULL, но запрещает
-  // повтор одного типа операции для конкретной пары абонемент/занятие.
+  // PostgreSQL РґРѕРїСѓСЃРєР°РµС‚ РЅРµСЃРєРѕР»СЊРєРѕ СЃС‚СЂРѕРє СЃ lessonId = NULL, РЅРѕ Р·Р°РїСЂРµС‰Р°РµС‚
+  // РїРѕРІС‚РѕСЂ РѕРґРЅРѕРіРѕ С‚РёРїР° РѕРїРµСЂР°С†РёРё РґР»СЏ РєРѕРЅРєСЂРµС‚РЅРѕР№ РїР°СЂС‹ Р°Р±РѕРЅРµРјРµРЅС‚/Р·Р°РЅСЏС‚РёРµ.
   @@unique([membershipId, lessonId, type, attendeeClientId])
   @@index([lessonId])
 }
@@ -1027,6 +1033,15 @@ model MembershipMember {
 
   @@unique([membershipId, clientId])
   @@index([clientId])
+}
+
+model ClubPaymentSettings {
+  id Int @id @default(1)
+  enableCash Boolean @default(true)
+  enableCardTransfer Boolean @default(true)
+  enableTerminal Boolean @default(false)
+  terminalAcquiringPercent Decimal @default(0) @db.Decimal(5, 2)
+  enableBankAccount Boolean @default(false)
 }
 
 model ClubSchedule {

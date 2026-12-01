@@ -1,3 +1,4 @@
+import { receiptAmounts } from './payment-channels';
 import { archiveTransaction } from '../common/archive-transaction';
 import { randomUUID } from 'node:crypto';
 import { cashShiftAt } from './cash-shift-boundary';
@@ -108,7 +109,9 @@ export class PaymentsService {
           }
         }
         const shift = data.status === 'PAID' && actor ? await cashShiftAt(tx, actor.id, data.paidAt ?? new Date()) : null;
-        const payment = await tx.payment.create({ data: { ...data, requestId: dto.requestId, cashierId: data.status === 'PAID' ? actor?.id : undefined, shiftId: shift?.id }, include: paymentInclude.include });
+        const settlement = data.status === 'PAID'
+          ? { ...await receiptAmounts(tx, data.method, data.amount), cashierId: actor?.id, shiftId: shift?.id } : {};
+        const payment = await tx.payment.create({ data: { ...data, ...settlement, requestId: dto.requestId }, include: paymentInclude.include });
         if (data.status === 'PAID' && actor) await this.auditReceipt(tx, payment, actor);
         return payment;
       });
@@ -137,7 +140,9 @@ export class PaymentsService {
         }, tx);
         if (data.status === 'PAID' && !actor) throw new BadRequestException('Для проведения оплаты нужен автор');
         const shift = data.status === 'PAID' && actor ? await cashShiftAt(tx, actor.id, data.paidAt ?? new Date()) : null;
-        const payment = await tx.payment.update({ where: { id }, data: { ...data, ...(data.status === 'PAID' ? { cashierId: actor?.id, shiftId: shift?.id } : {}) }, include: paymentInclude.include });
+        const settlement = data.status === 'PAID'
+          ? { ...await receiptAmounts(tx, data.method, data.amount), cashierId: actor?.id, shiftId: shift?.id } : {};
+        const payment = await tx.payment.update({ where: { id }, data: { ...data, ...settlement }, include: paymentInclude.include });
         if (data.status === 'PAID' && actor) await this.auditReceipt(tx, payment, actor);
         return payment;
       });

@@ -31,6 +31,7 @@ test('membership issue creates balance and initial CREDIT operation atomically',
   };
   prisma.ledgerTransaction = { create: async () => ({}) };
   prisma.$transaction = async callback => callback(prisma);
+  prisma.clubPaymentSettings = { findUnique: async () => null };
   prisma.clubModuleSettings = { findUnique: async () => ({ isEnabled: false }) };
   const validUntil = new Date(Date.now() + 86_400_000).toISOString();
   const result = await new MembershipsService(prisma).create({ clientId: 'client-1', totalLessons: 8, validUntil, pricePerLesson: 3000, totalPrice: 24000, paymentMethod: 'CASH' }, { id: 'admin', role: 'ADMIN' });

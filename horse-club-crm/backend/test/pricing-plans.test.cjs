@@ -30,6 +30,7 @@ test('membership issue uses selected pricing plan values', async () => {
   };
   prisma.ledgerTransaction = { create: async () => ({}) };
   prisma.$transaction = async callback => callback(prisma);
+  prisma.clubPaymentSettings = { findUnique: async () => null };
   prisma.clubModuleSettings = { findUnique: async () => ({ isEnabled: false }) };
   const before = Date.now();
   const result = await new MembershipsService(prisma).create({ clientId: 'client-1', pricingPlanId: 'plan-1', totalPrice: 24000, paymentMethod: 'CARD' }, { id: 'admin', role: 'ADMIN' });

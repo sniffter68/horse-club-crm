@@ -1,3 +1,4 @@
+import { paymentMethods } from '../payments/methods'
 import { LiveSearch } from '../../components/LiveSearch'
 import { recordSuggestion } from '../../components/searchText'
 import { SharedMembershipAccess, type SharedMember } from './SharedMembershipAccess'
@@ -94,7 +95,7 @@ export function MembershipList() {
           { key: 'unitPrice', label: 'Стоимость 1 занятия', children: money(membership.pricePerLesson) },
           { key: 'earned', label: 'Отзанимался на сумму', children: money(membership.recognizedRevenue) },
           { key: 'deferred', label: 'Переходит на следующий месяц', children: money(deferredBalance(membership)) },
-          { key: 'method', label: 'Способ оплаты', children: membership.paymentMethod === 'CASH' ? 'Наличные' : membership.paymentMethod === 'CARD' ? 'Безналичные' : '—' },
+          { key: 'method', label: 'Способ оплаты', children: paymentMethods.find(option => option.value === membership.paymentMethod)?.label ?? '—' },
           { key: 'validUntil', label: 'Действует до', children: dateOnly(membership.validUntil) },
           { key: 'status', label: 'Статус', children: <Tag color={membership.isActive ? 'green' : 'default'}>{membership.isActive ? 'Активен' : 'Неактивен'}</Tag> },
         ]} />

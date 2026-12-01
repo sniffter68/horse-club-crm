@@ -72,7 +72,7 @@ function CashDeskBook() {
         const range = periodRange(period, from, to)
         const { data } = await httpClient.get<CashSummary>(`${API_URL}/finance/summary`, { params: { ...range, dateBasis, ...(period === 'shift' && active ? { from: active.openedAt, shiftId: active.id } : {}), page: 1, pageSize: 1 }, signal: controller.signal })
         if (!controller.signal.aborted) {
-          setSummary(noPeriod ? { ...data, totalCash: '0', totalCard: '0', totalRevenue: '0', totalUnspecified: '0',
+          setSummary(noPeriod ? { ...data, totalCash: '0', totalCard: '0', totalBankAccount: '0', totalRevenue: '0', totalUnspecified: '0',
             totalExpenses: '0', totalExpensesCash: '0', totalExpensesCard: '0', netTotal: '0', operationsCount: 0, operations: [] } : data)
         }
       } catch (cause) { if (!controller.signal.aborted) setError(toHttpError(cause).message) }
@@ -111,8 +111,11 @@ function CashDeskBook() {
       <Space wrap><Typography.Title level={3} id="cash-current-title">Текущий баланс</Typography.Title><Tag>Текущий остаток</Tag></Space>
       <CashMetrics loading={loading} unavailable={Boolean(error) || !summary} items={[
         ['Остаток в кассе (наличные)', summary?.balanceCash],
-        ['Остаток на счёте (безнал)', summary?.balanceCard, !error && summary?.monthlyActivity && <BankBalanceDetails key="bank-details" bank={summary.monthlyActivity.bank}>
-          Остаток на счёте (безнал)
+        ['Карта владельца', summary?.balanceCard, !error && summary?.monthlyActivity?.card && <BankBalanceDetails key="card-details" bank={summary.monthlyActivity.card} balance={summary.balanceCard}>
+          Карта владельца
+        </BankBalanceDetails>],
+        ['Расчётный счёт', summary?.balanceBankAccount, !error && summary?.monthlyActivity && <BankBalanceDetails key="bank-details" bank={summary.monthlyActivity.bank} balance={summary.balanceBankAccount}>
+          Расчётный счёт
         </BankBalanceDetails>],
         ['Итого по клубу', summary?.balanceTotal],
       ]} />
@@ -127,7 +130,9 @@ function CashDeskBook() {
       <Space wrap className="cashbox-breakdown tabular-nums">
         <span>Основная касса <strong>{currency(summary.monthlyActivity.main.net)}</strong> · {summary.monthlyActivity.main.operationsCount} оп.</span>
         <span>Касса постоя <strong>{currency(summary.monthlyActivity.boarding.net)}</strong> · {summary.monthlyActivity.boarding.operationsCount} оп.</span>
-        <span>Безнал <strong>{currency(summary.monthlyActivity.bank.net)}</strong></span>
+        <span>Наличные <strong>{currency(summary.monthlyActivity.cash?.net)}</strong></span>
+        <span>Карта владельца <strong>{currency(summary.monthlyActivity.card?.net)}</strong></span>
+        <span>Расчётный счёт <strong>{currency(summary.monthlyActivity.bank.net)}</strong></span>
       </Space>
     </section>}
     <section className="cash-summary-section gap-6" aria-labelledby="cash-turnover-title">
@@ -137,12 +142,13 @@ function CashDeskBook() {
       {period === 'custom' && <DatePicker.RangePicker locale={ruDatePicker} aria-label="Период кассовой книги" format="DD.MM.YYYY" value={from && to ? [dayjs(from), dayjs(to)] : null} onChange={values => changeParams({ from: values?.[0]?.format('YYYY-MM-DD') || '', to: values?.[1]?.format('YYYY-MM-DD') || '', page: '1' })} />}
     </Space>
     {error && <Alert type="error" role="alert" showIcon message="Не удалось загрузить кассу" description={error} action={<Button onClick={() => setRefresh(value => value + 1)}>Повторить</Button>} />}
-    {!error && Number(summary?.totalUnspecified) > 0 && <Alert type="warning" showIcon message={`Ранее внесённые оплаты без указанного способа: ${currency(summary?.totalUnspecified)}`} description="Они включены в поступления, но не отнесены к наличным или безналичным." />}
+    {!error && Number(summary?.totalUnspecified) > 0 && <Alert type="warning" showIcon message={`Ранее внесённые оплаты без указанного способа: ${currency(summary?.totalUnspecified)}`} description="Суммы включены в общий итог." />}
     {period === 'shift' && !loading && !shift && <Alert type="info" message="Откройте смену, чтобы учитывать её платежи отдельно" />}
     {period === 'custom' && (!from || !to) && <Alert type="info" message="Выберите начало и конец периода" />}
     <CashMetrics turnover loading={loading} unavailable={Boolean(error) || !summary} items={[
       ['Наличные за период', summary?.totalCash],
-      ['Безналичные за период', summary?.totalCard],
+      ['Карта владельца за период', summary?.totalCard],
+      ['Расчётный счёт за период', summary?.totalBankAccount],
       ['Всего поступлений', summary?.totalRevenue],
       ['Всего расходов', summary?.totalExpenses],
     ]} />

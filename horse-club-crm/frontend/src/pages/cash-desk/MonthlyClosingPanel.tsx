@@ -1,3 +1,4 @@
+import { channelLabel } from '../payments/methods'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Card, Col, Collapse, DatePicker, Descriptions, Input, Modal, Row, Space, Spin, Statistic, Tag } from 'antd'
 import dayjs from 'dayjs'
@@ -11,7 +12,7 @@ import { MonthlyRevenueTransfer, type CashboxClosingRow } from './MonthlyRevenue
 type AdvanceRow = { membershipId: string; clientId: string | null; clientName: string; membershipTitle: string;
   remainingLessons: number; pricePerLesson: string; amountToCarryOver: string }
 type Closing = { year: number; month: number; isClosed: boolean; closedAt: string | null;
-  closedById?: string; closedByName?: string; ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
+  cashChannels?: CashboxClosingRow[]; closedById?: string; closedByName?: string; ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
   cashFlowIncome: string; cashFlowExpense: string; recognizedRevenue: string;
   deferredRevenueCarriedOver: string; activeMembershipsCarriedOver: number; currentCashBalance: string;
   membershipsAdvanceSummary: { totalAdvance: string; rows: AdvanceRow[] };
@@ -83,7 +84,7 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
         }}>Выгрузить отчет</Button>}
       </Space>
       {data?.isClosed && <Alert type="success" message={`Закрыт ${data.closedAt ? DateTime.fromISO(data.closedAt).setZone('Europe/Moscow').toFormat('dd.MM.yyyy HH:mm') : ''}. Кто закрыл: ${data.closedByName ?? data.closedById ?? '—'}`} />}
-      {data?.isClosed && !confirming && <MonthlyRevenueTransfer period={period} snapshot={data.ledgerSnapshot?.cashboxes}
+      {data?.isClosed && !confirming && <MonthlyRevenueTransfer period={period} snapshot={data.cashChannels ?? data.ledgerSnapshot?.cashboxes}
         closed writable={canClose} refresh={refresh} />}
       {data?.openingBalance && <Alert type="info" showIcon message={`Перенесено с прошлого месяца: Касса ${currency(data.openingBalance.incomingCashBalance)} | Авансы по абонементам ${currency(data.openingBalance.incomingAdvanceBalance)}`} />}
       {error && !confirming && <Alert type="error" role="alert" showIcon message="Не удалось загрузить отчет" description={error} />}
@@ -106,14 +107,14 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
         action={<Button onClick={() => setRevision(v => v + 1)}>Повторить</Button>} />}
       {reconciliation && <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         <p>Деньги и неиспользованные занятия сверяются на конец выбранного месяца по Москве.</p>
-        {!!reconciliation.ledgerSnapshot?.cashboxes?.length && <ResponsiveTable rowKey={row => `${row.cashbox}-${row.method}`} size="small" pagination={false}
-          dataSource={reconciliation.ledgerSnapshot.cashboxes} columns={[
-            { title: 'Касса', dataIndex: 'cashbox', render: value => value === 'MAIN' ? 'Основная' : 'Постой' },
-            { title: 'Счёт', dataIndex: 'method', render: value => value === 'CASH' ? 'Наличные' : value === 'BANK' ? 'Безналичные' : 'Не указан' },
-            ...(['opening', 'income', 'expense', 'closing'] as const).map((field, i) => ({ title: ['Входящее сальдо', 'Приход', 'Расход', 'Исходящее сальдо'][i], dataIndex: field, render: (value: string) => currency(value) })),
+        {!!(reconciliation.cashChannels ?? reconciliation.ledgerSnapshot?.cashboxes)?.length && <ResponsiveTable rowKey={row => `${row.cashbox}-${row.method}`} size="small" pagination={false}
+          dataSource={reconciliation.cashChannels ?? reconciliation.ledgerSnapshot?.cashboxes} columns={[
+            { title: 'Касса', dataIndex: 'cashbox', render: value => value === 'MAIN' ? 'Основная' : value === 'BOARDING' ? 'Постой' : 'По клубу' },
+            { title: 'Счёт', dataIndex: 'method', render: channelLabel },
+            ...(['opening', 'income', 'expense', 'closing'] as const).map((field, i) => ({ title: ['Входящее сальдо', 'Приход', 'Расход', 'Исходящее сальдо'][i], dataIndex: field, render: (value: string | null) => value === null ? '—' : currency(value) })),
           ]} />}
         {reconciliation.isClosed && <Alert type="warning" showIcon message="Месяц уже закрыт. Остатки уже перенесены" />}
-        {confirming && <MonthlyRevenueTransfer period={period} snapshot={reconciliation.ledgerSnapshot?.cashboxes}
+        {confirming && <MonthlyRevenueTransfer period={period} snapshot={(reconciliation.cashChannels ?? reconciliation.ledgerSnapshot?.cashboxes)}
           closed={reconciliation.isClosed} writable={canClose} refresh={refresh} />}
         <Descriptions column={1} layout="vertical" styles={{ content: { whiteSpace: 'nowrap' } }} items={[
           { key: 'cash', label: 'Общий остаток по кассам на конец месяца', children: currency(reconciliation.currentCashBalance) },

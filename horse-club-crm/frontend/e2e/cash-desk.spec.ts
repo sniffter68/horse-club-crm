@@ -144,18 +144,18 @@ for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain
   const queries: URL[] = []
   await page.route('**/api/finance/summary?*', route => {
     queries.push(new URL(route.request().url()))
-    return route.fulfill({ json: { balanceCash: '99999999.99', balanceCard: '1250000', balanceTotal: '101249999.99',
-      cashboxes: { mainBalance: '100000000', boardingBalance: '1249999.99' }, totalCash: '99999999.99', totalCard: '1250000', totalRevenue: '101249999.99', totalExpenses: '211610', operationsCount: 0, operations: [] } })
+    return route.fulfill({ json: { balanceCash: '99999999.99', balanceCard: '1100000', balanceBankAccount: '150000', balanceTotal: '101249999.99',
+      cashboxes: { mainBalance: '100000000', boardingBalance: '1249999.99' }, totalCash: '99999999.99', totalCard: '1100000', totalBankAccount: '150000', totalRevenue: '101249999.99', totalExpenses: '211610', operationsCount: 0, operations: [] } })
   })
-  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { balanceCash: '99999999.99', balanceCard: '1250000',
+  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { balanceCash: '99999999.99', balanceCard: '1100000', balanceBankAccount: '150000',
     monthlyActivity: { main: { net: '100000000.00', operationsCount: 1 }, boarding: { net: '1249999.99', operationsCount: 1 },
       bank: { opening: '1100000.00', net: '150000.00', transfers: '0.00' } },
   } }))
   await page.goto('/cash-desk')
   const cards = page.getByTestId('cash-metric-card')
-  await expect(cards).toHaveCount(7)
+  await expect(cards).toHaveCount(9)
   await expect(cards.first()).toContainText(/99\s999\s999,99/)
-  await expect(cards.nth(1)).toContainText(/1\s250\s000,00/)
+  await expect(cards.nth(1)).toContainText(/1\s100\s000,00/)
   await expect(page.getByTestId('header-cash')).toHaveText(await cards.first().locator('.ant-statistic-content').innerText())
   await expect(page.getByTestId('header-bank')).toHaveText(/150\s000,00/)
   for (const label of ['Вчера', 'Текущая неделя', 'Текущий месяц', 'Текущая смена', 'Сегодня']) {
@@ -198,12 +198,12 @@ for (const width of [1440, 390]) test(`journal filters, empty state, retry and r
   await expect(page.getByRole('button', { name: 'Принять платёж', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Внести расход', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Закрыть смену', exact: true })).toBeDisabled()
-  for (const [name, option] of [['Способ оплаты журнала', 'Безналичные'], ['Тип операции', 'Расход']]) {
+  for (const [name, option] of [['Способ оплаты журнала', 'Карта владельца'], ['Тип операции', 'Расход']]) {
     await page.getByRole('combobox', { name, exact: true }).focus()
     await page.getByRole('combobox', { name, exact: true }).press('ArrowDown')
     await page.locator('.ant-select-dropdown:visible').getByText(option, { exact: true }).click()
   }
-  await expect.poll(() => queries.at(-1)?.searchParams.get('paymentMethod')).toBe('BANK')
+  await expect.poll(() => queries.at(-1)?.searchParams.get('paymentMethod')).toBe('CARD')
   await expect.poll(() => queries.at(-1)?.searchParams.get('operationType')).toBe('EXPENSE')
   const shiftFilter = page.getByRole('combobox', { name: 'Смена журнала', exact: true })
   await shiftFilter.focus(); await shiftFilter.press('ArrowDown')
@@ -538,7 +538,7 @@ test('Moscow month turnover starts at zero while cash on hand survives the rollo
   await page.setViewportSize({ width: 390, height: 900 })
   const monthlyActivity = { main: { net: '0.00', operationsCount: 0 }, boarding: { net: '0.00', operationsCount: 0 },
     bank: { opening: '4000.00', net: '0.00', transfers: '0.00' } }
-  const balances = { balanceCash: '2900.00', balanceCard: '4000.00', balanceTotal: '6900.00', monthlyActivity }
+  const balances = { balanceCash: '2900.00', balanceCard: '0.00', balanceBankAccount: '4000.00', balanceTotal: '6900.00', monthlyActivity }
   await page.route('**/api/cashbox/summary', route => route.fulfill({ json: balances }))
   await page.route('**/api/finance/summary?*', route => route.fulfill({ json: { ...balances,
     totalCash: '3000', totalCard: '4000', totalRevenue: '7000', totalExpenses: '100', operationsCount: 2, operations: [],
@@ -548,8 +548,8 @@ test('Moscow month turnover starts at zero while cash on hand survives the rollo
   await expect(mainHeader).toContainText(/0,00.*0 оп\./)
   await expect(page.getByRole('link', { name: /Касса постоя \(за месяц\)/ })).toContainText(/0,00.*0 оп\./)
   await expect(page.getByTestId('header-cash')).toContainText(/2\s900,00/)
-  await expect(page.getByTestId('header-bank')).toContainText('0,00')
-  await page.getByRole('button', { name: /Безнал за месяц/ }).focus()
+  await expect(page.getByTestId('header-bank')).toContainText(/4\s000,00/)
+  await page.getByRole('button', { name: /Расчётный счёт/ }).first().focus()
   await expect(page.getByRole('tooltip')).toContainText('Остаток с прошлых периодов + оборот за текущий месяц')
   await expect(page.getByRole('tooltip')).toContainText(/Остаток на начало месяца 4\s000,00/)
   await page.getByText('Вчера', { exact: true }).click()
@@ -557,18 +557,19 @@ test('Moscow month turnover starts at zero while cash on hand survives the rollo
   await expect(page.getByTestId('header-cash')).toContainText(/2\s900,00/)
 })
 
-test('monthly settlement posts selected cash and bank channels after closing and shows them in the month report', async ({ page }) => {
+test('monthly settlement posts all three channels after closing and shows them in the month report', async ({ page }) => {
   await setup(page, 'MANAGER')
   await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
   let closed = false, transferred = false
   const posts: Record<string, unknown>[] = []
   const ledgerSnapshot = { cashboxes: [
     { cashbox: 'BOARDING', method: 'CASH', opening: '0', income: '2900', expense: '0', closing: '2900.00' },
-    { cashbox: 'BOARDING', method: 'BANK', opening: '0', income: '4000', expense: '0', closing: '4000.00' },
+    { cashbox: 'BOARDING', method: 'CARD', opening: '0', income: '4000', expense: '0', closing: '4000.00' },
+    { cashbox: 'BOARDING', method: 'BANK_ACCOUNT', opening: '0', income: '1964', expense: '0', closing: '1964.00' },
   ] }
-  const report = () => ({ year: 2026, month: 11, isClosed: closed, closedAt: null, cashFlowIncome: '6900',
+  const report = () => ({ year: 2026, month: 11, isClosed: closed, closedAt: null, cashFlowIncome: '8864',
     cashFlowExpense: '0', recognizedRevenue: '0', deferredRevenueCarriedOver: '0', activeMembershipsCarriedOver: 0,
-    currentCashBalance: '6900', membershipsAdvanceSummary: { totalAdvance: '0', rows: [] }, openingBalance: null, ledgerSnapshot })
+    currentCashBalance: '8864', membershipsAdvanceSummary: { totalAdvance: '0', rows: [] }, openingBalance: null, ledgerSnapshot })
   const preview = () => ({ ...report(), pendingLessons: 0, warnings: [], cashboxes: [],
     memberships: { recognizedRevenue: '0', deferred: '0', remainingLessons: 0 } })
   await page.route('**/api/finance/closing-preview?*', route => route.fulfill({ json: preview() }))
@@ -583,6 +584,7 @@ test('monthly settlement posts selected cash and bank channels after closing and
   await page.route('**/api/cash/monthly-transfer?*', route => route.fulfill({ json: { date: '2026-11-30T21:00:00.000Z', channels: [
     { cashboxType: 'BOARDING', paymentMethod: 'CASH', closing: '2900.00', remaining: transferred ? '1000.00' : '2900.00', transferred: transferred ? '1900.00' : null },
     { cashboxType: 'BOARDING', paymentMethod: 'CARD', closing: '4000.00', remaining: transferred ? '0.00' : '4000.00', transferred: transferred ? '4000.00' : null },
+    { cashboxType: 'BOARDING', paymentMethod: 'BANK_ACCOUNT', closing: '1964.00', remaining: transferred ? '0.00' : '1964.00', transferred: transferred ? '1964.00' : null },
   ] } }))
   await page.route('**/api/cash/monthly-transfer', route => {
     posts.push(route.request().postDataJSON())
@@ -601,13 +603,14 @@ test('monthly settlement posts selected cash and bank channels after closing and
   await expect(dialog.getByText('Дата проводки 01.12.2026')).toBeVisible()
   await dialog.getByRole('checkbox', { name: /Передать наличные/ }).check()
   await dialog.getByRole('spinbutton', { name: 'Оставить на размен, ₽' }).fill('1000')
-  await dialog.getByRole('checkbox', { name: /Передать безнал/ }).check()
+  await dialog.getByRole('checkbox', { name: /Передать с карты владельца/ }).check()
+  await dialog.getByRole('checkbox', { name: /Передать с расчётного счёта/ }).check()
   await expect(dialog.getByText(/Наличными к передаче 1\s900,00/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Оформить передачу владельцу / инкассацию' }).click()
-  await expect(dialog.getByText('Передано безналом', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Передано с карты владельца', { exact: true })).toBeVisible()
   expect(posts).toHaveLength(1)
   expect(posts[0]).toMatchObject({ year: 2026, month: 11, cashboxType: 'BOARDING', changeToKeep: 1000, cashAmount: 1900,
-    transferBank: true, bankAmount: 4000, requestId: expect.stringMatching(/^[\da-f-]{36}$/i),
+    transferBank: true, bankAmount: 4000, transferBankAccount: true, bankAccountAmount: 1964, requestId: expect.stringMatching(/^[\da-f-]{36}$/i),
   })
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
   const picker = page.getByRole('textbox', { name: 'Месяц финансового отчета' })
@@ -647,7 +650,7 @@ for (const width of [1440, 390]) test(`expense 1500 reduces cash balance, filter
   expect(state.expensePosts[0]).toMatchObject({ amount: 1500, paymentMethod: 'CASH', category: 'BEDDING', description: 'Закупка опилок', date: '2026-10-09T12:00:00.000+03:00' })
   await page.getByRole('combobox', { name: 'Способ оплаты расходов' }).focus()
   await page.getByRole('combobox', { name: 'Способ оплаты расходов' }).press('ArrowDown')
-  await page.locator('.ant-select-dropdown:visible').getByText('Безнал', { exact: true }).click()
+  await page.locator('.ant-select-dropdown:visible').getByText('Карта владельца', { exact: true }).click()
   await expect(page.getByText('За выбранный период расходов нет', { exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: 'Способ оплаты расходов' }).focus()
   await page.getByRole('combobox', { name: 'Способ оплаты расходов' }).press('ArrowDown')
@@ -671,7 +674,7 @@ test('expense failure preserves payload for retry; manager cannot delete', async
   await page.getByRole('button', { name: 'Внести расход', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Внесение расхода' })
   await dialog.getByRole('spinbutton', { name: 'Сумма (руб.)' }).fill('1500')
-  await dialog.getByText('Безналичные', { exact: true }).click()
+  await dialog.getByText('Карта владельца', { exact: true }).click()
   await dialog.getByRole('combobox', { name: 'Статья / Категория' }).focus()
   await dialog.getByRole('combobox', { name: 'Статья / Категория' }).press('ArrowDown')
   await dialog.getByRole('combobox', { name: 'Статья / Категория' }).press('Enter')
@@ -726,18 +729,30 @@ test('uncertain response preserves payload and operation key on retry', async ({
   expect(state.posts).toHaveLength(2)
   expect(state.posts[0]).toEqual(state.posts[1])
 })
-test('noncash SBP skips cash input and trainer cannot access cash desk', async ({ page }) => {
+test('terminal skips cash input and trainer cannot access cash desk', async ({ page }) => {
   const state = await setup(page)
+  await page.route('**/api/settings/payment-methods', route => route.fulfill({ json: {
+    enableCash: true, enableCardTransfer: false, enableTerminal: true, terminalAcquiringPercent: 1.8, enableBankAccount: false,
+  } }))
+  await page.route('**/api/finance/journal?*', route => route.fulfill({ json: {
+    total: state.paid ? 1 : 0, data: state.paid ? [{ id: 'payment:terminal', kind: 'INCOME', at: '2026-10-09T09:00:00Z',
+      amount: '2000.00', method: 'TERMINAL', acquiringFee: '36.00', netAmount: '1964.00',
+      clientName: 'Анна Орлова', description: 'Индивидуальная тренировка', cashier: 'qa@example.com' }] : [],
+  } }))
   await page.goto('/cash-desk')
   const modal = await fillPayment(page)
-  await modal.getByText('Безнал', { exact: true }).click()
+  await modal.getByRole('combobox', { name: 'Способ оплаты' }).press('ArrowDown')
+  const methods = page.locator('.ant-select-dropdown:visible')
+  await expect(methods.getByText('Перевод на карту владельца')).toHaveCount(0)
+  await expect(methods.getByText('Расчётный счёт')).toHaveCount(0)
+  await methods.getByText('Банковский терминал', { exact: true }).click()
   await expect(modal.getByRole('spinbutton', { name: 'Внесено клиентом, ₽', exact: true })).not.toBeVisible()
-  await modal.locator('.ant-select-selector').filter({ has: page.getByRole('combobox', { name: 'Вид безналичной оплаты', exact: true }) }).click()
-  await page.locator('.ant-select-dropdown:visible').getByText('СБП', { exact: true }).click()
+  await modal.getByRole('spinbutton', { name: 'Сумма чека, ₽' }).fill('2000')
   await modal.getByRole('button', { name: 'Провести платёж', exact: true }).click()
   await expect(modal).not.toBeVisible()
-  expect(state.posts[0].method).toBe('SBP')
+  expect(state.posts[0].method).toBe('TERMINAL')
   expect(state.posts[0].cashGiven).toBeUndefined()
+  await expect(page.getByText(/Комиссия 36,00.*на р\/с 1\s964,00/)).toBeVisible()
   await page.evaluate(() => sessionStorage.setItem('qa.role', 'TRAINER'))
   await page.reload()
   await expect(page).toHaveURL(/\/trainer$/)
@@ -825,7 +840,8 @@ test('quick client phone prefill, validation, failure and cancel retain noncash 
   })
   await page.goto('/cash-desk')
   const payment = await fillPayment(page)
-  await payment.getByText('Безнал', { exact: true }).click()
+  await payment.getByRole('combobox', { name: 'Способ оплаты' }).press('ArrowDown')
+  await page.locator('.ant-select-dropdown:visible').getByText('Перевод на карту владельца', { exact: true }).click()
   await payment.getByRole('combobox', { name: 'Клиент', exact: true }).fill('+7 (999) 555-44-33')
   await page.getByRole('button', { name: '⚡ Разовый гость', exact: true }).click()
   const create = page.getByRole('dialog', { name: 'Разовый гость', exact: true })
@@ -894,4 +910,30 @@ test('closed month shows author, exports snapshot and disables historical cash a
   await dialog.getByRole('textbox', { name: 'Дата расхода', exact: true }).press('Enter')
   await expect(dialog.getByRole('button', { name: 'Внести расход', exact: true })).toBeDisabled()
   await expect(dialog).toContainText('сентябрь 2026 закрыт')
+})
+
+test('payment settings preserve at least one enabled method and save terminal acquiring', async ({ page }) => {
+  await setup(page)
+  let settings = { enableCash: true, enableCardTransfer: true, enableTerminal: false, enableBankAccount: false, terminalAcquiringPercent: 0 }
+  await page.route('**/api/settings/payment-methods', route => {
+    if (route.request().method() === 'PATCH') settings = route.request().postDataJSON()
+    return route.fulfill({ json: settings })
+  })
+  await page.goto('/settings?tab=payment-methods')
+  const cash = page.getByRole('switch', { name: 'Наличные', exact: true })
+  const card = page.getByRole('switch', { name: 'Перевод на карту владельца' })
+  const terminal = page.getByRole('switch', { name: 'Банковский терминал' })
+  const percent = page.getByRole('spinbutton', { name: 'Процент эквайринга банка, %' })
+  await expect(percent).toHaveCount(0)
+  await card.click()
+  await expect(cash).toBeDisabled()
+  await terminal.click()
+  await cash.click()
+  await expect(terminal).toBeDisabled()
+  await percent.fill('1,8')
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect.poll(() => settings).toEqual({ enableCash: false, enableCardTransfer: false, enableTerminal: true, enableBankAccount: false, terminalAcquiringPercent: 1.8 })
+  await page.reload()
+  await expect(terminal).toBeChecked()
+  await expect(percent).toHaveValue('1,80')
 })

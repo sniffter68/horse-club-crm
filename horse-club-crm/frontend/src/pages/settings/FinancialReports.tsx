@@ -38,7 +38,7 @@ export function FinancialReportsPage() {
       <Button disabled={loading} onClick={() => setRevision(value => value + 1)}>Обновить отчёт</Button></Space>
     {error && <Alert role="alert" type="error" showIcon message={error} />}
     <Row gutter={[16, 16]}>{([
-      ['income', 'Общие поступления', data?.totalRevenue], ['cash', 'Наличные', data?.totalCash], ['bank', 'Безналичные', data?.totalCard], ['memberships', 'Продажи абонементов', data?.totalMemberships], ['expenses', 'Расходы', data?.totalExpenses],
+      ['income', 'Общие поступления', data?.totalRevenue], ['cash', 'Наличные', data?.totalCash], ['card', 'Карта владельца', data?.totalCard], ['bank', 'Расчётный счёт', data?.totalBankAccount], ['memberships', 'Продажи абонементов', data?.totalMemberships], ['expenses', 'Расходы', data?.totalExpenses],
     ] satisfies Array<[FinanceKpi, string, string | undefined]>).map(([key, title, value]) => <Col key={key} xs={24} md={8}>
       <Link className="crm-card-link block h-full" aria-label={`${title}: открыть журнал`} to={financeJournalLink(key, periodRange(period))}><Card loading={loading}><Statistic title={title} value={error ? '—' : currency(value)} /><Typography.Text type="secondary">Открыть журнал →</Typography.Text></Card></Link>
     </Col>)}</Row>

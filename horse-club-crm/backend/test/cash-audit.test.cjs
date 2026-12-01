@@ -35,7 +35,7 @@ test('journal builds a parameterized merged ledger with stable pagination, liter
   assert.equal(result.total, 41); assert.equal(result.data[0].id, 'expense:x');
   for (const statement of statements) {
     assert.match(statement.sql, /UNION ALL/); assert.match(statement.sql, /cancelledAt/); assert.match(statement.sql, /refundPaymentId/);
-    assert.match(statement.sql, /SBP/); assert.match(statement.sql, /TRANSFER/);
+    assert.match(statement.sql, /TERMINAL/); assert.match(statement.sql, /BANK_ACCOUNT/);
     assert.ok(!statement.sql.includes(dto.search));
     assert.ok(statement.values.includes("%100\\%\\_ ' OR true --%"));
     assert.ok(statement.values.includes(dto.shiftId)); assert.ok(statement.values.includes(actor.id));
@@ -59,7 +59,7 @@ test('expense and its audit commit together; audit failure rolls back, retries n
   let committed = { expense: null, audit: null }, failAudit = true;
   const service = new FinanceService({ $transaction: async work => {
     const draft = { ...committed };
-    const tx = { $queryRaw: async () => [], cashShift: { findFirst: async () => null }, expense: {
+    const tx = { clubPaymentSettings: { findUnique: async () => null }, $queryRaw: async () => [], cashShift: { findFirst: async () => null }, expense: {
       findUnique: async () => draft.expense,
       create: async ({ data }) => draft.expense = { ...data, id: randomUUID(), amount: new Prisma.Decimal(data.amount), receiptUrl: null },
     }, cashAuditLog: { create: async ({ data }) => { if (failAudit) throw new Error('audit failed'); draft.audit = data; } } };
@@ -83,7 +83,7 @@ test('closed shifts block backdated expenses and cancellation even for admin', a
 
 test('legacy paid creation requires actor and operation key, audits once, rejects reused payload and direct refund status', async () => {
   let receipt = null; const audits = [];
-  const tx = { $queryRaw: async () => [], cashShift: { findFirst: async () => null }, client: { findUnique: async () => ({ id: 'client' }) },
+  const tx = { clubPaymentSettings: { findUnique: async () => null }, $queryRaw: async () => [], cashShift: { findFirst: async () => null }, client: { findUnique: async () => ({ id: 'client' }) },
     payment: { findUnique: async () => receipt, create: async ({ data }) => receipt = { ...data, id: 'payment', amount: new Prisma.Decimal(data.amount) } },
     cashAuditLog: { create: async ({ data }) => audits.push(data) } };
   const service = new PaymentsService({ $transaction: async work => work(tx) });

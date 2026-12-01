@@ -10,6 +10,7 @@ export interface CashboxSummaryDto {
   boardingOperationsCount: number;
   balanceCash: string;
   balanceCard: string;
+  balanceBankAccount: string;
   balanceTotal: string;
   monthlyActivity: Awaited<ReturnType<typeof monthlyCashActivity>>;
 }
@@ -23,7 +24,7 @@ export class CashboxService {
       const asOf = new Date();
       const [balance, boxes, monthlyActivity] = await Promise.all([currentCashBalance(tx, asOf), cashboxBalances(tx, asOf), monthlyCashActivity(tx, asOf)]);
       return { ...boxes, monthlyActivity, mainBalance: Number(boxes.mainBalance), boardingBalance: Number(boxes.boardingBalance),
-        balanceCash: balance.balanceCash.toFixed(2), balanceCard: balance.balanceCard.toFixed(2), balanceTotal: balance.balanceTotal.toFixed(2) };
+        balanceCash: balance.balanceCash.toFixed(2), balanceCard: balance.balanceCard.toFixed(2), balanceBankAccount: balance.balanceBankAccount.toFixed(2), balanceTotal: balance.balanceTotal.toFixed(2) };
     }, { isolationLevel: 'RepeatableRead' });
   }
 }

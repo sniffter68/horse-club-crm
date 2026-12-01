@@ -156,7 +156,7 @@ test('closing reconciliation separates both cashboxes, freezes snapshot and reje
   const tx = {
     financialPeriodClosing: { findUnique: async () => saved, create: async ({ data }) => saved = { id: 'closing', closedAt: new Date(), ...data } },
     monthlyFinancialClosing: { findUnique: async () => null },
-    $queryRaw: async sql => sql.join('').includes('WITH movements') ? ['MAIN', 'BOARDING'].map(cashbox => ({ cashbox, opening: d(1000), income: d(500), expense: d(cashbox === 'MAIN' ? 300 : 50), oneOff: d(200), memberships: d(200), other: d(100) })) : [],
+    $queryRaw: async sql => sql.join('').includes('AS "oneOff"') ? ['MAIN', 'BOARDING'].map(cashbox => ({ cashbox, opening: d(1000), income: d(500), expense: d(cashbox === 'MAIN' ? 300 : 50), oneOff: d(200), memberships: d(200), other: d(100) })) : [],
     revenueRecognition: { aggregate: async () => ({ _sum: { amount: d(200) } }) },
     membership: { findMany: async () => [{ totalPrice: d(1000), totalLessons: 5, revenueRecognitions: [{ type: 'REVENUE_RECOGNITION', amount: d(200) }] }] },
     lesson: { count: async () => pending },

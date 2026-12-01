@@ -1,3 +1,4 @@
+import { channelOptions, type CashChannel } from '../payments/methods'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Select, Checkbox, Switch, TimePicker, Typography, Space } from 'antd'
 import { DateTime } from 'luxon'
@@ -227,11 +228,11 @@ export function AdjustmentModal({ row, from, to, onClose, onSaved }: { row: Payr
 
 export function PayoutModal({ row, from, to, onClose, onSaved }: { row: Payroll; from: string; to: string; onClose: () => void; onSaved: () => void }) {
   const financial = useFinancialPeriods()
-  const [form] = Form.useForm<{ paymentMethod: 'CASH' | 'CARD' }>()
+  const [form] = Form.useForm<{ paymentMethod: CashChannel }>()
   return <StableEntryModal title="Выплатить зарплату" form={form} submitDisabled={financial.isClosed(DateTime.now().setZone('Europe/Moscow').toISODate()!)} submitLabel="Выплатить зарплату" successMessage="Зарплата выплачена, расход добавлен в кассу" resources={['staff', 'cash-desk']} onClose={onClose} onSaved={onSaved}
     save={values => httpClient.post(`${API_URL}/payroll/payout`, { ...values, calculationId: row.id, expectedTotal: Number(row.totalAmount) })}>
     <Typography.Paragraph>{row.fullName} · {dayjs(from).format('DD.MM.YYYY')}–{dayjs(to).format('DD.MM.YYYY')}</Typography.Paragraph>
     <Alert showIcon type="warning" message={`Будет списано ${currency(row.totalAmount)}`} description="В кассе появится расход «Зарплата». Повторное нажатие не создаст вторую выплату." />
-    <Form.Item name="paymentMethod" label="Способ выплаты" initialValue="CASH" rules={required}><Select aria-label="Способ выплаты" options={[{ value: 'CASH', label: 'Из кассы (Наличные)' }, { value: 'CARD', label: 'С расчетного счета (Безнал)' }]} /></Form.Item>
+    <Form.Item name="paymentMethod" label="Способ выплаты" initialValue="CASH" rules={required}><Select aria-label="Способ выплаты" options={[...channelOptions]} /></Form.Item>
   </StableEntryModal>
 }

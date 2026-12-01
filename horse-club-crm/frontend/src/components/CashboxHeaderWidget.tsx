@@ -10,7 +10,7 @@ import { BankBalanceDetails } from '../pages/cash-desk/BankBalanceDetails'
 
 interface CashboxSummary {
   monthlyActivity?: MonthlyCashActivity
-  balanceCash?: string; balanceCard?: string
+  balanceCash?: string; balanceCard?: string; balanceBankAccount?: string
 }
 
 export function CashboxHeaderWidget() {
@@ -44,7 +44,7 @@ export function CashboxHeaderWidget() {
     action={<Button size="small" onClick={() => retry(n => n + 1)}>Повторить</Button>} />
   if (!data) return <Spin aria-label="Загрузка показателей кассы" />
   const month = data.monthlyActivity
-  return <Space wrap className="cashbox-header-widget" aria-label="Месячный оборот и остаток наличных">
+  return <Space wrap className="cashbox-header-widget" aria-label="Месячный оборот и остатки по каналам">
     {([
       ['MAIN', 'Основная касса', month?.main],
       ['BOARDING', 'Касса постоя', month?.boarding],
@@ -53,10 +53,13 @@ export function CashboxHeaderWidget() {
       {activity ? <><strong>{currency(activity.net)}</strong><span>{activity.operationsCount.toLocaleString('ru-RU')} оп.</span></> : '—'}
     </Link>)}
     <div className="cashbox-header-funds">
-      {data.balanceCash !== undefined && <span>В кассе (нал) <strong data-testid="header-cash">{currency(data.balanceCash)}</strong></span>}
-      {month && <BankBalanceDetails bank={month.bank} balance={data.balanceCard}>
-        Безнал за месяц <strong data-testid="header-bank">{currency(month.bank.net)}</strong>
-      </BankBalanceDetails>}
+      {data.balanceCash !== undefined && <span>Наличные <strong data-testid="header-cash">{currency(data.balanceCash)}</strong></span>}
+      {data.balanceCard !== undefined && (month?.card
+        ? <BankBalanceDetails bank={month.card} balance={data.balanceCard}>Карта владельца <strong>{currency(data.balanceCard)}</strong></BankBalanceDetails>
+        : <span>Карта владельца <strong>{currency(data.balanceCard)}</strong></span>)}
+      {data.balanceBankAccount !== undefined && (month
+        ? <BankBalanceDetails bank={month.bank} balance={data.balanceBankAccount}>Расчётный счёт <strong data-testid="header-bank">{currency(data.balanceBankAccount)}</strong></BankBalanceDetails>
+        : <span>Расчётный счёт <strong>{currency(data.balanceBankAccount)}</strong></span>)}
     </div>
   </Space>
 }

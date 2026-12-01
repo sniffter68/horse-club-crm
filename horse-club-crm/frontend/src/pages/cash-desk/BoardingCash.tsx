@@ -1,3 +1,5 @@
+import { channelOptions, type ReceiptMethod } from '../payments/methods'
+import { usePaymentMethods } from '../payments/usePaymentMethods'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Select, Space, Statistic } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -17,7 +19,7 @@ const categories = [{ value: 'FEED', label: 'Корма' }, { value: 'BEDDING', 
 
 export function BoardingCash() {
   const { canWrite } = usePermissions()
-  const [balances, setBalances] = useState<{ cash: string; bank: string; total: string; unspecified: string }>()
+  const [balances, setBalances] = useState<{ cash: string; card: string; bank: string; total: string; unspecified: string }>()
   const [error, setError] = useState<string>()
   const [revision, setRevision] = useState(0)
   const [operation, setOperation] = useState<'INCOME' | 'EXPENSE'>()
@@ -35,6 +37,7 @@ export function BoardingCash() {
     {error ? <Alert type="error" message={error} action={<Button onClick={() => setRevision(value => value + 1)}>Повторить</Button>} /> : <Space wrap size="large">
       <Statistic title="Всего" value={balances?.total} groupSeparator=" " decimalSeparator="," precision={2} suffix="₽" loading={!balances} />
       <Statistic title="Наличные (Касса постоя)" value={balances?.cash} groupSeparator=" " decimalSeparator="," precision={2} suffix="₽" loading={!balances} />
+      <Statistic title="Карта владельца" value={balances?.card} groupSeparator=" " decimalSeparator="," precision={2} suffix="₽" loading={!balances} />
       <Statistic title="Расчётный счёт (Р/С)" value={balances?.bank} groupSeparator=" " decimalSeparator="," precision={2} suffix="₽" loading={!balances} />
     </Space>}
     {Number(balances?.unspecified) > 0 && <Alert type="warning" message={`В общем остатке есть оплаты без указанного способа: ${balances?.unspecified} ₽`} />}
@@ -47,7 +50,8 @@ export function BoardingCash() {
 
 function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPENSE'; onClose: () => void; onSaved: () => void }) {
   const financial = useFinancialPeriods()
-  const [form] = Form.useForm<{ method: 'CASH' | 'TRANSFER'; boardingContractId?: string; category?: string; amount: number; date: Dayjs; description: string }>()
+  const [form] = Form.useForm<{ method: ReceiptMethod; boardingContractId?: string; category?: string; amount: number; date: Dayjs; description: string }>()
+  const methods = usePaymentMethods()
   const date = Form.useWatch('date', form) as Dayjs | undefined
   const closedReason = date && financial.reason(date.format('YYYY-MM-DD'))
   const [requestId] = useState(() => crypto.randomUUID())
@@ -61,18 +65,20 @@ function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPEN
       .catch(cause => { if (!controller.signal.aborted) setError(toHttpError(cause).message) })
     return () => controller.abort()
   }, [kind, revision])
-  return <StableEntryModal variant="drawer" title={kind === 'INCOME' ? 'Приход постоя' : 'Расход постоя'} form={form} initialValues={{ method: 'CASH', date: dayjs(toLocalInput(new Date())) }} submitLabel="Провести"
+  return <StableEntryModal variant="drawer" title={kind === 'INCOME' ? 'Приход постоя' : 'Расход постоя'} form={form} initialValues={{ method: kind === 'EXPENSE' ? 'CASH' : undefined, date: dayjs(toLocalInput(new Date())) }} submitLabel="Провести"
     submitDisabled={Boolean(error || closedReason)} onClose={onClose} onSaved={onSaved} resources={['payments', 'clients']} save={values => {
       const at = toInstant(values.date.format('YYYY-MM-DDTHH:mm'))
       if (kind === 'EXPENSE') return httpClient.post(`${API_URL}/finance/expenses`, { requestId, cashboxType: 'BOARDING', amount: values.amount,
-        paymentMethod: values.method === 'CASH' ? 'CASH' : 'CARD', date: at, category: values.category, description: values.description })
+        paymentMethod: values.method, date: at, category: values.category, description: values.description })
       if (!isUuid(values.boardingContractId || '')) throw new Error('Выберите договор постоя')
       return httpClient.post(`${API_URL}/payments`, { requestId, boardingContractId: values.boardingContractId,
         method: values.method, amount: values.amount, paidAt: at, status: 'PAID', description: values.description })
     }}>
     {closedReason && <Alert type="warning" message={closedReason} />}
     {error && <Alert type="error" message={error} action={<Button onClick={() => setRevision(value => value + 1)}>Повторить</Button>} />}
-    <Form.Item name="method" label="Счёт" rules={[{ required: true }]}><Select options={[{ value: 'CASH', label: 'Касса постоя (наличные)' }, { value: 'TRANSFER', label: 'Расчётный счёт (Р/С)' }]} /></Form.Item>
+    {kind === 'INCOME' && methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
+    <Form.Item name="method" label={kind === 'INCOME' ? 'Способ оплаты' : 'Счёт'} rules={[{ required: true }]}><Select
+      loading={kind === 'INCOME' && methods.loading} options={kind === 'INCOME' ? methods.options : [...channelOptions]} /></Form.Item>
     {kind === 'INCOME' ? <Form.Item name="boardingContractId" label="Договор / владелец" rules={[{ required: true, message: 'Выберите договор постоя' }]}><Select showSearch optionFilterProp="label" options={contracts.map(row => ({ value: row.id, label: `${personName(row.client)} · ${row.horse.name}` }))} /></Form.Item>
       : <Form.Item name="category" label="Категория расхода" rules={[{ required: true, message: 'Выберите категорию' }]}><Select options={categories} /></Form.Item>}
     <Form.Item name="amount" label="Сумма, ₽" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99 }]}><InputNumber min={0.01} precision={2} style={{ width: '100%' }} /></Form.Item>

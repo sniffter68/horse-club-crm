@@ -26,17 +26,17 @@ test('PostgreSQL boarding channels, unavailable horse, concurrent expense, corre
       const shift = await desk.openShift({ startingCash: 0 }, actor.id);
       assert.ok((await payments.boardingOptions()).some(row => row.id === contract.id));
       const cash = await payments.create({ boardingContractId: contract.id, amount: 1000, method: 'CASH', status: 'PAID', requestId: randomUUID() }, actor);
-      await payments.create({ boardingContractId: contract.id, amount: 2000, method: 'TRANSFER', status: 'PAID', requestId: randomUUID() }, actor);
+      await payments.create({ boardingContractId: contract.id, amount: 2000, method: 'CARD', status: 'PAID', requestId: randomUUID() }, actor);
       await finance.create({ cashboxType: 'BOARDING', amount: 200, paymentMethod: 'CARD', category: 'FEED', description: 'Корма', requestId: randomUUID() }, actor.id);
       const expenses = await Promise.allSettled([1, 2].map(() => finance.create({ cashboxType: 'BOARDING', amount: 800, paymentMethod: 'CASH', category: 'BEDDING', description: 'Опилки', requestId: randomUUID() }, actor.id)));
       assert.equal(expenses.filter(row => row.status === 'fulfilled').length, 1);
       let balances = await payments.boardingCash();
-      assert.equal(String(balances.cash), '200'); assert.equal(String(balances.bank), '1800');
+      assert.equal(String(balances.cash), '200'); assert.equal(String(balances.card), '1800');
       const boxes = await p.$transaction(tx => cashboxBalances(tx, new Date(Date.now() + 1000)));
       assert.equal(boxes.mainBalance, '0.00'); assert.equal(boxes.boardingBalance, '2000.00');
       await payments.update(cash.id, { method: 'CARD', amount: 900, description: 'Исправление' }, actor);
       balances = await payments.boardingCash();
-      assert.equal(String(balances.cash), '-800'); assert.equal(String(balances.bank), '2700');
+      assert.equal(String(balances.cash), '-800'); assert.equal(String(balances.card), '2700');
       const audit = await p.cashAuditLog.findFirst({ where: { action: 'PAYMENT_CORRECTED' } });
       assert.equal(audit.details.before.method, 'CASH'); assert.equal(audit.details.after.amount, '900');
       assert.equal(String((await p.client.findUnique({ where: { id: client.id } })).boardingBalance), '2900');
@@ -63,6 +63,6 @@ test('PostgreSQL boarding channels, unavailable horse, concurrent expense, corre
       const oldPayment = await payments.create({ boardingContractId: contract.id, amount: 50, method: 'CASH', status: 'PAID', paidAt: '2025-01-02T09:00:00Z', requestId: randomUUID() }, actor);
       await p.financialPeriodClosing.create({ data: { periodStart: new Date('2025-01-01'), periodEnd: new Date('2025-02-01'), closedById: actor.id,
         type: 'MONTH', snapshot: {} } });
-      await assert.rejects(payments.update(oldPayment.id, { description: 'Нельзя' }, actor), /период закрыт/);
+      await assert.rejects(payments.update(oldPayment.id, { description: 'Нельзя' }, actor), { status: 400, message: 'Период Январь 2025 закрыт. Изменение операций запрещено' });
     } finally { await p.$disconnect(); }
   });

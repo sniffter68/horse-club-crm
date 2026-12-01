@@ -1,3 +1,4 @@
+import { channelLabel, channelOptions, paymentMethods } from '../payments/methods'
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, App, Button, Card, Select, Space, Tag } from 'antd'
 import { useSearchParams } from 'react-router-dom'
@@ -13,7 +14,7 @@ import { wasApiFailureNotified } from '../../apiFeedback'
 import { useFinancialPeriods } from '../../financialPeriods'
 
 interface JournalRow {
-  id: string; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: string; amount: string; method: string
+  id: string; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: string; amount: string; method: string; acquiringFee?: string; netAmount?: string
   clientName: string | null; description: string | null; cashier: string | null
 }
 
@@ -86,7 +87,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
       <div className="cash-journal-filters">
         <Select aria-label="Основание операции" value={source} onChange={value => update('source', value)} options={[{ value: '', label: 'Все основания' }, { value: 'MEMBERSHIP', label: 'Продажи абонементов' }]} />
         <LiveSearch value={draft} onChange={setDraft} onSearch={value => { if (value !== search) update('search', value) }} aria-label="Поиск по клиенту или комментарию" placeholder="Клиент или комментарий" />
-        <Select aria-label="Способ оплаты журнала" value={paymentMethod} onChange={value => update('method', value)} options={[{ value: '', label: cashboxType ? 'Все каналы' : 'Все способы оплаты' }, { value: 'CASH', label: cashboxType ? 'Касса постоя (нал)' : 'Наличные' }, { value: 'BANK', label: cashboxType ? 'Р/С' : 'Безналичные' }]} />
+        <Select aria-label="Способ оплаты журнала" value={paymentMethod} onChange={value => update('method', value)} options={[{ value: '', label: 'Все каналы' }, ...channelOptions]} />
         <Select aria-label="Тип операции" value={operationType} onChange={value => update('operation', value)} options={[{ value: '', label: 'Все операции' }, { value: 'INCOME', label: 'Приход' }, { value: 'EXPENSE', label: 'Расход' }, { value: 'ENCASHMENT', label: 'Передача владельцу' }]} />
         <JournalShiftFilter value={selectedShift || ''} disabled={Boolean(shiftId)} refresh={refresh} onChange={value => update('journalShift', value)} />
       </div>
@@ -101,11 +102,12 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
           </Tag> },
           { key: 'client', title: 'Клиент', render: (_, row) => row.clientName || '—' },
           { key: 'description', title: 'Комментарий / основание', dataIndex: 'description' },
-          { key: 'amount', title: 'Сумма', render: (_, row) => <span className="tabular-nums whitespace-nowrap">{row.kind === 'INCOME' ? '+' : '−'}{currency(row.amount)}</span> },
+          { key: 'amount', title: 'Сумма', render: (_, row) => <div className="tabular-nums">
+            <span className="whitespace-nowrap">{row.kind === 'INCOME' ? '+' : '−'}{currency(row.amount)}</span>
+            {Number(row.acquiringFee) > 0 && <div><small>Комиссия {currency(row.acquiringFee)} · на р/с {currency(row.netAmount)}</small></div>}
+          </div> },
           { key: 'method', title: 'Способ оплаты', render: (_, row) => {
-            const method = row.kind === 'ENCASHMENT' && row.method !== 'CASH' ? 'Безнал'
-              : cashboxType && row.method !== 'UNSPECIFIED' ? row.method === 'CASH' ? 'Нал' : 'Р/С'
-              : ({ CASH: 'Наличные', CARD: 'Карта', CARD_TERMINAL: 'Терминал', SBP: 'СБП', TRANSFER: 'Р/С (Перевод)' } as Record<string, string>)[row.method] || 'Не указан'
+            const method = row.kind === 'INCOME' ? paymentMethods.find(option => option.value === row.method)?.label ?? 'Не указан' : channelLabel(row.method)
             return <Tag color={row.method === 'CASH' ? 'green' : 'blue'}>{method}</Tag>
           } },
           { key: 'cashier', title: 'Администратор', render: (_, row) => row.cashier || 'Ранее внесённая операция' },

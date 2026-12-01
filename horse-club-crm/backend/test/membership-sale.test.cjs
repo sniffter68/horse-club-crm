@@ -23,7 +23,8 @@ function fixture(options = {}) {
     const staged = Object.fromEntries(Object.entries(committed).map(([key, rows]) => [key, [...rows]]));
     const tx = {
       $queryRaw: async () => [],
-      clubModuleSettings: { findUnique: async () => options.disabled ? { isEnabled: false } : null },
+      clubPaymentSettings: { findUnique: async () => null },
+        clubModuleSettings: { findUnique: async () => options.disabled ? { isEnabled: false } : null },
       roleModulePermission: { findUnique: async () => ({ accessLevel: options.access || 'FULL' }) },
       client: { findUnique: async () => options.missingClient ? null : { id: sale.clientId } },
       service: { findUnique: async () => options.missingService ? null : { id: sale.serviceId, title: 'Выездка', price: new Prisma.Decimal('1250.15'), allowMembership: options.allowMembership !== false } },

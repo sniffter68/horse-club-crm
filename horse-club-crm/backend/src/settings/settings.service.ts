@@ -1,3 +1,5 @@
+import { paymentSettingsSelect, readPaymentSettings } from '../payments/payment-channels';
+import type { UpdatePaymentMethodsDto } from './dto/update-payment-methods.dto';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UpdateClubScheduleDto } from './dto/update-club-schedule.dto';
@@ -10,6 +12,15 @@ const SCHEDULE_ID = 1;
 @Injectable()
 export class SettingsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  getPaymentMethods() { return readPaymentSettings(this.prisma); }
+
+  updatePaymentMethods(dto: UpdatePaymentMethodsDto) {
+    if (!(dto.enableCash || dto.enableCardTransfer || dto.enableTerminal || dto.enableBankAccount)) {
+      throw new BadRequestException('Оставьте включённым хотя бы один способ оплаты');
+    }
+    return this.prisma.clubPaymentSettings.upsert({ where: { id: 1 }, create: { id: 1, ...dto }, update: dto, select: paymentSettingsSelect });
+  }
 
   getStallRisk() {
     return this.prisma.clubSchedule.upsert({ where: { id: 1 }, create: { id: 1 }, update: {},

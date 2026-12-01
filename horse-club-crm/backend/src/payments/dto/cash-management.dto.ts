@@ -1,3 +1,4 @@
+import { cashChannels, type CashChannel } from '../payment-channels';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { MonthlyClosingDto } from './monthly-closing.dto';
@@ -13,7 +14,7 @@ export class WithdrawCashDto {
   @IsUUID() requestId!: string;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99) amount!: number;
   @Transform(empty) @IsOptional() @IsIn(['MAIN', 'BOARDING']) cashboxType?: 'MAIN' | 'BOARDING';
-  @Transform(empty) @IsOptional() @IsIn(['CASH', 'CARD', 'TRANSFER']) paymentMethod?: 'CASH' | 'CARD' | 'TRANSFER';
+  @Transform(empty) @IsOptional() @IsIn([...cashChannels, 'TRANSFER']) paymentMethod?: CashChannel | 'TRANSFER';
 }
 
 export class TransferMonthlyRevenueDto extends MonthlyClosingDto {
@@ -21,6 +22,8 @@ export class TransferMonthlyRevenueDto extends MonthlyClosingDto {
   @IsIn(['MAIN', 'BOARDING']) cashboxType!: 'MAIN' | 'BOARDING';
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999.99) changeToKeep?: number;
   @IsBoolean() transferBank!: boolean;
+  @IsOptional() @IsBoolean() transferBankAccount?: boolean;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99) bankAccountAmount?: number;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99) cashAmount?: number;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99) bankAmount?: number;
 }

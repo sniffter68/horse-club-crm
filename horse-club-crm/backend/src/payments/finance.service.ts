@@ -25,12 +25,13 @@ export function financeDate(value: string, endOfDay = false): Date {
 }
 const author = { createdBy: { select: { id: true, email: true } } } satisfies Prisma.ExpenseInclude;
 export function expenseTotals(groups: Array<{ paymentMethod: string; _sum: { amount: Prisma.Decimal | null } }>) {
-  let cash = new Prisma.Decimal(0), card = new Prisma.Decimal(0);
+  let cash = new Prisma.Decimal(0), card = new Prisma.Decimal(0), bank = new Prisma.Decimal(0);
   for (const row of groups) {
     if (row.paymentMethod === 'CASH') cash = cash.plus(row._sum.amount ?? 0);
+    else if (row.paymentMethod === 'BANK_ACCOUNT') bank = bank.plus(row._sum.amount ?? 0);
     else card = card.plus(row._sum.amount ?? 0);
   }
-  return { cash, card, total: cash.plus(card) };
+  return { cash, card, bank, total: cash.plus(card).plus(bank) };
 }
 
 // Club-wide funds at the current instant. Period, cashier and shift filters
@@ -38,12 +39,12 @@ export function expenseTotals(groups: Array<{ paymentMethod: string; _sum: { amo
 export async function currentCashBalance(tx: Prisma.TransactionClient, asOf = new Date()) {
   const [incomeGroups, expenseGroups] = await Promise.all([
     tx.payment.groupBy({ by: ['method'], where: { archivedAt: null, status: 'PAID',
-      OR: [{ paidAt: { lt: asOf } }, { paidAt: null, createdAt: { lt: asOf } }] }, _sum: { amount: true }, _count: { _all: true } }),
+      OR: [{ paidAt: { lt: asOf } }, { paidAt: null, createdAt: { lt: asOf } }] }, _sum: { amount: true, acquiringFee: true }, _count: { _all: true } }),
     tx.expense.groupBy({ by: ['paymentMethod'], where: { archivedAt: null, cancelledAt: null, date: { lt: asOf } }, _sum: { amount: true } }),
   ]);
   const income = aggregatePaymentMethods(incomeGroups), expenses = expenseTotals(expenseGroups);
   return { balanceCash: income.totalCash.minus(expenses.cash), balanceCard: income.totalCard.minus(expenses.card),
-    balanceUnspecified: income.totalUnspecified, balanceTotal: income.totalRevenue.minus(expenses.total) };
+    balanceBankAccount: income.totalBankAccount.minus(expenses.bank), balanceUnspecified: income.totalUnspecified, balanceTotal: income.totalRevenue.minus(expenses.total) };
 }
 
 @Injectable()
@@ -77,7 +78,7 @@ export class FinanceService {
         if (date > new Date()) throw new BadRequestException('Расход постоя не может быть в будущем');
         if (dto.category === 'SALARY') throw new BadRequestException('Зарплата проводится через ведомость персонала');
         const balances = await boardingCashBalances(tx);
-        const available = dto.paymentMethod === 'CASH' ? balances.cash : balances.bank;
+        const available = dto.paymentMethod === 'CASH' ? balances.cash : dto.paymentMethod === 'CARD' ? balances.card : balances.bank;
         if (available.lt(dto.amount)) throw new BadRequestException('Недостаточно средств на выбранном счёте постоя');
       }
       const expense = await tx.expense.create({ data: { ...dto, date, description: dto.description.trim(), createdById, shiftId: shift?.id }, include: author });
@@ -135,8 +136,8 @@ export class FinanceService {
       const cashboxes = await cashboxBalances(tx, asOf);
       const monthlyActivity = await monthlyCashActivity(tx, asOf);
       const expenses = expenseTotals(expenseGroups);
-      return { ...income, totalExpensesCash: expenses.cash, totalExpensesCard: expenses.card, totalExpenses: expenses.total,
-        netCash: income.totalCash.minus(expenses.cash), netCard: income.totalCard.minus(expenses.card), netTotal: income.totalRevenue.minus(expenses.total),
+      return { ...income, totalExpensesCash: expenses.cash, totalExpensesCard: expenses.card, totalExpensesBankAccount: expenses.bank, totalExpenses: expenses.total,
+        netCash: income.totalCash.minus(expenses.cash), netCard: income.totalCard.minus(expenses.card), netBankAccount: income.totalBankAccount.minus(expenses.bank), netTotal: income.totalRevenue.minus(expenses.total),
         ...balance, cashboxes, monthlyActivity,
         operations, page: query.page, pageSize: query.pageSize };
     }, { isolationLevel: 'RepeatableRead' });

@@ -1,3 +1,4 @@
+import { closingChannels } from './closing-channels';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
@@ -37,7 +38,7 @@ export class MonthlyClosingService {
     const [income, expenses, revenue, unvaluedCompleted, memberships, cash, ledgerSnapshot] = await Promise.all([
       tx.payment.aggregate({ where: { archivedAt: null, status: 'PAID', operationType: 'INCOME', OR: [
         { paidAt: { gte: start, lt: end } }, { paidAt: null, createdAt: { gte: start, lt: end } },
-      ] }, _sum: { amount: true } }),
+      ] }, _sum: { amount: true, acquiringFee: true } }),
       tx.expense.aggregate({ where: { archivedAt: null, cancelledAt: null, isEncashment: false, date: { gte: start, lt: end } }, _sum: { amount: true } }),
       tx.revenueRecognition.aggregate({ where: { recognizedAt: { gte: start, lt: end } }, _sum: { amount: true } }),
       tx.booking.count({ where: { membership: { type: 'fixed_lessons', OR: [{ totalPrice: null }, { pricePerLesson: null }] }, OR: [
@@ -68,7 +69,7 @@ export class MonthlyClosingService {
       amountToCarryOver: m.advance.toFixed(2) })), ...ledgerSnapshot.depositAdvances.map(d => ({ membershipId: d.membershipId, clientId: d.clientId,
         clientName: d.clientName, membershipTitle: `Депозит · ${d.title}`, remainingLessons: 0, pricePerLesson: '0.00', amountToCarryOver: d.balance }))];
     const deferred = rows.reduce((sum, row) => sum.plus(row.amountToCarryOver), new Prisma.Decimal(0));
-    return { values: { year: dto.year, month: dto.month, cashFlowIncome: income._sum.amount ?? new Prisma.Decimal(0),
+    return { values: { year: dto.year, month: dto.month, cashFlowIncome: new Prisma.Decimal(income._sum.amount ?? 0).minus(income._sum.acquiringFee ?? 0),
       cashFlowExpense: expenses._sum.amount ?? new Prisma.Decimal(0), recognizedRevenue: (revenue._sum.amount ?? new Prisma.Decimal(0)).plus(ledgerSnapshot.boardingRecognizedRevenue),
       deferredRevenueCarriedOver: deferred, cashBalanceCarriedOver: cash.balanceTotal,
       ledgerSnapshot, membershipsAdvanceRows: rows, activeMembershipsCarriedOver: rows.length }, carrying };
@@ -88,7 +89,7 @@ export class MonthlyClosingService {
       const closed = await tx.monthlyFinancialClosing.findUnique({ where: { year_month: period } });
       if (closed) {
         const actor = closed.closedById ? await tx.user.findUnique({ where: { id: closed.closedById }, select: { email: true } }) : null;
-        return { ...this.report(closed), closedByName: actor?.email ?? closed.closedById, openingBalance, isClosed: true };
+        return { ...this.report(closed), cashChannels: closingChannels(closed.ledgerSnapshot), closedByName: actor?.email ?? closed.closedById, openingBalance, isClosed: true };
       }
       const { values } = await this.calculate(tx, dto);
       return { ...this.report(values), openingBalance, isClosed: false, closedAt: null };

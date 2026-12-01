@@ -1,3 +1,4 @@
+import { channelOptions, type CashChannel } from '../pages/payments/methods'
 import { useRef, useState, type ReactNode } from 'react'
 import { Alert, App, Button, Checkbox, Form, Input, Modal, Select as RefundSelect, Space, Spin, Typography } from 'antd'
 import { useInvalidate } from '@refinedev/core'
@@ -6,7 +7,7 @@ import { isUuid } from '../uuid'
 import { usePermissions } from '../modulePermissions'
 import { useCatalogPermissions } from '../pages/catalogs/permissions'
 
-type Quote = { amount: string; refundMethod?: 'CASH' | 'BANK'; cancelled: boolean }
+type Quote = { amount: string; refundMethod?: CashChannel | 'BANK'; cancelled: boolean }
 const CancelField = Form.Item
 export function ServiceCancellationAction({ resource, id, label = 'Отменить услугу', description, disabled, onChanged, onBusyChange }: {
   resource: 'lessons' | 'memberships' | 'boarding-contracts'; id: string; label?: string; description?: ReactNode;
@@ -22,7 +23,7 @@ export function ServiceCancellationAction({ resource, id, label = 'Отмени�
   const [error, setError] = useState<string>()
   const lock = useRef(false)
   const safeButton = useRef<HTMLButtonElement>(null)
-  const [form] = Form.useForm<{ refund: boolean; refundMethod?: 'CASH' | 'BANK'; reason?: string }>()
+  const [form] = Form.useForm<{ refund: boolean; refundMethod?: CashChannel | 'BANK'; reason?: string }>()
   const refund = Form.useWatch('refund', form)
   const canRefund = !access.loading && !access.error && access.canWrite('CASHBOX')
   async function load() {
@@ -32,7 +33,7 @@ export function ServiceCancellationAction({ resource, id, label = 'Отмени�
     lock.current = true; setBusy(true)
     try {
       const { data } = await httpClient.get<Quote>(`${API_URL}/${resource}/${id}/refund-quote`)
-      setQuote(data); form.setFieldsValue({ refund: true, refundMethod: data.refundMethod, reason: '' })
+      setQuote(data); form.setFieldsValue({ refund: true, refundMethod: data.refundMethod === 'BANK' ? 'CARD' : data.refundMethod, reason: '' })
     } catch (cause) { setError(toHttpError(cause).message) }
     finally { lock.current = false; setBusy(false) }
   }
@@ -72,9 +73,9 @@ export function ServiceCancellationAction({ resource, id, label = 'Отмени�
         <Form form={form} layout="vertical" noValidate style={{ width: '100%' }} disabled={busy}>
           {quote && Number(quote.amount) > 0 && <>
             <Typography.Paragraph strong>Сумма к возврату: {Number(quote.amount).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB' })}</Typography.Paragraph>
-            <CancelField name="refund" valuePropName="checked"><Checkbox>Оформить возврат в кассу</Checkbox></CancelField>
+            <CancelField name="refund" valuePropName="checked"><Checkbox>Вернуть деньги клиенту</Checkbox></CancelField>
             {refund && <CancelField name="refundMethod" label="Способ возврата" rules={[{ required: true, message: 'Выберите способ возврата' }]}>
-              <RefundSelect aria-label="Способ возврата" options={[{ value: 'CASH', label: 'Из наличной кассы' }, { value: 'BANK', label: 'С расчетного счета' }]} />
+              <RefundSelect aria-label="Способ возврата" options={[...channelOptions]} />
             </CancelField>}
             {!canRefund && <Alert type="warning" message="Для возврата требуется полный доступ к кассе" />}
             {!refund && <Alert type="warning" message="Средства будут удержаны клубом. Решение сохранится в журнале аудита" />}

@@ -19,7 +19,7 @@ export async function paymentTurnover(tx: Prisma.TransactionClient, query: CashS
         WHEN p."membershipId" IS NOT NULL THEN COALESCE(m."validFrom", m."createdAt", p."paidAt", p."createdAt")
         ELSE COALESCE(p."paidAt", p."createdAt") END`;
   const filtered = Prisma.sql`WITH dated AS (
-    SELECT p.id, p.method, p.amount, p."membershipId", ${effectiveDate} AS at
+    SELECT p.id, p.method, COALESCE(p."netAmount", p.amount) AS amount, p."membershipId", ${effectiveDate} AS at
     FROM "Payment" p
     LEFT JOIN "Booking" b ON b.id = p."bookingId"
     LEFT JOIN "Lesson" l ON l.id = b."lessonId"

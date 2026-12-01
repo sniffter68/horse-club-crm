@@ -1,3 +1,4 @@
+import { UpdatePaymentMethodsDto } from './dto/update-payment-methods.dto';
 import { ModuleAccessGuard, RequireModule } from '../auth/module-access.guard';
 import { UpdateNotificationsDto } from './dto/update-notifications.dto';
 import { ModuleAccessService } from './module-access.service';
@@ -22,6 +23,15 @@ import { UpdateStallRiskDto } from './dto/update-stall-risk.dto';
 @Controller('settings')
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService, private readonly access: RoleAccessService, private readonly modules: ModuleAccessService) {}
+
+  @Get('payment-methods')
+  getPaymentMethods() { return this.settingsService.getPaymentMethods(); }
+
+  @Patch('payment-methods')
+  @UseGuards(ModuleAccessGuard)
+  @RequireModule('CASHBOX')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  updatePaymentMethods(@Body() dto: UpdatePaymentMethodsDto) { return this.settingsService.updatePaymentMethods(dto); }
 
   @Get('stall-risk')
   @UseGuards(ModuleAccessGuard)

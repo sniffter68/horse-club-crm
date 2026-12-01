@@ -252,7 +252,10 @@ for (const [method, width] of [['CASH', 1280], ['CARD', 390]] as const) test(`me
   await page.addInitScript(() => { window.addEventListener('cash-desk-paid', () => sessionStorage.setItem('sale-event', 'paid')) })
   const drawer = await fillSale(page)
   await drawer.getByRole('spinbutton', { name: 'Итоговая стоимость к оплате (₽)', exact: true }).fill('9500.25')
-  if (method === 'CARD') await drawer.getByText('Безналичные', { exact: true }).click()
+  if (method === 'CARD') {
+    await drawer.getByRole('combobox', { name: 'Способ оплаты' }).press('ArrowDown')
+    await page.locator('.ant-select-dropdown:visible').getByText('Перевод на карту владельца', { exact: true }).click()
+  }
   await expect(drawer.getByText(/Сумма .* будет автоматически учтена/)).toBeVisible()
   await page.screenshot({ path: `test-results/membership-sale-${width}.png`, fullPage: true })
   await drawer.getByRole('button', { name: 'Создать абонемент', exact: true }).click()
@@ -263,7 +266,7 @@ for (const [method, width] of [['CASH', 1280], ['CARD', 390]] as const) test(`me
   await page.goto('/cash-desk')
   await expect(page.getByText('Выездка', { exact: true }).first()).toBeVisible()
   await expect(page.getByText(/9\s500,25/).first()).toBeVisible()
-  await expect(page.getByText(method === 'CASH' ? 'Наличные' : 'Карта', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(method === 'CASH' ? 'Наличные' : 'Перевод на карту владельца', { exact: true }).first()).toBeVisible()
   expect(state.receipts).toHaveLength(1)
   expect(state.receipts[0].method).toBe(method)
 })

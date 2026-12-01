@@ -1,6 +1,7 @@
+import type { ReceiptMethod } from './methods'
 import type { Dayjs } from 'dayjs'
 
-export type PaymentMethod = 'UNSPECIFIED' | 'CASH' | 'CARD_TERMINAL' | 'SBP' | 'CARD' | 'TRANSFER'
+export type PaymentMethod = ReceiptMethod | 'UNSPECIFIED' | 'CARD_TERMINAL' | 'SBP' | 'TRANSFER'
 export type PaymentStatus = 'PENDING' | 'PAID' | 'REFUNDED' | 'CANCELLED'
 
 export interface PaymentValues {
@@ -19,6 +20,8 @@ export interface Payment extends Omit<PaymentValues, 'amount' | 'paidAt'> {
   id: string
   cashierId?: string | null
   amount: string | number
+  acquiringFee?: string | number
+  netAmount?: string | number | null
   paidAt: string | null
   client: { id: string; name: string; firstName: string; lastName: string }
   boardingContract: { id: string; horse: { id: string; name: string }; stall: { id: string; number?: string | null; name: string | null } | null } | null

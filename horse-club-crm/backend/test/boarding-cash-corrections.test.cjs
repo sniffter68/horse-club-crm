@@ -18,7 +18,7 @@ test('boarding balances separate cash, bank, legacy methods and refunds', async 
     expense: { groupBy: async args => { assert.equal(args.where.OR[0].cashboxType, 'BOARDING'); return [
       { paymentMethod: 'CASH', _sum: { amount: decimal(20) } }, { paymentMethod: 'CARD', _sum: { amount: decimal(30) } }]; } },
   });
-  assert.equal(String(balances.cash), '80'); assert.equal(String(balances.bank), '220'); assert.equal(String(balances.total), '305');
+  assert.equal(String(balances.cash), '80'); assert.equal(String(balances.card), '220'); assert.equal(String(balances.bank), '0'); assert.equal(String(balances.total), '305');
 });
 
 for (const method of ['CASH', 'CARD']) test(`boarding ${method} expense rejects overdraft and records audit on success`, async () => {
@@ -40,7 +40,7 @@ function correctionFixture(closed = false) {
     bookingId: null, membershipId: null, boardingContractId: 'contract', cashierId: actor.id, shiftId: 'shift',
     paidAt: new Date('2026-01-02'), createdAt: new Date('2026-01-02'), description: 'Before', archivedAt: null, refundExpense: null };
   let audit, saved;
-  const tx = { $queryRaw: async () => [], cashShift: { findUnique: async () => ({ closedAt: closed ? new Date() : null }),
+  const tx = { clubPaymentSettings: { findUnique: async () => null }, $queryRaw: async () => [], cashShift: { findUnique: async () => ({ closedAt: closed ? new Date() : null }),
     findFirst: async args => args.where.closedAt === null ? { id: 'shift' } : null },
     payment: { findUnique: async () => current, update: async args => { saved = args.data; return { ...current, ...args.data }; } },
     cashAuditLog: { create: async args => { audit = args.data; } },

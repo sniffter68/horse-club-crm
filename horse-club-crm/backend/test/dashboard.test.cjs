@@ -69,7 +69,7 @@ test('Moscow midnight and the full calendar day drive all daily aggregates, rega
 test('cash and noncash use decimal arithmetic and canonical paid/non-cancelled ledger filters', async () => {
   const { service, calls } = fixture();
   const result = await service.getSummary('MANAGER', new Date('2026-10-20T10:00:00Z'));
-  assert.deepEqual(result.cashboxSummary, { cash: '980.05', card: '540.40', revenueToday: '650.60', expensesToday: '30.15' });
+  assert.deepEqual(result.cashboxSummary, { cash: '980.05', card: '540.40', bankAccount: '0.00', revenueToday: '650.60', expensesToday: '30.15' });
   for (const row of calls.filter(row => row.model === 'payment')) assert.equal(row.args.where.status, 'PAID');
   for (const row of calls.filter(row => row.model === 'expense')) assert.equal(row.args.where.cancelledAt, null);
 });

@@ -1,6 +1,8 @@
+import { usePaymentMethods } from '../payments/usePaymentMethods'
+import type { ReceiptMethod } from '../payments/methods'
 import { useEffect, useRef, useState } from 'react'
 import { useList, useInvalidate } from '@refinedev/core'
-import { Alert, App, Button, DatePicker, Form, Input, InputNumber, Segmented, Select, Space } from 'antd'
+import { Alert, App, Button, DatePicker, Form, Input, InputNumber, Select, Space } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ClientSelectWithCreate } from '../../components/ClientSelectWithCreate'
@@ -16,10 +18,13 @@ import type { MembershipSummary } from '../schedule/types'
 
 type Service = { id: string; title: string; name: string; price: string | number; allowMembership: boolean }
 type Plan = { id: string; name: string; totalLessons: number; validDays: number }
-type Values = { clientId: string; serviceId: string; pricingPlanId?: string; totalLessons: number; totalPrice: number; paymentMethod: 'CASH' | 'CARD'; validUntil: Dayjs; reason?: string }
+type Values = { clientId: string; serviceId: string; pricingPlanId?: string; totalLessons: number; totalPrice: number; paymentMethod: ReceiptMethod; validUntil: Dayjs; reason?: string }
 
 export function MembershipCreate({ initialClientId, initialServiceId, onSold, onClose }: { initialClientId?: string; initialServiceId?: string; onSold?: (membership: MembershipSummary) => void; onClose?: () => void } = {}) {
   const [form] = Form.useForm<Values>()
+  const methods = usePaymentMethods()
+  const defaultMethod = methods.options[0]?.value
+  useEffect(() => { if (defaultMethod && !form.getFieldValue('paymentMethod')) form.setFieldsValue({ paymentMethod: defaultMethod }) }, [defaultMethod, form])
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { message, modal } = App.useApp()
@@ -94,8 +99,9 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
       {access.error && <Alert type="error" message="Не удалось проверить доступ к кассе" action={<Button onClick={() => void access.refresh()}>Повторить</Button>} />}
       {!access.loading && !access.error && !allowed && <Alert type="warning" message="Для продажи требуется полный доступ к кассе" />}
+      {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
       <Form<Values> form={form} noValidate layout="vertical" disabled={busy || uncertain || !allowed} onFinish={submit}
-        scrollToFirstError initialValues={{ clientId: initialClientId || params.get('clientId') || undefined, serviceId: initialServiceId, totalLessons: 4, totalPrice: 0, paymentMethod: 'CASH', validUntil: dayjs().add(30, 'day') }} onValuesChange={recalculate}>
+        scrollToFirstError initialValues={{ clientId: initialClientId || params.get('clientId') || undefined, serviceId: initialServiceId, totalLessons: 4, totalPrice: 0, validUntil: dayjs().add(30, 'day') }} onValuesChange={recalculate}>
         <Form.Item name="clientId" label="Клиент" rules={[{ required: true, message: 'Выберите клиента' }, { validator: (_, value) => !value || isUuid(value) ? Promise.resolve() : Promise.reject(new Error('Выберите клиента из списка')) }]}>
           <ClientSelectWithCreate disabled={Boolean(initialClientId)} placeholder="Выберите клиента" />
         </Form.Item>
@@ -121,7 +127,7 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
           <InputNumber aria-label="Итоговая стоимость к оплате (₽)" min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="paymentMethod" label="Способ оплаты" rules={[{ required: true }]}>
-          <Segmented aria-label="Способ оплаты" block options={[{ label: 'Наличные', value: 'CASH' }, { label: 'Безналичные', value: 'CARD' }]} />
+          <Select aria-label="Способ оплаты" loading={methods.loading} options={methods.options} />
         </Form.Item>
         <Form.Item name="validUntil" label="Дата окончания" rules={[{ required: true, message: 'Укажите дату окончания' }]}>
           <DatePicker placeholder="Выберите дату" format="DD.MM.YYYY" disabledDate={date => date.endOf('day').isBefore(dayjs())} style={{ width: '100%' }} />

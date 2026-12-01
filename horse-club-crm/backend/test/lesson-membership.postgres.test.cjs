@@ -71,7 +71,7 @@ test('PostgreSQL one-off settlement preserves revenue history and cancellation r
       await p.lesson.update({ where: { id: lesson.id }, data: { status: 'COMPLETED', financialActorId: actor.id } });
       const bookingId = lesson.bookings[0].id;
       await p.payment.create({ data: { clientId: client.id, bookingId, amount: originalCost, method: 'UNSPECIFIED', status: 'PENDING' } });
-      const request = { clientId: client.id, bookingId, requestId: randomUUID(), amount: 1750.5, lessonCost: 1750.5, method: 'TRANSFER' };
+      const request = { clientId: client.id, bookingId, requestId: randomUUID(), amount: 1750.5, lessonCost: 1750.5, method: 'CARD' };
       const cash = new CashDeskService(p);
       const receipt = await cash.pay(request, actor.id);
       assert.equal((await cash.pay(request, actor.id)).id, receipt.id);

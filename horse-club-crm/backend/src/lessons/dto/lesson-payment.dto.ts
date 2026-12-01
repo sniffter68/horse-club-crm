@@ -1,3 +1,4 @@
+import { acceptedPaymentMethods } from '../../payments/payment-channels';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsNumber, IsOptional, Max, Min } from 'class-validator';
@@ -20,10 +21,10 @@ export class LessonPriceDto {
   @Max(9999999999.99)
   prepaymentAmount?: number;
 
-  @ApiPropertyOptional({ enum: ['CASH', 'CARD'] })
+  @ApiPropertyOptional({ enum: [...acceptedPaymentMethods] })
   @Transform(({ value }) => value === '' ? undefined : value)
   @IsOptional()
-  @IsIn(['CASH', 'CARD'])
+  @IsIn([...acceptedPaymentMethods])
   prepaymentMethod?: PaymentMethod;
 }
 
@@ -33,10 +34,10 @@ export class CompleteLessonDto {
   @IsBoolean()
   payRemaining?: boolean;
 
-  @ApiPropertyOptional({ enum: ['CASH', 'CARD'] })
+  @ApiPropertyOptional({ enum: [...acceptedPaymentMethods] })
   @Transform(({ value }) => value === '' ? undefined : value)
   @IsOptional()
-  @IsIn(['CASH', 'CARD'])
+  @IsIn([...acceptedPaymentMethods])
   paymentMethod?: PaymentMethod;
 
   @ApiPropertyOptional({ minimum: 0 })

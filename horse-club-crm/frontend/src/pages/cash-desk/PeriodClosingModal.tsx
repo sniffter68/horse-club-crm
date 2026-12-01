@@ -1,3 +1,4 @@
+import { channelLabel } from '../payments/methods'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Alert, App, Button, Card, DatePicker, Descriptions, Modal, Select, Space, Typography } from 'antd'
 import dayjs from 'dayjs'
@@ -8,12 +9,13 @@ import { usePermissions } from '../../modulePermissions'
 import { MonthlyRevenueTransfer, type CashboxClosingRow } from './MonthlyRevenueTransfer'
 
 type Closing = { isClosed: boolean; closedAt?: string; closedById?: string; cashboxes: Array<{ cashbox: 'MAIN' | 'BOARDING'; opening: string; income: string; expense: string; closing: string; oneOff: string; memberships: string; other: string }>;
+  cashChannels?: CashboxClosingRow[];
   ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
   memberships: { recognizedRevenue: string; remainingLessons: number; deferred: string }; warnings: string[]; pendingLessons: number; blockingReason?: string }
 type Preview = { key: string; data: Closing; error?: never } | { key: string; data?: never; error: string }
 const cashboxTitles = { MAIN: 'Основная касса', BOARDING: 'Касса постоя' }
 const cashboxOrder = ['MAIN', 'BOARDING'] as const
-const money = (value: string) => `${Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} руб.`
+const money = (value?: string | null) => value == null ? '—' : `${Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} руб.`
 
 export function PeriodClosingButton() {
   const modules = usePermissions()
@@ -58,6 +60,7 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
       .catch(cause => { if (!controller.signal.aborted) setPreview({ key, error: toHttpError(cause).message }) })
     return () => controller.abort()
   }, [open, type, period, key])
+  const channels = data?.cashChannels ?? data?.ledgerSnapshot?.cashboxes ?? []
   const dismiss = () => {
     setPreview(undefined)
     onClose()
@@ -108,11 +111,11 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
         showIcon message={blockingReason}
         description={data?.isClosed && data.closedAt ? `Закрыто ${DateTime.fromISO(data.closedAt).setZone('Europe/Moscow').toFormat('dd.MM.yyyy HH:mm')}. Кто закрыл: ${data.closedById ?? '—'}` : undefined}
         action={error && <Button onClick={() => refresh(value => value + 1)}>Повторить</Button>} />}
-      {data && !data.pendingLessons && data.warnings.map(warning => <Alert key={warning} type="warning" showIcon message={warning} />)}
+      {data && !data.pendingLessons && data.warnings?.map(warning => <Alert key={warning} type="warning" showIcon message={warning} />)}
     </div>
     {data && <div className="period-closing-report" role="region" aria-label="Сверка касс" tabIndex={0}>
         <div className="period-closing-cashboxes">{cashboxOrder.map(cashbox => {
-          const box = data.cashboxes.find(item => item.cashbox === cashbox)
+          const box = data.cashboxes?.find(item => item.cashbox === cashbox)
           if (!box) return null
           return <Card key={cashbox} size="small" title={cashboxTitles[cashbox]}>
           <Descriptions column={1} size="small" className="tabular-nums" items={[
@@ -123,15 +126,23 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
             { key: 'other', label: 'Прочие поступления', children: money(box.other) },
             { key: 'expense', label: 'Расход, включая выплаты', children: money(box.expense) },
             { key: 'closing', label: 'Остаток на конец', children: <strong>{money(box.closing)}</strong> },
+            ...channels.filter(row => row.cashbox === cashbox && row.closing !== null).map(row => ({
+              key: row.method, label: channelLabel(row.method), children: row.closing === null ? '—' : money(row.closing),
+            })),
           ]} />
         </Card>
         })}</div>
-        {open && type === 'MONTH' && <MonthlyRevenueTransfer period={period} snapshot={data.ledgerSnapshot?.cashboxes}
+        {channels.some(row => row.cashbox === 'CLUB') && <Card size="small" title="Остатки по клубу">
+          <Descriptions column={1} size="small" items={channels.filter(row => row.cashbox === 'CLUB').map(row => ({
+            key: row.method, label: channelLabel(row.method), children: row.closing === null ? '—' : money(row.closing),
+          }))} />
+        </Card>}
+        {open && type === 'MONTH' && <MonthlyRevenueTransfer period={period} snapshot={channels}
           closed={data.isClosed} writable={canWrite('CASHBOX')} refresh={revision} />}
         <Card size="small" title="Переходящие абонементы"><Descriptions column={1} className="tabular-nums" items={[
-          { key: 'revenue', label: 'Признанная выручка за период', children: money(data.memberships.recognizedRevenue) },
-          { key: 'lessons', label: 'Предоплаченные занятия', children: `${data.memberships.remainingLessons} шт.` },
-          { key: 'deferred', label: 'Переходящая предоплата', children: money(data.memberships.deferred) },
+          { key: 'revenue', label: 'Признанная выручка за период', children: money(data.memberships?.recognizedRevenue) },
+          { key: 'lessons', label: 'Предоплаченные занятия', children: `${data.memberships?.remainingLessons ?? 0} шт.` },
+          { key: 'deferred', label: 'Переходящая предоплата', children: money(data.memberships?.deferred) },
         ]} /></Card>
     </div>}
   </Modal>

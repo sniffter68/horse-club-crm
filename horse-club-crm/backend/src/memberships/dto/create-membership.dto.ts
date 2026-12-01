@@ -1,3 +1,4 @@
+import { acceptedPaymentMethods } from '../../payments/payment-channels';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsIn, IsNumber, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
@@ -30,8 +31,8 @@ export class CreateMembershipDto {
   @Max(9999999999.99)
   totalPrice!: number;
 
-  @IsIn(['CASH', 'CARD'])
-  paymentMethod!: 'CASH' | 'CARD';
+  @IsIn(acceptedPaymentMethods)
+  paymentMethod!: typeof acceptedPaymentMethods[number];
 
   @IsOptional()
   @Transform(({ value }) => value === '' ? undefined : value)

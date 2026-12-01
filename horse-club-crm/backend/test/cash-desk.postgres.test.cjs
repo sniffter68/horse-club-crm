@@ -30,7 +30,7 @@ test('PostgreSQL cash desk atomicity, concurrency, shifts and aggregation', { sk
       await assert.rejects(() => desk.pay({ ...dto, requestId: randomUUID() }, ids.user), e => e.status === 409);
     });
     await t.test('deposit increments and summary excludes starting cash and pending charges', async () => {
-      await desk.pay({ clientId: ids.client, membershipId: ids.membership, amount: 800.2, method: 'SBP', requestId: randomUUID() }, ids.user);
+      await desk.pay({ clientId: ids.client, membershipId: ids.membership, amount: 800.2, method: 'CARD', requestId: randomUUID() }, ids.user);
       await p.payment.create({ data: { clientId: ids.client, amount: 500, method: 'CASH', status: 'PENDING' } });
       assert.equal((await p.membership.findUnique({ where: { id: ids.membership } })).remainingUnits.toString(), '800.2');
       const summary = await desk.summary({ from: '2020-01-01T00:00:00Z', to: '2099-01-01T00:00:00Z', cashierId: ids.user, page: 1, pageSize: 1 });
@@ -58,13 +58,13 @@ test('PostgreSQL cash desk atomicity, concurrency, shifts and aggregation', { sk
         if (prop === 'ledgerTransaction') return { create: async () => { throw new Error('injected ledger failure'); } };
         const value = target[prop]; return typeof value === 'function' ? value.bind(target) : value;
       } })), opts) });
-      await assert.rejects(() => failing.pay({ clientId: ids.client, membershipId: ids.membership, amount: 999, method: 'TRANSFER', requestId }, ids.user), /injected ledger failure/);
+      await assert.rejects(() => failing.pay({ clientId: ids.client, membershipId: ids.membership, amount: 999, method: 'CARD', requestId }, ids.user), /injected ledger failure/);
       assert.equal(await p.payment.count({ where: { requestId } }), 0);
       assert.equal((await p.membership.findUnique({ where: { id: ids.membership } })).remainingUnits.toString(), before);
     });
     await t.test('closed shift does not receive further payments', async () => {
       await desk.closeShift(shift.id, ids.user);
-      const payment = await desk.pay({ clientId: ids.client, amount: 100, method: 'CARD_TERMINAL', requestId: randomUUID() }, ids.user);
+      const payment = await desk.pay({ clientId: ids.client, amount: 100, method: 'CARD', requestId: randomUUID() }, ids.user);
       assert.equal(payment.shiftId, null);
       assert.equal(await desk.currentShift(ids.user), null);
     });

@@ -1,9 +1,11 @@
+import { usePaymentMethods } from '../payments/usePaymentMethods'
+import type { ReceiptMethod } from '../payments/methods'
 import { ClientSelectWithCreate } from '../../components/ClientSelectWithCreate'
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { usePermissions as useModules } from '../../modulePermissions'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useInvalidate, usePermissions } from '@refinedev/core'
-import { Alert, App, Button, Form, Input, InputNumber, Segmented, Select, Space, Statistic } from 'antd'
+import { Alert, App, Button, Form, Input, InputNumber, Select, Space, Statistic } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { isUuid } from '../../uuid'
@@ -13,7 +15,7 @@ import type { Lesson } from '../schedule/types'
 
 
 type Choice = { value: string; label: string; price: number; bookingId?: string; membershipId?: string; serviceId?: string; serviceType?: string; lessonId?: string }
-type Values = { clientId: string; choice: string; amount: number; lessonCost?: number; cashGiven?: number; method: string; nonCash: string; notes?: string }
+type Values = { clientId: string; choice: string; amount: number; lessonCost?: number; cashGiven?: number; method: ReceiptMethod; notes?: string }
 const CashDeskContext = createContext<() => void>(() => {})
 export function CashDeskButton() {
   const open = useContext(CashDeskContext)
@@ -45,6 +47,9 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
   const requestId = useRef(crypto.randomUUID())
   const submitted = useRef<Values | null>(null)
   const clientId = Form.useWatch('clientId', form)
+  const methods = usePaymentMethods()
+  const defaultMethod = methods.options[0]?.value
+  useEffect(() => { if (defaultMethod && !form.getFieldValue('method')) form.setFieldsValue({ method: defaultMethod }) }, [defaultMethod, form])
   const method = Form.useWatch('method', form)
   const amount = Form.useWatch('amount', form) ?? 0
   const cashGiven = Form.useWatch('cashGiven', form) ?? 0
@@ -109,7 +114,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
       const { data } = await httpClient.post(`${API_URL}/payments/cash-desk`, {
         ...(oneOffPrice != null && source.bookingId === initialBookingId ? { lessonCost: payload.amount } : {}),
         requestId: requestId.current, clientId: payload.clientId, amount: payload.amount,
-        method: payload.method === 'CASH' ? 'CASH' : payload.nonCash,
+        method: payload.method,
         ...(payload.method === 'CASH' ? { cashGiven: payload.cashGiven } : {}), notes: payload.notes,
         bookingId: source.bookingId, membershipId: source.membershipId, serviceId: source.serviceId, serviceType: source.serviceType,
       })
@@ -125,9 +130,9 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
     } finally { pending.current = false; setBusy(false) }
   }
   return <><EntryOverlay variant={variant} className="cash-desk-modal" forceRender open title="Принять оплату / Касса" onCancel={close} maskClosable={false} width={600}
-    footer={<Space><Button disabled={busy} onClick={close}>Отмена</Button><Button type="primary" loading={busy} disabled={trainerBusy || Boolean(lessonId && lesson?.id !== lessonId) || optionsLoading || !isUuid(clientId) || !choices.some(row => row.value === choice) || amount <= 0 || (method === 'CASH' && change < 0)} onClick={() => form.submit()}>Провести платёж</Button></Space>}>
+    footer={<Space><Button disabled={busy} onClick={close}>Отмена</Button><Button type="primary" loading={busy} disabled={trainerBusy || Boolean(lessonId && lesson?.id !== lessonId) || (!locked && !methods.options.some(option => option.value === method)) || optionsLoading || !isUuid(clientId) || !choices.some(row => row.value === choice) || amount <= 0 || (method === 'CASH' && change < 0)} onClick={() => form.submit()}>Провести платёж</Button></Space>}>
     {error && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
-    <Form form={form} layout="vertical" noValidate initialValues={{ clientId: initialClientId, method: 'CASH', nonCash: 'CARD_TERMINAL' }} onFinish={pay} disabled={busy || locked} scrollToFirstError>
+    <Form form={form} layout="vertical" noValidate initialValues={{ clientId: initialClientId }} onFinish={pay} disabled={busy || locked} scrollToFirstError>
       <Form.Item name="clientId" label="Клиент" rules={[{ required: true, message: 'Выберите клиента' }]}>
         <ClientSelectWithCreate selectedClientName={clientId === initialClientId ? initialClientName : undefined} disabled={oneOffPrice != null} onChange={value => {
           const selected = choices.find(row => row.value === form.getFieldValue('choice'))
@@ -140,12 +145,13 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
       </Form.Item>
       {lessonId && lesson?.id === lessonId && <LessonTrainerField lesson={lesson} disabled={busy || locked} onSaved={updated => { setLesson(updated); onLessonSaved?.(updated) }} onBusyChange={setTrainerBusy} />}
       <Form.Item name="amount" label="Сумма чека, ₽" rules={[{ required: true, type: 'number', min: 0.01, message: 'Введите сумму больше нуля' }]}><InputNumber aria-label="Сумма чека, ₽" min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
-      <Form.Item name="method" label="Способ оплаты"><Segmented options={[{ label: 'Наличные', value: 'CASH' }, { label: 'Безнал', value: 'NON_CASH' }]} block /></Form.Item>
-      {method === 'CASH' ? <>
+      {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
+      <Form.Item name="method" label="Способ оплаты" rules={[{ required: true }]}><Select aria-label="Способ оплаты" loading={methods.loading} options={methods.options} /></Form.Item>
+      {method === 'CASH' && <>
         <Form.Item name="cashGiven" label="Внесено клиентом, ₽" rules={[{ required: true, type: 'number', min: amount, message: 'Внесено меньше суммы чека' }]}><InputNumber aria-label="Внесено клиентом, ₽" min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} onChange={() => setCashGivenEdited(true)} /></Form.Item>
         <Space wrap style={{ marginBottom: 16 }}>{[1000, 2000, 5000].map(value => <Button key={value} onClick={() => { setCashGivenEdited(true); form.setFieldValue('cashGiven', cashGiven + value) }}>+{value}</Button>)}<Button onClick={() => { setCashGivenEdited(true); form.setFieldValue('cashGiven', amount) }}>Без сдачи</Button></Space>
         <div className="cash-desk-change" aria-live="polite"><Statistic title={change < 0 ? 'Не хватает' : 'Сдача'} value={Math.abs(change)} precision={2} suffix="₽" />{change < 0 && <span>Увеличьте внесённую сумму</span>}</div>
-      </> : <Form.Item name="nonCash" label="Вид безналичной оплаты"><Select options={[{ label: 'Банковский терминал', value: 'CARD_TERMINAL' }, { label: 'СБП', value: 'SBP' }, { label: 'Перевод', value: 'TRANSFER' }]} /></Form.Item>}
+      </>}
       <Form.Item name="notes" label="Комментарий"><Input.TextArea rows={2} maxLength={500} style={{ resize: 'none' }} /></Form.Item>
     </Form>
   </EntryOverlay>

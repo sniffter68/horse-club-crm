@@ -1,3 +1,4 @@
+import { acquiringAmounts, receiptAmounts } from './payment-channels';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type Payment } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -26,8 +27,11 @@ export async function correctPayment(tx: Prisma.TransactionClient, current: Paym
   const amount = new Prisma.Decimal(dto.amount ?? current.amount);
   if (!amount.isFinite() || amount.lte(0) || amount.decimalPlaces() > 2) throw new BadRequestException('Укажите положительную сумму с точностью до копеек');
   const difference = amount.minus(current.amount);
+  const method = dto.method ?? current.method;
+  const settlement = method !== current.method ? await receiptAmounts(tx, method, amount)
+    : difference.isZero() ? {} : acquiringAmounts(amount, current.acquiringPercent ?? 0);
   const payment = await tx.payment.update({ where: { id: current.id }, data: {
-    amount, method: dto.method ?? current.method, paidAt, shiftId: shift?.id ?? null,
+    amount, method, ...settlement, paidAt, shiftId: shift?.id ?? null,
     description: dto.description === undefined ? current.description : dto.description?.trim() || null,
     ...(dto.description !== undefined ? { notes: dto.description?.trim() || null } : {}),
     ...(!difference.isZero() || (dto.method !== undefined && dto.method !== current.method) ? { cashGiven: null, cashChange: null } : {}),
@@ -83,6 +87,7 @@ export async function correctPayment(tx: Prisma.TransactionClient, current: Paym
     }
   }
   const snapshot = (row: Payment) => ({ amount: row.amount.toString(), method: row.method,
+    acquiringFee: row.acquiringFee?.toString() ?? null, netAmount: row.netAmount?.toString() ?? null,
     paidAt: row.paidAt?.toISOString() ?? null, description: row.description, notes: row.notes,
     cashGiven: row.cashGiven?.toString() ?? null, cashChange: row.cashChange?.toString() ?? null, shiftId: row.shiftId });
   await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'PAYMENT_CORRECTED', actorId: actor.id,

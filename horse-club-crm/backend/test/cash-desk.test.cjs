@@ -30,6 +30,7 @@ test('summary counts cash as receipt amount, aggregates all noncash and exact to
 function fixture({ booking, membership, previous = null, pending = null, failLedger = false } = {}) {
   const calls = [];
   const tx = {
+    clubPaymentSettings: { findUnique: async () => ({ enableCash: true, enableCardTransfer: true, enableTerminal: true, enableBankAccount: true, terminalAcquiringPercent: 0 }) },
     cashAuditLog: { create: async args => calls.push(['audit', args]) },
     $queryRaw: async () => [],
     client: { findUnique: async () => ({ id: 'c1' }) },
@@ -69,6 +70,7 @@ test('lesson balance can be collected after prepayment without overwriting the p
   let lessonData;
   const receipts = [];
   const tx = {
+    clubPaymentSettings: { findUnique: async () => ({ enableCash: true, enableCardTransfer: true, enableTerminal: true, enableBankAccount: true, terminalAcquiringPercent: 0 }) },
     cashAuditLog: { create: async () => {} },
     $queryRaw: async () => [], client: { findUnique: async () => ({ id: 'c1' }) }, cashShift: { findFirst: async () => null },
     booking: { findUnique: async () => booking, update: async ({ data }) => Object.assign(booking, data), findMany: async () => [booking] },
@@ -143,11 +145,12 @@ test('legacy unspecified receipts remain in revenue without being classified as 
   assert.equal(sum.totalCash.toString(), '0'); assert.equal(sum.totalCard.toString(), '0');
 });
 
-for (const method of ['CASH', 'CARD_TERMINAL', 'TRANSFER']) test(`unpaid zero-cost completed lesson settles at revised price via ${method}`, async () => {
+for (const method of ['CASH', 'TERMINAL', 'BANK_ACCOUNT']) test(`unpaid zero-cost completed lesson settles at revised price via ${method}`, async () => {
   const booking = { id: 'b1', clientId: 'c1', lessonId: 'l1', membershipId: null, isPaid: false, status: 'completed',
     costAmount: new Prisma.Decimal(0), prepaymentAmount: new Prisma.Decimal(0), finalPaymentAmount: new Prisma.Decimal(0), payments: [], transactions: [] };
   const calls = []; let receipt; let audit; let lessonData;
   const tx = {
+    clubPaymentSettings: { findUnique: async () => ({ enableCash: true, enableCardTransfer: true, enableTerminal: true, enableBankAccount: true, terminalAcquiringPercent: 0 }) },
     $queryRaw: async () => [], client: { findUnique: async () => ({ id: 'c1' }) },
     user: { findUniqueOrThrow: async () => ({ role: 'ADMIN', email: 'admin' }) },
     cashAuditLog: { create: async ({ data }) => { audit = data; }, findUnique: async () => audit },
@@ -180,6 +183,7 @@ test('one-off price changes reject read-only schedule access, prepayments and pa
   for (const scenario of ['read-only', 'prepaid', 'partial', 'cancelled', 'group']) {
     let writes = 0;
     const tx = {
+    clubPaymentSettings: { findUnique: async () => ({ enableCash: true, enableCardTransfer: true, enableTerminal: true, enableBankAccount: true, terminalAcquiringPercent: 0 }) },
       $queryRaw: async () => [], payment: { findUnique: async () => null }, client: { findUnique: async () => ({ id: 'c1' }) },
       booking: { findUnique: async () => ({ id: 'b1', clientId: 'c1', lessonId: 'l1', membershipId: null,
         costAmount: new Prisma.Decimal(1500), prepaymentAmount: new Prisma.Decimal(scenario === 'prepaid' ? 100 : 0),
@@ -190,7 +194,7 @@ test('one-off price changes reject read-only schedule access, prepayments and pa
       cashAuditLog: { create: async () => { writes++; } },
     };
     const service = new CashDeskService({ $transaction: async work => work(tx) });
-    await assert.rejects(service.pay({ clientId: 'c1', bookingId: 'b1', lessonCost: 1500, amount: scenario === 'partial' ? 1000 : 1500, method: 'TRANSFER' }, 'u1'),
+    await assert.rejects(service.pay({ clientId: 'c1', bookingId: 'b1', lessonCost: 1500, amount: scenario === 'partial' ? 1000 : 1500, method: 'BANK_ACCOUNT' }, 'u1'),
       error => [400, 403, 409].includes(error.status));
     assert.equal(writes, 0, scenario);
   }

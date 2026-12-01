@@ -1,3 +1,4 @@
+import type { PaymentMethod } from '../payments/types'
 import type { Arena, Client, Horse, Service, Trainer } from '../catalogs/types'
 export type Status = 'SCHEDULED' | 'COMPLETED' | 'NO_SHOW' | 'CANCELLED'
 export interface LessonMoney {
@@ -38,7 +39,7 @@ export interface BookingParticipantValues {
 }
 export interface BookingValues {
   participantsCount?: number; pricePerPerson?: number;
-  cost?: number; prepaymentAmount?: number; prepaymentMethod?: 'CASH' | 'CARD';
+  cost?: number; prepaymentAmount?: number; prepaymentMethod?: PaymentMethod;
   participants: BookingParticipantValues[]; serviceId: string; trainerId: string; arenaId?: string; startTime: string; durationMinutes: number;
 }
 export const statuses: Record<Status, { badge: string; event: string; label: string }> = {

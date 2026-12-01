@@ -1,3 +1,4 @@
+import { receiptAmounts } from './payment-channels';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -116,9 +117,11 @@ export class CashDeskService {
         }
       }
       const shift = await tx.cashShift.findFirst({ where: { cashierId, archivedAt: null, closedAt: null } });
+      const settlement = await receiptAmounts(tx, dto.method, dto.amount);
       const data = {
         clientId: dto.clientId, bookingId: dto.bookingId ?? null, membershipId: dto.membershipId ?? null,
-        amount: new Prisma.Decimal(dto.amount), method: dto.method, cashGiven: dto.cashGiven === undefined ? null : new Prisma.Decimal(dto.cashGiven),
+        amount: new Prisma.Decimal(dto.amount), method: dto.method, ...settlement,
+        cashGiven: dto.cashGiven === undefined ? null : new Prisma.Decimal(dto.cashGiven),
         cashChange: change, cashierId, shiftId: shift?.id ?? null, serviceId: dto.serviceId ?? null, serviceType: dto.serviceType ?? null,
         notes: dto.notes?.trim() || null, description: dto.notes?.trim() || null, requestId,
         status: 'PAID' as const, paidAt: new Date(),

@@ -48,7 +48,7 @@ test('admin plans and completes a shift, adjusts payroll, pays CASH and sees sal
   const payout = page.getByRole('dialog', { name: 'Выплатить зарплату', exact: true })
   await expect(payout).toContainText(/1\s*550,00/)
   await payout.getByRole('combobox', { name: 'Способ выплаты', exact: true }).press('ArrowDown')
-  await expect(page.locator('.ant-select-dropdown:visible')).toContainText('С расчетного счета (Безнал)')
+  await expect(page.locator('.ant-select-dropdown:visible')).toContainText('Расчётный счёт')
   await page.keyboard.press('Escape')
   // Failed/uncertain response keeps the modal and operation ID available for retry.
   await page.route('**/api/payroll/payout', async route => {

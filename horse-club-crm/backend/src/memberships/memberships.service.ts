@@ -1,3 +1,4 @@
+import { receiptAmounts } from '../payments/payment-channels';
 import { membershipLessonPrice } from '../payments/accrual.math';
 import { refundService, serviceRefundQuote } from '../payments/service-refund';
 import type { CancelServiceDto } from '../payments/dto/cancel-service.dto';
@@ -149,7 +150,7 @@ export class MembershipsService {
           const totalPrice = new Prisma.Decimal(dto.totalPrice);
           if ([pricePerLesson, totalPrice].some(price => !price.isFinite() || price.lt(0) || price.decimalPlaces() > 2 || price.gt('9999999999.99')))
             throw new BadRequestException('Укажите корректную стоимость с точностью до копеек');
-          if (!['CASH', 'CARD'].includes(dto.paymentMethod)) throw new BadRequestException('Выберите наличную или безналичную оплату');
+          const settlement = await receiptAmounts(tx, dto.paymentMethod, totalPrice);
           const title = service?.title || service?.name || plan?.name || 'Индивидуальный абонемент';
           const description = `Оплата абонемента: ${title} (${totalLessons} зан.)`;
           const creditId = randomUUID();
@@ -170,7 +171,7 @@ export class MembershipsService {
             stage = 'cashbox.payment.create';
             const payment = await tx.payment.create({ data: {
               clientId: client.id, membershipId: membership.id, serviceId: service?.id,
-              amount: totalPrice, method: dto.paymentMethod, status: 'PAID', paidAt: new Date(),
+              amount: totalPrice, method: dto.paymentMethod, ...settlement, status: 'PAID', paidAt: new Date(),
               cashierId: actor.id, shiftId: shift?.id, serviceType: 'MEMBERSHIP', description,
             } });
             stage = 'cashbox.ledger.create';

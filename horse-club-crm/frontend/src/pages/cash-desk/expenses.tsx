@@ -1,3 +1,4 @@
+import { channelLabel, channelOptions, type CashChannel } from '../payments/methods'
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -13,8 +14,8 @@ import { useFinancialPeriods } from '../../financialPeriods'
 
 const expenseCategories = { FEED: 'Сено и корма', BEDDING: 'Опилки', VET_FARRIER: 'Коваль/Ветврач', AMMUNITION: 'Амуниция', MAINTENANCE: 'Хознужды/Ремонт', SALARY: 'Зарплата', OTHER: 'Прочее' }
 const categoryOptions = Object.entries(expenseCategories).map(([value, label]) => ({ value, label }))
-type Expense = { id: string; operationType?: string; refundPaymentId?: string; isEncashment?: boolean; amount: string; date: string; category: keyof typeof expenseCategories; description: string; paymentMethod: 'CASH' | 'CARD'; createdBy: { email: string } }
-type Values = { amount: number; paymentMethod: 'CASH' | 'CARD'; category: keyof typeof expenseCategories; description: string; date: Dayjs }
+type Expense = { id: string; operationType?: string; refundPaymentId?: string; isEncashment?: boolean; amount: string; date: string; category: keyof typeof expenseCategories; description: string; paymentMethod: CashChannel; createdBy: { email: string } }
+type Values = { amount: number; paymentMethod: CashChannel; category: keyof typeof expenseCategories; description: string; date: Dayjs }
 
 export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => void; variant?: 'modal' | 'drawer' }) {
   const [form] = Form.useForm<Values>()
@@ -55,7 +56,7 @@ export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => vo
     {error && <Alert type="error" role="alert" showIcon message={error} description={locked ? 'Повторите отправку: расход с тем же ключом операции будет учтён один раз.' : undefined} />}
     <Form form={form} layout="vertical" noValidate disabled={busy || locked} initialValues={{ paymentMethod: 'CASH', date: dayjs(DateTime.now().setZone('Europe/Moscow').toISODate()) }} onFinish={save} scrollToFirstError>
       <Form.Item name="amount" label="Сумма (руб.)" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}><InputNumber aria-label="Сумма (руб.)" autoFocus min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
-      <Form.Item name="paymentMethod" label="Способ оплаты"><Segmented options={[{ value: 'CASH', label: 'Наличные' }, { value: 'CARD', label: 'Безналичные' }]} /></Form.Item>
+      <Form.Item name="paymentMethod" label="Способ оплаты"><Segmented options={[...channelOptions]} /></Form.Item>
       <Form.Item name="category" label="Статья / Категория" rules={[{ required: true, message: 'Выберите статью расхода' }]}><Select aria-label="Статья / Категория" options={categoryOptions} /></Form.Item>
       <Form.Item name="description" label="На что потрачено" rules={[{ required: true, whitespace: true, message: 'Опишите, на что потрачены деньги' }]}><Input.TextArea aria-label="На что потрачено" maxLength={500} autoSize={{ minRows: 3, maxRows: 6 }} style={{ resize: 'none' }} /></Form.Item>
       <Form.Item name="date" label="Дата расхода" rules={[
@@ -110,7 +111,7 @@ export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: s
   } })
   return <Card title="История расходов">
     <Space wrap style={{ marginBottom: 16 }}>
-      <Select aria-label="Способ оплаты расходов" placeholder="Все способы оплаты" allowClear value={paymentMethod} style={{ width: 220 }} onChange={value => update('expenseMethod', value)} options={[{ value: 'CASH', label: 'Наличные' }, { value: 'CARD', label: 'Безнал' }]} />
+      <Select aria-label="Способ оплаты расходов" placeholder="Все способы оплаты" allowClear value={paymentMethod} style={{ width: 220 }} onChange={value => update('expenseMethod', value)} options={[...channelOptions]} />
       <Select aria-label="Категория расходов" placeholder="Все статьи расходов" allowClear value={category} style={{ width: 220 }} onChange={value => update('expenseCategory', value)} options={categoryOptions} />
       {error && <Button onClick={() => setRevision(value => value + 1)}>Повторить загрузку</Button>}
     </Space>
@@ -120,7 +121,7 @@ export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: s
         { key: 'date', title: 'Дата', render: (_, row) => cashTime(row.date) },
         { key: 'category', title: 'Статья расхода', render: (_, row) => row.operationType === 'REFUND' ? <Tag className="crm-tag crm-tag--warning">Возврат</Tag> : expenseCategories[row.category] },
         { dataIndex: 'description', title: 'На что', key: 'description' },
-        { key: 'method', title: 'Способ оплаты', render: (_, row) => <Tag>{row.paymentMethod === 'CASH' ? 'Наличные' : 'Безнал'}</Tag> },
+        { key: 'method', title: 'Способ оплаты', render: (_, row) => <Tag>{channelLabel(row.paymentMethod)}</Tag> },
         { key: 'amount', title: 'Сумма', render: (_, row) => <Typography.Text type="danger">−{currency(row.amount)}</Typography.Text> },
         { key: 'author', title: 'Автор записи', render: (_, row) => row.createdBy.email },
         ...(admin ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Button danger title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => cancel(row)}>Удалить расход</Button> }] : []),

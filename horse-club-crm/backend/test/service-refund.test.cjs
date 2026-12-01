@@ -85,7 +85,7 @@ test('unknown payment method requires explicit destination', async () => {
   assert.equal(f.expenses[0].paymentMethod, 'CARD');
 });
 test('refund DTO validates boolean, method and reason and normalizes empty method', () => {
-  for (const input of [{}, { refund: 'false' }, { refund: true, refundMethod: 'CARD' }, { refund: false, reason: 'x'.repeat(301) }]) {
+  for (const input of [{}, { refund: 'false' }, { refund: true, refundMethod: 'TERMINAL' }, { refund: false, reason: 'x'.repeat(301) }]) {
     assert.ok(validateSync(plainToInstance(CancelServiceDto, input)).length > 0);
   }
   const dto = plainToInstance(CancelServiceDto, { refund: false, refundMethod: '' });
