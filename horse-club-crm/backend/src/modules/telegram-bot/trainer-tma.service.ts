@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../auth/administrative-role';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { JwtService } from '@nestjs/jwt';
@@ -71,8 +72,8 @@ export class TrainerTmaService {
     { audience: TRAINER_TMA_AUDIENCE, expiresIn: '1h' });
     const profile = { id: user.id, name: user.staffProfile?.fullName || user.trainer?.name || user.trainer?.fullName || identity.firstName };
     const trainerId = user.trainer?.isActive ? user.trainerId : null;
-    if (user.role !== Role.ADMIN && !user.trainerId) return { role: TmaRole.STAFF, token, trainerId: null, user: profile, accessLevel: permission.accessLevel };
-    return user.role === Role.ADMIN
+    if (!isAdministrativeRole(user.role) && !user.trainerId) return { role: TmaRole.STAFF, token, trainerId: null, user: profile, accessLevel: permission.accessLevel };
+    return isAdministrativeRole(user.role)
       ? { role: TmaRole.ADMIN, token, trainerId, user: profile, accessLevel: 'FULL' }
       : { role: TmaRole.TRAINER, token, trainerId: user.trainerId!, user: profile, accessLevel: permission.accessLevel };
   }
@@ -135,7 +136,7 @@ export class TrainerTmaService {
   private async ownLesson(actor: TrainerTmaActor, id: string) {
     const lesson = await this.prisma.lesson.findUnique({ where: { id }, include: { bookings: { select: { id: true } } } });
     if (!lesson || (lesson.deletedAt && lesson.status !== 'CANCELLED')) throw new NotFoundException('Занятие не найдено');
-    if (actor.role !== 'ADMIN' && lesson.trainerId !== actor.trainerId) await this.lessons.assertLessonManagement(actor, lesson.trainerId);
+    if (!isAdministrativeRole(actor.role) && lesson.trainerId !== actor.trainerId) await this.lessons.assertLessonManagement(actor, lesson.trainerId);
     return lesson;
   }
 

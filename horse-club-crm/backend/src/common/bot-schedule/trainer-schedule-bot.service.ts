@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../auth/administrative-role';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { BookingStatus, LessonStatus, Role } from '@prisma/client';
 import { DateTime } from 'luxon';
@@ -79,7 +80,7 @@ export class TrainerScheduleBotService {
   }
 
   private async checkPermission(role: Role): Promise<void> {
-    if (role === Role.ADMIN) return;
+    if (isAdministrativeRole(role)) return;
     const permission = (await this.access.forRole(role)).find(row => row.module === 'SCHEDULE');
     if (!permission?.isEnabled || permission.accessLevel === 'HIDDEN') throw new ForbiddenException(SCHEDULE_ACCESS_DENIED);
   }

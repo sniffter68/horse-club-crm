@@ -12,7 +12,6 @@ const { SettingsService } = require('../dist/settings/settings.service');
 const { RoleAccessService } = require('../dist/auth/role-access.service');
 const { JwtAuthGuard } = require('../dist/auth/guards/jwt-auth.guard');
 const { RolesGuard } = require('../dist/auth/guards/roles.guard');
-const { RoleAccessGuard } = require('../dist/auth/role-access.guard');
 const { VetRecordController } = require('../dist/boarding/vet-record.controller');
 const { VetRecordService } = require('../dist/boarding/vet-record.service');
 let app, settings = [], saved = [];
@@ -21,6 +20,7 @@ const prisma = {
     findMany: async () => settings,
     upsert: async ({ create }) => { settings = [...settings.filter(r => r.module !== create.module), create]; return create; },
   },
+  roleAccess: { findUnique: async () => null },
   roleModulePermission: {
     findMany: async args => saved.filter(r => !args?.where || r.role === args.where.role),
     upsert: async ({ create }) => { saved = [...saved.filter(r => r.module !== create.module || r.role !== create.role), create]; return create; },
@@ -31,13 +31,13 @@ const service = new ModuleAccessService(prisma);
 before(async () => {
   const module = await Test.createTestingModule({ controllers: [SettingsController, VetRecordController], providers: [
     RolesGuard, ModuleAccessGuard, { provide: ModuleAccessService, useValue: service },
-    { provide: SettingsService, useValue: {} }, { provide: RoleAccessService, useValue: {} },
-    { provide: VetRecordService, useValue: { list: async () => ({ data: [] }), summary: async () => ({}) } },
+    { provide: SettingsService, useValue: {} }, { provide: RoleAccessService, useValue: new RoleAccessService(prisma) },
+    { provide: VetRecordService, useValue: { list: async () => ({ data: [] }), summary: async () => ({}), health: async () => ({}) } },
   ] }).overrideGuard(JwtAuthGuard).useValue({ canActivate(context) {
     const req = context.switchToHttp().getRequest();
     req.user = req.headers['x-role'] ? { id: 'actor', role: req.headers['x-role'] } : undefined;
     return Boolean(req.user);
-  } }).overrideGuard(RoleAccessGuard).useValue({ canActivate: () => true }).compile();
+  } }).compile();
   app = module.createNestApplication();
   app.useGlobalPipes(new ValidationPipe({ transform: true, transformOptions: { enableImplicitConversion: true }, whitelist: true, forbidNonWhitelisted: true }));
   await app.init();
@@ -55,6 +55,18 @@ test('default matrix contains all eight roles and five enabled modules', async (
   assert.equal(worker.body.modules.filter(r => r.accessLevel === 'READ_ONLY').length, 2);
   await api().get('/settings/my-permissions').expect(403);
 });
+test('OWNER has all module permissions and passes role and action guards', async () => {
+  saved = [{ role: 'OWNER', module: 'VETERINARY', accessLevel: 'HIDDEN' }];
+  const { body } = await api().get('/settings/my-permissions').set('x-role', 'OWNER').expect(200);
+  assert.equal(body.role, 'OWNER');
+  assert.equal(body.modules.length, systemModules.length);
+  assert.ok(body.modules.every(row => row.accessLevel === 'FULL'));
+  await api().get('/settings/modules').set('x-role', 'OWNER').expect(200);
+  await api().get('/vet/records').set('x-role', 'OWNER').expect(200);
+  await api().patch('/vet/horses/11111111-1111-4111-8111-111111111111/health-status')
+    .set('x-role', 'OWNER').send({ healthStatus: 'TREATMENT' }).expect(200);
+});
+
 test('only administrator can toggle or edit matrix; manager can inspect it', async () => {
   await api().get('/settings/modules').set('x-role', 'MANAGER').expect(200);
   for (const role of ['MANAGER', 'TRAINER', 'STABLE_WORKER']) {
@@ -65,7 +77,7 @@ test('only administrator can toggle or edit matrix; manager can inspect it', asy
 test('disabled module blocks real API even for admin and reenabling restores it', async () => {
   await api().get('/vet/records').set('x-role', 'ADMIN').expect(200);
   await api().patch('/settings/modules/toggle').set('x-role', 'ADMIN').send({ module: 'VETERINARY', isEnabled: false }).expect(200);
-  for (const role of ['ADMIN', 'MANAGER', 'TRAINER', 'STABLE_WORKER']) {
+  for (const role of ['OWNER', 'ADMIN', 'MANAGER', 'TRAINER', 'STABLE_WORKER']) {
     const denied = await api().get('/vet/records').set('x-role', role).expect(403);
     assert.match(denied.body.message, /отключен/);
   }

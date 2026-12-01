@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
@@ -49,7 +50,7 @@ export class WorkspaceService {
   }
 
   async adminSummary(actor: AuthUser, now = new Date()) {
-    if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') throw new ForbiddenException('Сводка доступна администратору');
+    if (!isAdministrativeRole(actor.role) && actor.role !== 'MANAGER') throw new ForbiddenException('Сводка доступна администратору');
     const permissions = await this.access.forRole(actor.role);
     const canFinance = permissions.some(row => row.module === 'CASHBOX' && row.isEnabled && row.accessLevel !== 'HIDDEN');
     const local = DateTime.fromJSDate(now, { zone });

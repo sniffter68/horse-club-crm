@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useFinancialPeriods } from '../../financialPeriods'
 import { trainerRateLabel } from './trainerRate'
 import { trainerServiceSettings } from './specialization'
@@ -30,7 +31,7 @@ export function StaffPage() {
   const financial = useFinancialPeriods()
   const { data: role, isLoading: roleLoading } = usePermissions<Role>({})
   const modules = useModules()
-  const canManage = modules.canWrite('STAFF_PAYROLL') && (role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER')
+  const canManage = modules.canWrite('STAFF_PAYROLL') && (isAdministrativeRole(role) || role === 'MANAGER')
   const canPay = canManage && role === 'OWNER' && modules.canWrite('CASHBOX')
   const { modal, message } = App.useApp()
   const { mutate: authError } = useOnError()
@@ -40,7 +41,7 @@ export function StaffPage() {
   const month = validDate(`${params.get('month') ?? now.toFormat('yyyy-MM')}-01`, now.startOf('month').toISODate()!)
   const from = validDate(params.get('from'), now.startOf('month').toISODate()!)
   const to = validDate(params.get('to'), now.endOf('month').toISODate()!)
-  const canViewTrainers = role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER'
+  const canViewTrainers = isAdministrativeRole(role) || role === 'MANAGER'
   const rawTab = params.get('tab') ?? 'employees'
   const tab = ['employees', 'shifts', 'payroll', ...(canViewTrainers ? ['trainers'] : []), ...(canManage ? ['rates', 'statements'] : [])].includes(rawTab) ? rawTab : 'shifts'
   const roleFilter = params.get('role') || undefined
@@ -155,7 +156,7 @@ export function StaffPage() {
   const shiftActions = (shift: Shift) => canManage && <Space wrap>
     {shift.status === 'SCHEDULED' && shift.date.slice(0, 10) <= now.toISODate()! && <Button size="small" disabled={busy || !!closedPeriod(shift)} onClick={() => complete(shift)}>Отметить смену отработанной</Button>}
     <Button size="small" disabled={busy || !!closedPeriod(shift)} onClick={() => setShiftModal(shift)}>Изменить смену</Button>
-    {role === 'ADMIN' && <Button size="small" danger disabled={busy || !!closedPeriod(shift)} onClick={() => remove(shift)}>Удалить смену</Button>}
+    {isAdministrativeRole(role) && <Button size="small" danger disabled={busy || !!closedPeriod(shift)} onClick={() => remove(shift)}>Удалить смену</Button>}
   </Space>
   const periodPreset = (offset: number) => {
     const start = now.plus({ months: offset }).startOf('month')
@@ -207,14 +208,14 @@ export function StaffPage() {
           { key: 'phone', width: 140, fixed: 'left' as const, title: 'Телефон', render: (_, row) => row.phone || '—' },
           { key: 'vk', width: 70, align: 'center', title: 'VK', render: (_, row) => row.user?.vkId ? <a href={`https://vk.com/id${row.user.vkId}`} target="_blank" rel="noreferrer"><Tag color="blue">VK</Tag></a> : '—' },
           { key: 'status', width: 120, align: 'center', title: 'Статус', render: (_, row) => <Tag color={!row.isActive ? undefined : row.shifts?.length ? 'green' : 'orange'}>{!row.isActive ? 'В архиве' : row.shifts?.length ? 'На смене' : 'Выходной'}</Tag> },
-          { key: 'crmAccess', width: 130, align: 'center', title: 'Доступ в CRM', render: (_, row) => <CrmAccessToggle compact name={row.fullName} checked={row.user?.crmAccess ?? false} self={!!row.user?.email && row.user.email === getIdentity()?.email} disabled={!canManage || busy || !row.isActive || !row.user?.email || row.user.email.endsWith('@staff.invalid') || (row.user.role === 'ADMIN' && role !== 'ADMIN')} onChange={next => run(async () => {
+          { key: 'crmAccess', width: 130, align: 'center', title: 'Доступ в CRM', render: (_, row) => <CrmAccessToggle compact name={row.fullName} checked={row.user?.crmAccess ?? false} self={!!row.user?.email && row.user.email === getIdentity()?.email} disabled={!canManage || busy || !row.isActive || !row.user?.email || row.user.email.endsWith('@staff.invalid') || (row.user.role === 'ADMIN' && !isAdministrativeRole(role))} onChange={next => run(async () => {
             if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника')
             await httpClient.patch(`${API_URL}/staff/${row.id}`, { createCrmAccess: next })
             void message.success(next ? 'Доступ в CRM включён' : 'Доступ в CRM отключён')
           })} /> },
           { key: 'actions', width: 180, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Space wrap>
             {canManage && <Button onClick={() => setProfileModal(row)}>Редактировать</Button>}
-            {modules.canWrite('STAFF_PAYROLL') && row.isActive && (role === 'ADMIN' || row.user?.email === getIdentity()?.email) && <Button disabled={busy} onClick={() => run(() => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); return httpClient.post(`${API_URL}/shifts/${row.shifts?.length ? 'end' : 'start'}`, { staffId: row.id }).then(() => { void message.success(row.shifts?.length ? 'Смена завершена' : 'Смена начата') }) })}>{row.shifts?.length ? 'Закончить смену' : 'Начать смену'}</Button>}
+            {modules.canWrite('STAFF_PAYROLL') && row.isActive && (isAdministrativeRole(role) || row.user?.email === getIdentity()?.email) && <Button disabled={busy} onClick={() => run(() => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); return httpClient.post(`${API_URL}/shifts/${row.shifts?.length ? 'end' : 'start'}`, { staffId: row.id }).then(() => { void message.success(row.shifts?.length ? 'Смена завершена' : 'Смена начата') }) })}>{row.shifts?.length ? 'Закончить смену' : 'Начать смену'}</Button>}
             {canManage && row.isActive && <Button danger disabled={busy} onClick={() => modal.confirm({ title: `Архивировать: ${row.fullName}?`, content: 'Доступ в CRM будет отключен. История тренировок и начислений сохранится.', okText: 'Архивировать', cancelText: 'Отмена', autoFocusButton: 'cancel', okButtonProps: { danger: true }, onOk: () => confirmMutation(async () => { if (!isUuid(row.id)) throw new Error('Некорректный идентификатор сотрудника'); await httpClient.post(`${API_URL}/staff/${row.id}/archive`); changed(); void message.success('Сотрудник архивирован') }) })}>Архивировать</Button>}
           </Space> },
         ]} />}
@@ -235,7 +236,7 @@ export function StaffPage() {
           { key: 'period', width: 180, title: 'Период', render: (_, row) => `${dayjs(row.periodStart.slice(0, 10)).format('DD.MM.YYYY')}–${dayjs(row.periodEnd.slice(0, 10)).format('DD.MM.YYYY')}` },
           { key: 'totalAmount', width: 120, align: 'right', title: 'Сумма', render: (_, row) => currency(row.totalAmount) },
           { key: 'status', width: 120, align: 'center', title: 'Статус', render: (_, row) => <Tag color={row.isPaid ? 'green' : undefined}>{row.isPaid ? 'Выплачено' : 'Черновик'}</Tag> },
-          { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Space wrap><Button onClick={() => update({ tab: 'payroll', from: row.periodStart.slice(0, 10), to: row.periodEnd.slice(0, 10), page: '1' })}>Открыть расчет</Button>{role === 'ADMIN' && canManage && row.isPaid && <Button danger title={financial.reason(row.periodStart)} disabled={busy || financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd)} onClick={() => reopen(row)}>Отменить оплату</Button>}</Space> },
+          { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Space wrap><Button onClick={() => update({ tab: 'payroll', from: row.periodStart.slice(0, 10), to: row.periodEnd.slice(0, 10), page: '1' })}>Открыть расчет</Button>{isAdministrativeRole(role) && canManage && row.isPaid && <Button danger title={financial.reason(row.periodStart)} disabled={busy || financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd)} onClick={() => reopen(row)}>Отменить оплату</Button>}</Space> },
         ]} />}
         {tab === 'rates' && <ConfigurableTable<Staff> storageKey="horse_crm_staff_rates_columns_v1" defaultHiddenColumns={['roleTitle', 'groupLessonRate']} rowKey="id" dataSource={staff} pagination={false} columns={[
           { key: 'fullName', width: 180, fixed: 'left' as const, title: 'ФИО', dataIndex: 'fullName' }, { key: 'roleTitle', width: 130, title: 'Должность', dataIndex: 'roleTitle' }, { key: 'shiftRate', width: 110, align: 'right', title: 'За смену', render: (_, row) => currency(row.shiftRate ?? 0) }, { key: 'lessonRate', width: 125, align: 'right', title: 'Индивидуальное занятие', render: (_, row) => currency(row.lessonRate ?? 0) }, { key: 'groupLessonRate', width: 130, align: 'right', title: 'Групповое занятие', render: (_, row) => row.groupLessonRate == null ? 'По индивидуальной ставке' : currency(row.groupLessonRate) }, { key: 'lessonPercentage', width: 90, align: 'right', title: 'Ставка тренера', render: (_, row) => trainerRateLabel(row) }, { key: 'status', width: 120, align: 'center', title: 'Статус', render: (_, row) => row.isActive ? 'Активен' : 'Неактивен' }, { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Button icon={<EditOutlined />} onClick={() => setProfileModal(row)}>Редактировать</Button> },
@@ -245,7 +246,7 @@ export function StaffPage() {
     </Card>}
     {templateOpen && <WeekTemplateDrawer staff={staff} date={month.slice(0, 7) === now.toFormat('yyyy-MM') ? now.toISODate()! : month} onClose={() => setTemplateOpen(false)} onSaved={() => { setTemplateOpen(false); changed() }} />}
     {profileModal && <ProfileModal staff={profileModal === 'new' ? undefined : profileModal} onClose={() => setProfileModal(undefined)} onSaved={changed} onTelegramChanged={() => refresh(value => value + 1)} />}
-    {shiftModal && <ShiftModal variant="drawer" staff={staff} shift={shiftModal === 'new' ? undefined : shiftModal} selectedDate={month.slice(0, 7) === now.toFormat('yyyy-MM') ? now.toISODate()! : month} onClose={() => setShiftModal(undefined)} onSaved={changed} onDelete={role === 'ADMIN' ? remove : undefined} />}
+    {shiftModal && <ShiftModal variant="drawer" staff={staff} shift={shiftModal === 'new' ? undefined : shiftModal} selectedDate={month.slice(0, 7) === now.toFormat('yyyy-MM') ? now.toISODate()! : month} onClose={() => setShiftModal(undefined)} onSaved={changed} onDelete={isAdministrativeRole(role) ? remove : undefined} />}
     {adjustment && <AdjustmentModal row={adjustment} from={from} to={to} onClose={() => setAdjustment(undefined)} onSaved={changed} />}
     {canPay && payout && <PayoutModal row={payout} from={from} to={to} onClose={() => setPayout(undefined)} onSaved={changed} />}
   </div>

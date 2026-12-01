@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useFinancialPeriods } from '../../financialPeriods'
 import { clubHoursForDate, clubWeekDays } from './clubHours'
 import { ClubClosedNotice } from './ClubClosedNotice'
@@ -317,7 +318,7 @@ export function SchedulePage() {
     {dayWorkloads.error && <Alert type="error" showIcon message="Не удалось загрузить нагрузку лошадей" description={dayWorkloads.error}
       action={<Button onClick={() => setWorkloadRevision(value => value + 1)}>Повторить</Button>} />}
     <Space wrap>{Object.entries(statuses).map(([status, item]) => <Tag className={`crm-tag crm-tag--${item.badge}`} bordered={false} key={status}>{item.label}</Tag>)}</Space>
-    {selectedHours && !selectedHours.isWorkingDay && <ClubClosedNotice canConfigure={role === 'ADMIN' || role === 'MANAGER'} />}
+    {selectedHours && !selectedHours.isWorkingDay && <ClubClosedNotice canConfigure={isAdministrativeRole(role) || role === 'MANAGER'} />}
     <Card className="schedule-calendar"><Spin spinning={loading || triadLoading || (!ready && !error)}>
       {grouping !== 'calendar' && schedule && <ResourceSchedule grouping={grouping} date={workloadDate} schedule={schedule} entries={entries}
         trainers={trainers.filter(t => !trainerId || t.id === trainerId)} horses={horses.filter(h => !horseId || h.id === horseId)} arenas={arenas.filter(a => !arenaId || a.id === arenaId)}

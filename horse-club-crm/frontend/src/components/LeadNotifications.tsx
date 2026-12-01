@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../administrativeRole'
 import { BellOutlined } from '@ant-design/icons'
 import { usePermissions } from '@refinedev/core'
 import { Button, Popover, Space, Switch, Typography } from 'antd'
@@ -28,6 +29,5 @@ function LeadNotificationControls() {
 
 export function LeadNotifications() {
   const { data: role } = usePermissions<Role>({})
-  // Lead details and processing are currently ADMIN-only on the server.
-  return role === 'ADMIN' ? <LeadNotificationControls /> : null
+  return isAdministrativeRole(role) ? <LeadNotificationControls /> : null
 }

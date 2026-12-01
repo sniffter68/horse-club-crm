@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useEffect, useState } from 'react'
 import { usePermissions as useRole } from '@refinedev/core'
 import { Button, Form, Input, Select, Space, Tag, Typography } from 'antd'
@@ -57,7 +58,7 @@ export function TrainerAccount({ trainer }: { trainer: Trainer }) {
   const [mode, setMode] = useState<'create' | 'link'>()
   return <>
     <Space wrap><TrainerAccessStatus trainer={trainer} />{trainer.user?.email && <Typography.Text>{trainer.user.email}</Typography.Text>}
-      {role === 'ADMIN' && modules.canWrite('STAFF_PAYROLL') && !trainer.user?.crmAccess && trainer.isActive !== false && <>
+      {isAdministrativeRole(role) && modules.canWrite('STAFF_PAYROLL') && !trainer.user?.crmAccess && trainer.isActive !== false && <>
         <Button onClick={() => setMode('create')}>Выдать доступ (создать логин)</Button>
         {!trainer.user && <Button onClick={() => setMode('link')}>Привязать учётку</Button>}
       </>}

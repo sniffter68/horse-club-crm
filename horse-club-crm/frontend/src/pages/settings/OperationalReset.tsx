@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useRef, useState } from 'react'
 import { useInvalidate, useOnError, usePermissions } from '@refinedev/core'
 import { Alert, App, Button, Card, Input, Modal, Space, Typography } from 'antd'
@@ -23,7 +24,7 @@ export function OperationalReset() {
   const cancel = useRef<HTMLButtonElement>(null)
 
   async function reset() {
-    if (role !== 'ADMIN' || confirmation !== confirmationPhrase || pending.current) return
+    if (!isAdministrativeRole(role) || confirmation !== confirmationPhrase || pending.current) return
     pending.current = true; setBusy(true); setError(undefined)
     try {
       await httpClient.post(`${API_URL}/admin/reset-operational-data`, { confirmation, requestId: requestId.current }, { timeout: 90_000 })
@@ -45,7 +46,7 @@ export function OperationalReset() {
     void message.success('Тестовые данные кассы и занятий удалены. Учет обнулён')
   }
 
-  if (role !== 'ADMIN') return null
+  if (!isAdministrativeRole(role)) return null
   return <Card title="Подготовка к боевому учету">
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Typography.Paragraph>{warning}. Также удаляются зарплатные ведомости и закрытия месяцев. Действие необратимо.</Typography.Paragraph>

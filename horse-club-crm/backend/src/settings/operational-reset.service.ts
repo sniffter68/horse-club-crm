@@ -1,6 +1,7 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
-import { Prisma, Role } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResetOperationalDataDto } from './reset-operational-data.dto';
@@ -10,7 +11,7 @@ export class OperationalResetService {
   constructor(private readonly prisma: PrismaService) {}
 
   async reset(dto: ResetOperationalDataDto, user: AuthUser) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Сброс доступен только администратору');
+    if (!isAdministrativeRole(user.role)) throw new ForbiddenException('Сброс доступен только администратору');
     if (dto.confirmation !== 'RESET_ALL_OPERATIONAL_DATA') throw new BadRequestException('Введите RESET_ALL_OPERATIONAL_DATA');
     const requestId = dto.requestId ?? randomUUID();
     return this.prisma.$transaction(async tx => {

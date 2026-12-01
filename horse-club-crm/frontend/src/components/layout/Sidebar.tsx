@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { usePermissions as useModules, moduleForResource } from '../../modulePermissions'
 import { useState } from 'react'
 import { useLogout, useMenu, usePermissions, type TreeMenuItem } from '@refinedev/core'
@@ -74,13 +75,13 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
   const modules = useModules()
   const visibleMenuItems = menuItems.filter(item =>
     (!moduleForResource(item.name) || modules.canRead(moduleForResource(item.name)!)) &&
-    (item.name !== 'settings' || role === 'ADMIN' || role === 'MANAGER') &&
-    (item.name !== 'users' || role === 'ADMIN') &&
+    (item.name !== 'settings' || isAdministrativeRole(role) || role === 'MANAGER') &&
+    (item.name !== 'users' || isAdministrativeRole(role)) &&
     (item.name !== 'memberships' || role !== 'TRAINER') &&
     (item.name !== 'pricing-plans' || role !== 'TRAINER') &&
-    (item.name !== 'cash-desk' || role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER') &&
+    (item.name !== 'cash-desk' || isAdministrativeRole(role) || role === 'MANAGER') &&
     (item.name !== 'payments' || role !== 'TRAINER') &&
-    (item.name !== 'dashboard' || role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER') &&
+    (item.name !== 'dashboard' || isAdministrativeRole(role) || role === 'MANAGER') &&
     (!['vet', 'horse-health-logs'].includes(item.name) || permissions.healthRead) &&
     (!['stalls', 'stall-map', 'boarding-contracts'].includes(item.name) || permissions.boardingAccess) &&
     (item.name !== 'financial-reports' || permissions.financeRead),

@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { ModuleAccessGuard, RequireModule } from '../auth/module-access.guard';
 import { CashDeskService } from './cash-desk.service';
 import { CashDeskPaymentDto, CashSummaryQueryDto, OpenCashShiftDto } from './dto/cash-desk.dto';
@@ -58,7 +59,7 @@ export class PaymentsController {
   @Get('shifts/current')
   currentShift(@Req() req: { user: { id: string } }) { return this.cashDesk.currentShift(req.user.id); }
   @Get('shifts')
-  listShifts(@Req() req: { user: { id: string; role: Role } }) { return this.cashDesk.listShifts(req.user.role === Role.ADMIN ? undefined : req.user.id); }
+  listShifts(@Req() req: { user: { id: string; role: Role } }) { return this.cashDesk.listShifts(isAdministrativeRole(req.user.role) ? undefined : req.user.id); }
 
   @Post('shifts')
   openShift(@Body() dto: OpenCashShiftDto, @Req() req: { user: { id: string } }) { return this.cashDesk.openShift(dto, req.user.id); }

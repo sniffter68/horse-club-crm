@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useFinancialPeriods } from '../../financialPeriods'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Alert, App, Button, Select, Typography } from 'antd'
@@ -26,7 +27,7 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
   const [catalogRevision, setCatalogRevision] = useState(0)
   const pending = useRef(false)
   const locked = isLessonTrainerLocked(lesson)
-  const editable = modules.canWrite('SCHEDULE') && (access.role === 'ADMIN' || access.role === 'MANAGER') && !locked
+  const editable = modules.canWrite('SCHEDULE') && (isAdministrativeRole(access.role) || access.role === 'MANAGER') && !locked
   useEffect(() => {
     if (!editable) return
     const controller = new AbortController()

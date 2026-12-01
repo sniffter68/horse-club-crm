@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { phoneSearchIds } from '../common/phone-search';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { hash } from 'bcrypt';
@@ -21,7 +22,7 @@ export class TrainersService {
   constructor(private readonly prisma: PrismaService, private readonly identity: VkIdentityService = new VkIdentityService(prisma)) {}
 
   async setAccount(id: string, dto: TrainerAccountDto, actor: AuthUser) {
-    if (actor.role !== 'ADMIN') throw new ForbiddenException('Доступ выдаёт администратор');
+    if (!isAdministrativeRole(actor.role)) throw new ForbiddenException('Доступ выдаёт администратор');
     if (dto.userId && (dto.email || dto.password)) throw new BadRequestException('Выберите создание или привязку учётной записи');
     if (!dto.userId && (!dto.email || !dto.password)) throw new BadRequestException('Укажите email и пароль');
     if (dto.password && Buffer.byteLength(dto.password, 'utf8') > 72) throw new BadRequestException('Пароль должен быть не длиннее 72 байт UTF-8');

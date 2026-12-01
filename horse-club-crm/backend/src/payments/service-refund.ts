@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { paymentChannel } from './payment-channels';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -58,7 +59,7 @@ export async function refundService(tx: Prisma.TransactionClient, source: Refund
   if (!actor) throw new ForbiddenException('Для отмены требуется пользователь');
   if (quote.paid.gt(0) && typeof dto?.refund !== 'boolean') throw new BadRequestException('Укажите, требуется ли возврат оплаченной услуги');
   if (dto?.refund && quote.amount.gt(0)) {
-    if (actor.role !== 'ADMIN') {
+    if (!isAdministrativeRole(actor.role)) {
       const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: actor.role, module: 'CASHBOX' } } });
       if ((permission?.accessLevel ?? defaultModuleAccess(actor.role, 'CASHBOX')) !== 'FULL') throw new ForbiddenException('Для возврата требуется полный доступ к кассе');
     }

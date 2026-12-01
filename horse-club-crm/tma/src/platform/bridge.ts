@@ -24,7 +24,7 @@ export async function initPlatform(signal?: AbortSignal): Promise<void> {
   await withDeadline(() => initialized!, signal, 10000);
 }
 
-type VkResult = { status: 'UNLINKED'; vkUserId: string } | { status: 'LINKED'; role: 'CLIENT' | 'ADMIN' | 'TRAINER' | 'MANAGER' | 'STABLE_WORKER' | 'GROOM' | 'VET' | 'OTHER'; access_token: string; token: string; clientId?: string; trainerId: string | null; accessLevel: 'FULL' | 'READ_ONLY'; user: { id: string; name: string } };
+type VkResult = { status: 'UNLINKED'; vkUserId: string } | { status: 'LINKED'; role: 'CLIENT' | 'OWNER' | 'ADMIN' | 'TRAINER' | 'MANAGER' | 'STABLE_WORKER' | 'GROOM' | 'VET' | 'OTHER'; access_token: string; token: string; clientId?: string; trainerId: string | null; accessLevel: 'FULL' | 'READ_ONLY'; user: { id: string; name: string } };
 export async function copyVkId(vkUserId: string): Promise<void> {
   await withDeadline(() => vkBridge.send('VKWebAppCopyText', { text: vkUserId }), undefined, 10000);
 }
@@ -52,7 +52,8 @@ export async function vkAuthenticate(contact?: { phone: string; phoneToken: stri
     const result = await response.json() as VkResult;
     if (result.status === 'UNLINKED') return { role: 'UNLINKED_CLIENT', needsPhoneLink: true, vkUserId: result.vkUserId };
     if (result.role !== 'CLIENT') {
-      return { role: result.role === 'ADMIN' || result.role === 'TRAINER' ? result.role : 'STAFF',
+      const role = result.role === 'OWNER' ? 'ADMIN' : result.role;
+      return { role: role === 'ADMIN' || role === 'TRAINER' ? role : 'STAFF',
         token: result.token, trainerId: result.trainerId, accessLevel: result.accessLevel, user: result.user };
     }
     return { role: 'CLIENT', token: result.token ?? result.access_token, clientId: result.clientId ?? null, clientName: null, activeMembership: null, nextLesson: null };

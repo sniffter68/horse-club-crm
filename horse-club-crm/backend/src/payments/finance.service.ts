@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { DateTime } from 'luxon';
@@ -118,7 +119,7 @@ export class FinanceService {
     }), { isolationLevel: 'RepeatableRead' });
   }
   cancel(id: string, user: { id: string; role: Role }) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Отмена расхода доступна только администратору');
+    if (!isAdministrativeRole(user.role)) throw new ForbiddenException('Отмена расхода доступна только администратору');
     return this.atomic(async tx => {
       const existing = await tx.expense.findUnique({ where: { id } });
       if (!existing) throw new NotFoundException('Расход не найден');

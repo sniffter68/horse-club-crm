@@ -189,15 +189,24 @@ test('monthly bank account transfer uses the frozen net independently of owner c
   assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'MAIN').map(row => row.remaining), ['800.10', '300.25', '0.00']);
 });
 
-test('service denies all non-admin roles and reset without exact confirmation', () => {
+test('OWNER can withdraw, reset and retain the audit actor', async () => {
   const f = fixture();
-  for (const role of Object.values(Role).filter(role => role !== 'ADMIN')) {
+  const owner = { ...user, role: 'OWNER' };
+  const receipt = await f.service.withdraw({ amount: 100, requestId: randomUUID() }, owner);
+  assert.equal(receipt.createdById, owner.id);
+  assert.equal((await f.service.reset({ confirmation: 'RESET_CASH' }, owner)).success, true);
+  assert.deepEqual(f.state().audits.map(row => row.actorId), [owner.id, owner.id]);
+});
+
+test('service denies roles without administrative rights and reset without exact confirmation', () => {
+  const f = fixture();
+  for (const role of Object.values(Role).filter(role => role !== 'ADMIN' && role !== 'OWNER')) {
     for (const action of ['reset', 'withdraw']) assert.throws(() => f.service[action]({}, { ...user, role }), e => e.status === 403);
   }
   assert.throws(() => f.service.reset({ confirmation: 'reset_cash' }, user), e => e.status === 400);
 });
 
-test('HTTP: exact reset confirmation, UUID/money validation, session actor and ADMIN-only mutations', async () => {
+test('HTTP: exact reset confirmation, UUID/money validation, session actor and administrative mutations', async () => {
   let role = 'MANAGER', authenticated = true, calls = 0;
   const module = await Test.createTestingModule({ controllers: [CashController], providers: [RolesGuard, { provide: CashManagementService, useValue: {
     reset: (dto, actor) => { calls++; assert.equal(actor.id, user.id); return { success: true }; }, withdraw: () => { calls++; return {}; },
@@ -206,16 +215,18 @@ test('HTTP: exact reset confirmation, UUID/money validation, session actor and A
   const app = module.createNestApplication(); app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })); await app.init();
   try {
-    for (role of Object.values(Role).filter(role => role !== 'ADMIN')) {
+    for (role of Object.values(Role).filter(role => role !== 'ADMIN' && role !== 'OWNER')) {
       await request(app.getHttpServer()).post('/api/cash/reset').send({ confirmation: 'RESET_CASH' }).expect(403);
       await request(app.getHttpServer()).post('/api/cash/withdraw').send({ amount: 1, requestId: randomUUID() }).expect(403);
     }
     assert.equal(calls, 0); role = 'ADMIN';
     for (const body of [{}, { confirmation: 'СБРОСИТЬ' }, { confirmation: 'RESET_CASH', actorId: randomUUID() }, { confirmation: 'RESET_CASH', requestId: 'bad' }]) await request(app.getHttpServer()).post('/api/cash/reset').send(body).expect(400);
     for (const amount of [0, -1, 1.001, '100']) await request(app.getHttpServer()).post('/api/cash/withdraw').send({ amount, requestId: randomUUID() }).expect(400);
-    await request(app.getHttpServer()).post('/api/cash/reset').send({ confirmation: 'RESET_CASH' }).expect(201);
-    await request(app.getHttpServer()).post('/api/cash/withdraw').send({ amount: 1, requestId: randomUUID() }).expect(201);
+    for (role of ['ADMIN', 'OWNER']) {
+      await request(app.getHttpServer()).post('/api/cash/reset').send({ confirmation: 'RESET_CASH' }).expect(201);
+      await request(app.getHttpServer()).post('/api/cash/withdraw').send({ amount: 1, requestId: randomUUID() }).expect(201);
+    }
     authenticated = false; await request(app.getHttpServer()).post('/api/cash/reset').send({ confirmation: 'RESET_CASH' }).expect(403);
-    assert.equal(calls, 2);
+    assert.equal(calls, 4);
   } finally { await app.close(); }
 });

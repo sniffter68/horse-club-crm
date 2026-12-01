@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Card, Col, Modal, Row, Segmented, Space, Spin, Switch, Tabs, Tag, Typography } from 'antd'
 import { usePermissions as useRole } from '@refinedev/core'
@@ -15,7 +16,7 @@ const descriptions: Record<SystemModule, string> = {
   VETERINARY: 'Процедуры, журнал здоровья и ветеринарные карты.', CASHBOX: 'Платежи, расходы, кассовые смены и отчеты.',
   STAFF_PAYROLL: 'График смен, ставки и расчет начислений сотрудникам.',
 }
-const roles: Role[] = ['ADMIN', 'MANAGER', 'TRAINER', 'STABLE_WORKER', 'GROOM', 'VET', 'OTHER']
+const roles: Role[] = ['OWNER', 'ADMIN', 'MANAGER', 'TRAINER', 'STABLE_WORKER', 'GROOM', 'VET', 'OTHER']
 const roleLabels: Record<Role, string> = { OWNER: 'Владелец', GROOM: 'Конюх', VET: 'Ветеринар', OTHER: 'Другое', ADMIN: 'Администратор', MANAGER: 'Управляющий', TRAINER: 'Тренер', STABLE_WORKER: 'Конюх / Сотрудник' }
 const options: { value: AccessLevel; label: string }[] = [
   { value: 'FULL', label: 'Полный' }, { value: 'READ_ONLY', label: 'Просмотр' }, { value: 'HIDDEN', label: 'Скрыт' },
@@ -25,7 +26,7 @@ interface Settings { modules: { module: SystemModule; isEnabled: boolean }[]; pe
 
 export function ModulesSettings() {
   const { data: role } = useRole<Role>({})
-  return role === 'ADMIN' ? <ModulesEditor /> : <Alert type="warning" message="Модули и права настраивает администратор" />
+  return isAdministrativeRole(role) ? <ModulesEditor /> : <Alert type="warning" message="Модули и права настраивает администратор" />
 }
 function ModulesEditor() {
   const access = usePermissions()
@@ -96,9 +97,9 @@ function ModulesEditor() {
         </Card></Col>
       })}</Row> },
       { key: 'permissions', label: 'Матрица прав ролей', children: <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-        <Alert type="info" showIcon message="Администратор всегда имеет полный доступ. Отключенный модуль недоступен всем ролям." description="Полный — просмотр и изменение; Просмотр — без редактирования; Скрыт — раздел недоступен. Права действуют вместе с ограничениями операций: тренер работает со своими занятиями, выплаты и удаление защищены отдельно." />
+        <Alert type="info" showIcon message="Владелец и администратор имеют полный доступ. Отключенный модуль недоступен всем ролям." description="Полный — просмотр и изменение; Просмотр — без редактирования; Скрыт — раздел недоступен. Права действуют вместе с ограничениями операций: тренер работает со своими занятиями, выплаты и удаление защищены отдельно." />
         <div style={{ overflowX: 'auto' }}><table className="module-permissions-table"><caption>Уровни доступа сотрудников к модулям клуба</caption><thead><tr><th scope="col">Роль</th>{systemModules.map(module => <th scope="col" key={module}>{moduleLabels[module]}{!data.modules.find(row => row.module === module)?.isEnabled && <Tag>Выключен</Tag>}</th>)}</tr></thead>
-          <tbody>{roles.map(role => <tr key={role}><th scope="row">{roleLabels[role]}</th>{systemModules.map(module => <td key={module}><Segmented<AccessLevel> aria-label={`${roleLabels[role]}: ${moduleLabels[module]}`} value={draft.find(row => row.role === role && row.module === module)?.accessLevel} disabled={busy || role === 'ADMIN' || role === 'OWNER'} options={options} onChange={accessLevel => setDraft(current => current.map(row => row.role === role && row.module === module ? { ...row, accessLevel } : row))} /></td>)}</tr>)}</tbody></table></div>
+          <tbody>{roles.map(role => <tr key={role}><th scope="row">{roleLabels[role]}</th>{systemModules.map(module => <td key={module}><Segmented<AccessLevel> aria-label={`${roleLabels[role]}: ${moduleLabels[module]}`} value={draft.find(row => row.role === role && row.module === module)?.accessLevel} disabled={busy || isAdministrativeRole(role)} options={options} onChange={accessLevel => setDraft(current => current.map(row => row.role === role && row.module === module ? { ...row, accessLevel } : row))} /></td>)}</tr>)}</tbody></table></div>
         <Space wrap><Button type="primary" disabled={!dirty || busy} onClick={() => setConfirmation('permissions')}>Сохранить изменения</Button><Button disabled={!dirty || busy} onClick={() => setDraft(data.permissions)}>Отменить изменения</Button>{dirty && <Typography.Text>Есть несохраненные изменения. Сохраните их перед переключением модулей.</Typography.Text>}</Space>
       </Space> },
     ]} />}

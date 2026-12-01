@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { ClubPaymentSettings } from './ClubPaymentSettings'
 import { usePermissions } from '@refinedev/core'
 import { Tabs } from 'antd'
@@ -15,10 +16,10 @@ export function SettingsPage() {
   const [params, setParams] = useSearchParams()
   return <Tabs activeKey={params.get('tab') ?? 'schedule'} onChange={tab => setParams({ tab })} items={[
     { key: 'schedule', label: 'Режим работы', children: <ClubScheduleSettings /> },
-    ...((role === 'ADMIN' || role === 'MANAGER') ? [{ key: 'payment-methods', label: 'Способы оплаты', children: <ClubPaymentSettings /> }] : []),
-    ...((role === 'ADMIN' || role === 'MANAGER') ? [{ key: 'notifications', label: 'Уведомления', children: <ClubNotificationsSettings /> }] : []),
-    ...(role === 'ADMIN' ? [{ key: 'vk', label: 'Интеграция VK', children: <VkIntegration /> }] : []),
-    ...(role === 'ADMIN' ? [{ key: 'reset', label: 'Очистка тестовых данных', children: <OperationalReset /> }] : []),
-    ...(role === 'ADMIN' ? [{ key: 'modules', label: 'Модули и права доступа', children: <ModulesSettings /> }, { key: 'roles', label: 'Роли и доступ', children: <RoleAccessPage /> }] : []),
+    ...((isAdministrativeRole(role) || role === 'MANAGER') ? [{ key: 'payment-methods', label: 'Способы оплаты', children: <ClubPaymentSettings /> }] : []),
+    ...((isAdministrativeRole(role) || role === 'MANAGER') ? [{ key: 'notifications', label: 'Уведомления', children: <ClubNotificationsSettings /> }] : []),
+    ...(isAdministrativeRole(role) ? [{ key: 'vk', label: 'Интеграция VK', children: <VkIntegration /> }] : []),
+    ...(isAdministrativeRole(role) ? [{ key: 'reset', label: 'Очистка тестовых данных', children: <OperationalReset /> }] : []),
+    ...(isAdministrativeRole(role) ? [{ key: 'modules', label: 'Модули и права доступа', children: <ModulesSettings /> }, { key: 'roles', label: 'Роли и доступ', children: <RoleAccessPage /> }] : []),
   ]} />
 }

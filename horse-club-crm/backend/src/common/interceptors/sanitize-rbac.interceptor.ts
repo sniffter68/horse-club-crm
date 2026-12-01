@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../auth/administrative-role';
 import { Injectable, Optional } from '@nestjs/common';
 import type {
   CallHandler,
@@ -31,7 +32,7 @@ export class SanitizeRbacInterceptor implements NestInterceptor {
       if (!visible('STABLES')) hidden.push('boardingContracts', 'currentBoardingContract', 'stall');
       if (!visible('SCHEDULE')) hidden.push('bookings', 'lessons');
       if (!visible('CASHBOX')) hidden.push('payments', 'operations', 'transactions', 'recognizedRevenue', 'revenueRecognitions', 'pricePerLesson', 'totalPrice');
-      if (!visible('STAFF_PAYROLL') || (user.role !== Role.OWNER && user.role !== Role.ADMIN && user.role !== Role.MANAGER)) hidden.push('baseRate', 'commissionPercent', 'fixedPay', 'payScheme', 'shiftRate', 'lessonRate', 'groupLessonRate', 'lessonPercentage');
+      if (!visible('STAFF_PAYROLL') || (!isAdministrativeRole(user.role) && user.role !== Role.MANAGER)) hidden.push('baseRate', 'commissionPercent', 'fixedPay', 'payScheme', 'shiftRate', 'lessonRate', 'groupLessonRate', 'lessonPercentage');
       return this.interceptLegacy(context, next).pipe(map(value => this.sanitize(value, hidden)));
     }));
   }

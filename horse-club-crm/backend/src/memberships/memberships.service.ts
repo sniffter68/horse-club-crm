@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { receiptAmounts } from '../payments/payment-channels';
 import { membershipLessonPrice } from '../payments/accrual.math';
 import { refundService, serviceRefundQuote } from '../payments/service-refund';
@@ -120,7 +121,7 @@ export class MembershipsService {
           stage = 'cashbox.settings';
           const cashbox = await tx.clubModuleSettings.findUnique({ where: { module: 'CASHBOX' } });
           const cashboxEnabled = cashbox?.isEnabled ?? true;
-          if (cashboxEnabled && actor.role !== 'ADMIN') {
+          if (cashboxEnabled && !isAdministrativeRole(actor.role)) {
             stage = 'cashbox.permissions';
             const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: actor.role, module: 'CASHBOX' } } });
             if ((permission?.accessLevel ?? defaultModuleAccess(actor.role, 'CASHBOX')) !== 'FULL')

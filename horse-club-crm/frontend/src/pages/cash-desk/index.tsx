@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { PeriodClosingButton } from '../cash-desk/PeriodClosingModal'
 import { MonthlyClosingPanel } from './MonthlyClosingPanel'
 import { usePermissions as useModules } from '../../modulePermissions'
@@ -23,7 +24,7 @@ export function CashDeskPage() {
   const { data: role, isLoading } = usePermissions({})
   useEffect(() => { document.title = 'Касса — Horse Club OS' }, [])
   if (isLoading) return <Spin />
-  if (role !== 'OWNER' && role !== 'ADMIN' && role !== 'MANAGER') return <Result status="403" title="У вашей роли нет доступа к кассе" />
+  if (!isAdministrativeRole(role) && role !== 'MANAGER') return <Result status="403" title="У вашей роли нет доступа к кассе" />
   return <CashDeskBook />
 }
 function CashDeskBook() {
@@ -102,7 +103,7 @@ function CashDeskBook() {
   } })
   return <Space className="cash-desk-page gap-6" direction="vertical" size="large" style={{ width: '100%' }}>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
-    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><div><Typography.Title level={2}>Касса</Typography.Title><Typography.Text type="secondary">Кассовая книга · время Москвы</Typography.Text></div><Space wrap><PeriodClosingButton /><CashDeskButton /><Button type="primary" disabled={!writable} onClick={() => setExpenseOpen(true)}>Внести расход</Button><Button onClick={() => setRefresh(value => value + 1)} loading={loading}>Обновить</Button>{writable && role === 'ADMIN' && <CashManagement onReset={() => { setShift(null); setSummary(undefined); changeParams({ period: 'today', page: '1', expensePage: '1' }) }} />}</Space></Space>
+    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><div><Typography.Title level={2}>Касса</Typography.Title><Typography.Text type="secondary">Кассовая книга · время Москвы</Typography.Text></div><Space wrap><PeriodClosingButton /><CashDeskButton /><Button type="primary" disabled={!writable} onClick={() => setExpenseOpen(true)}>Внести расход</Button><Button onClick={() => setRefresh(value => value + 1)} loading={loading}>Обновить</Button>{writable && isAdministrativeRole(role) && <CashManagement onReset={() => { setShift(null); setSummary(undefined); changeParams({ period: 'today', page: '1', expensePage: '1' }) }} />}</Space></Space>
     <Card><Space wrap>
       <Tag>{shift ? `Смена открыта ${cashTime(shift.openedAt)}` : 'Нет открытой смены'}</Tag>
       {shift ? <><Typography.Text>Размен на начало: {currency(shift.startingCash)}</Typography.Text><Button disabled={!writable || shiftBusy} loading={shiftBusy} onClick={closeShift}>Закрыть смену</Button></> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); setOpening(true) }}>Открыть смену</Button>}
@@ -155,7 +156,7 @@ function CashDeskBook() {
     </section>
     <CashJournal {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})}
       inactive={(period === 'shift' && !shift) || (period === 'custom' && (!from || !to))} refresh={refresh} />
-    {!(period === 'shift' && !shift) && !(period === 'custom' && (!from || !to)) && <ExpenseHistory key={`${period}:${from}:${to}`} {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})} refresh={refresh} writable={writable} admin={writable && role === 'ADMIN'} />}
+    {!(period === 'shift' && !shift) && !(period === 'custom' && (!from || !to)) && <ExpenseHistory key={`${period}:${from}:${to}`} {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})} refresh={refresh} writable={writable} admin={writable && isAdministrativeRole(role)} />}
     <MonthlyClosingPanel canClose={writable} refresh={refresh} />
     {expenseOpen && <ExpenseModal variant="drawer" onClose={() => setExpenseOpen(false)} />}
     <Modal open={opening} title="Открыть смену" onCancel={() => { if (!shiftBusy) setOpening(false) }} maskClosable={false} okText="Открыть смену" cancelText="Отмена" confirmLoading={shiftBusy} onOk={() => form.submit()}>

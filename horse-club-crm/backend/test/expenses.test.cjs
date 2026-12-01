@@ -112,11 +112,11 @@ test('cancel preserves financial record and actor, is idempotent and blocks MANA
   let writes = 0;
   const service = new FinanceService({ $transaction: async work => work({ $queryRaw: async () => [], cashAuditLog: { create: async () => ({}) }, payrollCalculation: { findUnique: async () => null }, trainerPayout: { findFirst: async () => null }, expense: { findUnique: async () => row, update: async ({ data }) => { writes++; return Object.assign(row, data); } } }) });
   assert.throws(() => service.cancel(row.id, { id: 'manager', role: 'MANAGER' }), e => e.status === 403);
-  await service.cancel(row.id, { id: 'admin', role: 'ADMIN' });
-  assert.equal(row.cancelledById, 'admin'); assert.ok(row.cancelledAt); assert.equal(row.amount, 1500);
-  await service.cancel(row.id, { id: 'admin', role: 'ADMIN' }); assert.equal(writes, 1);
+  await service.cancel(row.id, { id: 'owner', role: 'OWNER' });
+  assert.equal(row.cancelledById, 'owner'); assert.ok(row.cancelledAt); assert.equal(row.amount, 1500);
+  await service.cancel(row.id, { id: 'owner', role: 'OWNER' }); assert.equal(writes, 1);
 });
-test('HTTP permissions: TRAINER gets 403, MANAGER creates/reads but cannot delete, ADMIN cancels; JWT author cannot be spoofed', async () => {
+test('HTTP permissions: TRAINER gets 403, MANAGER creates/reads but cannot delete, ADMIN and OWNER can cancel; JWT author cannot be spoofed', async () => {
   let role = 'TRAINER', receivedAuthor, closingAuthor;
   const userId = randomUUID(), id = randomUUID();
   const module = await Test.createTestingModule({ controllers: [FinanceController], providers: [RolesGuard, { provide: PeriodClosingService, useValue: {} }, { provide: MonthlyClosingService, useValue: {
@@ -148,7 +148,7 @@ test('HTTP permissions: TRAINER gets 403, MANAGER creates/reads but cannot delet
     assert.equal(closingAuthor, userId);
     await request(server).get('/api/finance/monthly-closing/preview?year=2026&month=10').expect(200);
     await request(server).post('/api/finance/monthly-closing/confirm').send({ year: 2026, month: 10 }).expect(201);
-    role = 'ADMIN'; await request(server).delete(`/api/finance/expenses/${id}`).expect(200);
+    for (role of ['ADMIN', 'OWNER']) await request(server).delete(`/api/finance/expenses/${id}`).expect(200);
     await request(server).post('/api/finance/monthly-closing/close').send({ year: 2026, month: 9 }).expect(201);
     assert.equal(closingAuthor, userId);
     await request(server).get('/api/finance/monthly-closing/preview?year=2026&month=10').expect(200);

@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../administrative-role';
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -16,6 +17,7 @@ export class RolesGuard implements CanActivate {
     ]);
     if (!roles || roles.length === 0) return true;
     const { user } = context.switchToHttp().getRequest<AuthRequest>();
-    return user !== undefined && roles.includes(user.role);
+    if (!user) return false;
+    return roles.includes(user.role) || (roles.includes('ADMIN') && isAdministrativeRole(user.role));
   }
 }

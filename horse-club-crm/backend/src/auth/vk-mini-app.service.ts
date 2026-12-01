@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from './administrative-role';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Prisma } from '@prisma/client';
@@ -43,9 +44,9 @@ export class VkMiniAppService {
       const token = await this.jwt.signAsync({ sub: user.id, tokenType: 'trainer-tma', vkUserId,
         authVersion: String(user.tokenVersion) }, { audience: 'trainer-tma', expiresIn: '1h' });
       return { status: 'LINKED' as const, role: user.role,
-        miniAppRole: user.role === 'ADMIN' ? 'ADMIN' as const : user.role === 'TRAINER' ? 'TRAINER' as const : 'STAFF' as const,
+        miniAppRole: isAdministrativeRole(user.role) ? 'ADMIN' as const : user.role === 'TRAINER' ? 'TRAINER' as const : 'STAFF' as const,
         token, trainerId: user.trainer?.isActive ? user.trainerId : null,
-        accessLevel: user.role === 'ADMIN' ? 'FULL' as const : permission.accessLevel,
+        accessLevel: isAdministrativeRole(user.role) ? 'FULL' as const : permission.accessLevel,
         user: { id: user.id, email: user.email, role: user.role, name: user.staffProfile?.fullName || user.trainer?.name || user.trainer?.fullName || user.email },
         access_token: await this.jwt.signAsync({ sub: user.id, email: user.email, role: user.role, authVersion: String(user.tokenVersion) }) };
     }

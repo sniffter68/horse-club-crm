@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Card, Col, Form, Result, Row, Select, Space, Spin, Switch, Typography } from 'antd'
 import { usePermissions } from '@refinedev/core'
@@ -19,7 +20,7 @@ const permissions: [keyof RolePermissions, string][] = [
 
 export function RoleAccessPage() {
   const { data: role } = usePermissions<Role>({})
-  if (role !== 'ADMIN') return <Result status="403" title="Роли и доступ настраивает администратор" />
+  if (!isAdministrativeRole(role)) return <Result status="403" title="Роли и доступ настраивает администратор" />
   return <RoleAccessEditor />
 }
 

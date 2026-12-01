@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 const modules = ['SCHEDULE', 'STABLES', 'VETERINARY', 'CASHBOX', 'STAFF_PAYROLL']
-const roles = ['ADMIN', 'MANAGER', 'TRAINER', 'STABLE_WORKER']
+const roles = ['OWNER', 'ADMIN', 'MANAGER', 'TRAINER', 'STABLE_WORKER']
 async function setup(page: Page, role = 'ADMIN', readOnlyVeterinary = false) {
   let enabled = true
-  let permissions = roles.flatMap(role => modules.map(module => ({ role, module, accessLevel: role === 'ADMIN' || role === 'MANAGER' || module === 'SCHEDULE' && role === 'TRAINER' ? 'FULL' : ['VETERINARY', 'STABLES'].includes(module) ? 'READ_ONLY' : 'HIDDEN' })))
+  let permissions = roles.flatMap(role => modules.map(module => ({ role, module, accessLevel: role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER' || module === 'SCHEDULE' && role === 'TRAINER' ? 'FULL' : ['VETERINARY', 'STABLES'].includes(module) ? 'READ_ONLY' : 'HIDDEN' })))
   if (readOnlyVeterinary) permissions = permissions.map(row => row.role === role && row.module === 'VETERINARY' ? { ...row, accessLevel: 'READ_ONLY' } : row)
   await page.addInitScript(role => {
     localStorage.setItem('horsecrm.access_token', 'cookie-session'); localStorage.setItem('horsecrm.role', role); localStorage.setItem('horsecrm.email', 'qa@example.com')
@@ -41,10 +41,11 @@ for (const width of [1280, 375]) test(`toggle veterinary, block direct URL and r
   await expect(switcher).toBeChecked()
   await page.goto('/vet'); await expect(page.getByRole('heading', { name: 'Ветеринарный журнал', exact: true })).toBeVisible()
 })
-test('matrix locks administrator, supports keyboard and persists manager read-only', async ({ page }, info) => {
-  await setup(page); await settings(page)
+test('owner opens settings and saves manager access while both administrative roles are locked', async ({ page }, info) => {
+  await setup(page, 'OWNER'); await settings(page)
   await page.getByRole('tab', { name: 'Матрица прав ролей' }).click()
   await expect(page.getByRole('radiogroup', { name: 'Администратор: Ветеринарный учет' }).getByRole('radio', { name: 'Полный', exact: true })).toBeDisabled()
+  await expect(page.getByRole('radiogroup', { name: 'Владелец: Ветеринарный учет' }).getByRole('radio', { name: 'Полный', exact: true })).toBeDisabled()
   const group = page.getByRole('radiogroup', { name: 'Управляющий: Ветеринарный учет' })
   const selected = group.getByRole('radio', { name: 'Полный', exact: true })
   await selected.focus(); await selected.press('ArrowRight')
@@ -82,12 +83,12 @@ test('manager read-only veterinary removes editing and settings matrix', async (
 })
 
 test('failed toggle retains the current flag and confirmation for retry', async ({ page }) => {
-  await setup(page); await settings(page)
+  await setup(page, 'OWNER'); await settings(page)
   await page.route('**/api/settings/modules/toggle', route => route.fulfill({ status: 503, json: { message: 'Настройки временно недоступны' } }))
   await page.getByRole('switch', { name: 'Ветеринарный учет' }).click()
   const dialog = page.getByRole('dialog', { name: 'Отключить модуль?' })
   await dialog.getByRole('button', { name: 'Сохранить', exact: true }).click()
-  await expect(dialog.getByText('Настройки временно недоступны')).toBeVisible()
+  await expect(dialog.getByText('Внутренняя ошибка сервера. Попробуйте позже')).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Ветеринарный учет' })).toBeChecked()
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
   await expect(dialog).not.toBeVisible()

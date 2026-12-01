@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useInvalidate, useOnError, usePermissions } from '@refinedev/core'
 import { Alert, App, Button, Card, Checkbox, Col, Divider, Form, Input, InputNumber, List, Modal, Row, Select, Space, Tag, Typography } from 'antd'
@@ -66,7 +67,7 @@ export function PendingLeads({ leads, loading, onProcessed }: {
     || (from && (availability.loading || availability.error || !availability.data))
     || (lesson?.horseId && horseBlocked(lesson.horseId))))
 
-  if (role !== 'ADMIN') return null
+  if (!isAdministrativeRole(role)) return null
 
   const open = (lead: PendingLead) => {
     setSelected(lead)

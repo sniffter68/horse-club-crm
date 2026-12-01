@@ -7,7 +7,7 @@ import { defaultRolePermissions, type RolePermissions } from './role-access';
 export class RoleAccessService {
   constructor(private readonly prisma: PrismaService) {}
   async permissions(role: Role, tx: Prisma.TransactionClient = this.prisma): Promise<RolePermissions> {
-    // ADMIN and MANAGER retain their existing authority; the TRAINER policy is configurable.
+    // Permissions are fixed for all roles except TRAINER.
     if (role !== 'TRAINER') return defaultRolePermissions(role);
     const saved = await tx.roleAccess.findUnique({ where: { role } });
     return saved ? { lessonCreateOwn: saved.lessonCreateOwn || saved.lessonCreateAny, lessonCreateAny: saved.lessonCreateAny, horseReplaceOwn: saved.horseReplaceOwn || saved.horseReplaceAny, horseReplaceAny: saved.horseReplaceAny,

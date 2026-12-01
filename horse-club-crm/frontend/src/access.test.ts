@@ -20,7 +20,8 @@ it('the server all-lesson permission allows colleague lessons independently of o
   expect(mayReplaceHorse('STABLE_WORKER', granted, 't2')).toBe(false)
   expect(mayReplaceHorse('TRAINER', { ...granted, role: 'ADMIN' }, 't2')).toBe(false)
 })
-it('administrator and manager retain all-lesson replacement', () => {
+it('owner, administrator and manager can replace horses for all lessons', () => {
+  expect(mayReplaceHorse('OWNER', undefined, 't2')).toBe(true)
   expect(mayReplaceHorse('ADMIN', undefined, 't2')).toBe(true)
   expect(mayReplaceHorse('MANAGER', undefined, 't2')).toBe(true)
 })

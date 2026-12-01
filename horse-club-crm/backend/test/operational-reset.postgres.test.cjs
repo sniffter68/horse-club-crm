@@ -7,7 +7,7 @@ const { OperationalResetService } = require('../dist/settings/operational-reset.
 const { MonthlyClosingService } = require('../dist/payments/monthly-closing.service');
 const { FinanceService } = require('../dist/payments/finance.service');
 
-test('PostgreSQL operational reset: real FKs, immutable snapshots, boarding projection, rollback and zero reports', {
+test('PostgreSQL OWNER operational reset: real FKs, immutable snapshots, boarding projection, rollback and zero reports', {
   skip: process.env.RUN_OPERATIONAL_RESET_TESTS !== '1', timeout: 60000,
 }, async () => {
   const url = new URL(process.env.DATABASE_URL);
@@ -17,7 +17,7 @@ test('PostgreSQL operational reset: real FKs, immutable snapshots, boarding proj
   const tables = ['financialPeriodClosing', 'trainerPayout', 'monthlyFinancialClosing', 'payrollCalculation', 'ledgerTransaction', 'revenueRecognition',
     'membershipOp', 'bookingHorseChange', 'booking', 'lesson', 'membershipMember', 'membership', 'expense', 'payment', 'cashShift'];
   try {
-    const actor = await p.user.create({ data: { email: 'reset@test.local', passwordHash: 'test', role: 'ADMIN' } });
+    const actor = await p.user.create({ data: { email: 'reset@test.local', passwordHash: 'test', role: 'OWNER' } });
     const client = await p.client.create({ data: { name: 'Preserved client' } });
     const horse = await p.horse.create({ data: { name: 'Preserved horse' } });
     const trainer = await p.trainer.create({ data: { name: 'Preserved trainer' } });
@@ -60,7 +60,7 @@ test('PostgreSQL operational reset: real FKs, immutable snapshots, boarding proj
     await p.$executeRawUnsafe(`CREATE TRIGGER reset_failure BEFORE DELETE ON "PayrollCalculation" FOR EACH ROW EXECUTE FUNCTION fail_reset_delete()`);
     await assert.rejects(reset.reset(body, actor));
     assert.deepEqual(await Promise.all(tables.map(table => p[table].count())), counts);
-    assert.equal(await p.cashAuditLog.count(), 0);
+    assert.equal(await p.cashAuditLog.count({ where: { requestId: body.requestId } }), 0);
     await p.$executeRawUnsafe('DROP TRIGGER reset_failure ON "PayrollCalculation"');
     await reset.reset(body, actor);
     assert.deepEqual(await Promise.all(tables.map(table => p[table].count())), tables.map(() => 0));

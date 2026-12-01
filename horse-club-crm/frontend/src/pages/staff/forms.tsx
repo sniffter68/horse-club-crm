@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { channelOptions, type CashChannel } from '../payments/methods'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Select, Checkbox, Switch, TimePicker, Typography, Space } from 'antd'
@@ -81,7 +82,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
     }} /></Form.Item>}
     <section aria-label="Основное"><Typography.Title level={5}>Основное</Typography.Title>
     <Form.Item name="fullName" label="ФИО" initialValue={staff?.fullName} rules={required}><Input aria-label="ФИО" maxLength={150} /></Form.Item>
-    <Form.Item name="role" label="Роль" initialValue={staff?.user?.role ?? 'OTHER'} rules={required}><Select aria-label="Роль" options={Object.entries(staffRoles).filter(([value]) => role === 'ADMIN' || value !== 'ADMIN').map(([value, label]) => ({ value, label }))} /></Form.Item>
+    <Form.Item name="role" label="Роль" initialValue={staff?.user?.role ?? 'OTHER'} rules={required}><Select aria-label="Роль" options={Object.entries(staffRoles).filter(([value]) => isAdministrativeRole(role) || value !== 'ADMIN').map(([value, label]) => ({ value, label }))} /></Form.Item>
     <PhoneField initialValue={staff?.phone} />
     <Form.Item name="roleTitle" label="Должность" initialValue={staff?.roleTitle}><Input aria-label="Должность" maxLength={150} /></Form.Item>
     <Form.Item name="scheduleColor" label="Цвет в расписании" initialValue={staff?.scheduleColor} rules={[{ pattern: /^#[0-9a-fA-F]{6}$/, message: 'Укажите цвет в формате #724C39' }]}><Input aria-label="Цвет в расписании" maxLength={7} placeholder="#724C39" /></Form.Item>
@@ -93,7 +94,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
       {access && <Form.Item name="temporaryPassword" label="Временный пароль" rules={[...(!staff && !linkedUser || staff?.user?.email?.endsWith('@staff.invalid') || candidates.find(user => user.id === linkedUser)?.email.endsWith('@staff.invalid') ? required : []), { min: 8, message: 'Не менее 8 символов' }]}><Input.Password aria-label="Временный пароль" autoComplete="new-password" maxLength={72} /></Form.Item>}
     </>
     {staff && <VkProfileLink id={staff.userId} name={staff.fullName} vkId={staff.user?.vkId} kind="STAFF" readOnly />}
-    {staff && <TelegramProfileLink id={staff.userId} name={staff.fullName} kind="user" role={staff.user?.role === 'ADMIN' ? 'admin' : staff.user?.role === 'TRAINER' ? 'trainer' : 'staff'} telegramUserId={staff.user?.telegramUserId} telegramUsername={staff.user?.telegramUsername} readOnly={staff.user?.role === 'ADMIN' && role !== 'ADMIN'} onChanged={onTelegramChanged} />}
+    {staff && <TelegramProfileLink id={staff.userId} name={staff.fullName} kind="user" role={staff.user?.role === 'ADMIN' ? 'admin' : staff.user?.role === 'TRAINER' ? 'trainer' : 'staff'} telegramUserId={staff.user?.telegramUserId} telegramUsername={staff.user?.telegramUsername} readOnly={staff.user?.role === 'OWNER' ? role !== 'OWNER' : staff.user?.role === 'ADMIN' && !isAdministrativeRole(role)} onChanged={onTelegramChanged} />}
     <VkProfileField initialValue={staff?.user?.vkId} />
     </section>
     {staffRole === 'TRAINER' && !staff?.user?.trainerId && trainers?.data.some(trainer => !trainer.user) && <Form.Item name="trainerId" label="Существующая карточка тренера" extra="Выберите тренера из расписания, чтобы сохранить занятия и начисления."><Select aria-label="Существующая карточка тренера" virtual={false} allowClear showSearch optionFilterProp="label" onChange={id => {
@@ -138,7 +139,7 @@ export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedD
   const { data: role } = usePermissions<Role>({})
   const selectedStaff = Form.useWatch('staffId', form) ?? staff.find(row => row.isActive)?.id
   const staffId = shift?.staffId ?? selectedStaff
-  const force = Form.useWatch('force', form) === true && role === 'ADMIN'
+  const force = Form.useWatch('force', form) === true && isAdministrativeRole(role)
   const [periodState, setPeriodState] = useState<{ staffId: string; periods: PaidPeriod[] }>()
   const [periodError, setPeriodError] = useState<string>()
   const times = Form.useWatch('times', form) as [Dayjs, Dayjs] | undefined
@@ -203,7 +204,7 @@ export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedD
       }}>Выходной</Button>
     </Space>
     {periodError && <Alert showIcon type="error" message="Не удалось загрузить закрытые периоды" description={periodError} />}
-    {role === 'ADMIN' && <Form.Item name="force" valuePropName="checked"><Checkbox>Подтверждаю корректировку закрытых дат: отменить оплату затронутых ведомостей и связанные расходы, вернуть ведомости в черновик</Checkbox></Form.Item>}
+    {isAdministrativeRole(role) && <Form.Item name="force" valuePropName="checked"><Checkbox>Подтверждаю корректировку закрытых дат: отменить оплату затронутых ведомостей и связанные расходы, вернуть ведомости в черновик</Checkbox></Form.Item>}
     {!shift && <><Form.Item name="staffId" label="Сотрудник" initialValue={staff.find(row => row.isActive)?.id} rules={required}><Select aria-label="Сотрудник" options={staff.filter(row => row.isActive).map(row => ({ value: row.id, label: row.fullName }))} /></Form.Item>
       <Form.Item name="dates" label="Даты смен (до 31 даты)" initialValue={[dayjs(selectedDate)]} rules={[...required, { validator: (_, dates: Dayjs[]) => dates?.length > 31 ? Promise.reject(new Error('Выберите не более 31 даты')) : dates?.some(date => !force && isClosed(date.format('YYYY-MM-DD'))) ? Promise.reject(new Error('Выберите даты вне оплаченных периодов')) : Promise.resolve() }]}><DatePicker multiple locale={ruDatePicker} disabled={!periodsReady} disabledDate={date => financial.isClosed(date.format('YYYY-MM-DD')) || !force && isClosed(date.format('YYYY-MM-DD'))} format="DD.MM.YYYY" style={{ width: '100%' }} /></Form.Item></>}
     <Form.Item name="times" label="Время смены (Москва)" initialValue={[dayjs(`2000-01-01T${shift?.startTime ?? '08:00'}`), dayjs(`2000-01-01T${shift?.endTime ?? '20:00'}`)]} rules={required}><TimePicker.RangePicker onChange={() => setPreview(undefined)} aria-label="Время смены (Москва)" locale={ruDatePicker} placeholder={['Начало', 'Окончание']} format="HH:mm" /></Form.Item>

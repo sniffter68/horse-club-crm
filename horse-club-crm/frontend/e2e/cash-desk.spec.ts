@@ -132,7 +132,7 @@ for (const failure of [
   { status: 429, message: 'Too Many Requests', expected: 'Слишком много запросов. Попробуйте позже' },
   { status: 500, message: 'private SQL diagnostic', expected: 'Внутренняя ошибка сервера. Попробуйте позже' },
   { status: 0, message: '', expected: 'Сервер недоступен. Проверьте подключение.' },
-]) test(`API failure toast ${failure.status} preserves monthly closing form`, async ({ page }) => {
+]) test(`API failure ${failure.status} ${failure.status === 401 ? 'redirects to login' : 'preserves monthly closing form'}`, async ({ page }) => {
   await setup(page)
   await page.route('**/api/auth/refresh', route => route.fulfill({ json: {} }))
   const report = { year: 2026, month: 9, isClosed: false, closedAt: null, cashFlowIncome: '0', cashFlowExpense: '0',
@@ -151,6 +151,10 @@ for (const failure of [
   const confirm = dialog.getByRole('button', { name: /Подтвердить и перенести/ })
   await expect(confirm).toBeEnabled()
   await confirm.click()
+  if (failure.status === 401) {
+    await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('to')?.startsWith('/cash-desk') === true)
+    return
+  }
   await expect(page.locator('.ant-message-notice-content')).toHaveText(failure.expected)
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel('Комментарий к закрытию (необязательно)')).toHaveValue('Сохранить для повторной попытки')
@@ -519,7 +523,7 @@ test('manager with FULL access can preview and close month', async ({ page }) =>
 
 for (const width of [1440, 390]) test(`owner reset requires exact word, preserves failure and refreshes book at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 })
-  const state = await setup(page)
+  const state = await setup(page, 'OWNER')
   state.paid = true
   let reset = false, fail = true
   const posts: Record<string, unknown>[] = []
@@ -563,7 +567,7 @@ for (const width of [1440, 390]) test(`owner reset requires exact word, preserve
 })
 
 test('owner withdrawal retries same operation after uncertain failure and permits correcting insufficient amount', async ({ page }) => {
-  await setup(page)
+  await setup(page, 'OWNER')
   const posts: Record<string, unknown>[] = []
   let mode = 'invalid'
   await page.route('**/api/cash/withdraw', route => {
@@ -944,8 +948,8 @@ test('READ_ONLY manager cannot close open month', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Закрыть месяц', exact: true })).toHaveCount(0)
 })
 
-test('closed month shows author, exports snapshot and disables historical cash actions', async ({ page }) => {
-  const state = await setup(page)
+test('closed month shows author, exports snapshot and disables historical cash actions for OWNER', async ({ page }) => {
+  const state = await setup(page, 'OWNER')
   state.expenses.push({ id: '00000000-0000-4000-8000-000000000221', amount: '100', date: '2026-09-10T09:00:00Z', category: 'FEED', description: 'Корма', paymentMethod: 'CASH', createdBy: { email: 'admin@test' } })
   await page.route('**/api/finance/closed-periods', route => route.fulfill({ json: [{ from: '0001-01-01', to: '2026-10-01' }] }))
   await page.route('**/api/finance/journal?*', route => route.fulfill({ json: { total: 1, data: [{ id: 'payment:00000000-0000-4000-8000-000000000222', kind: 'INCOME', at: '2026-09-10T09:00:00Z', amount: '500', method: 'CASH', clientName: 'Анна', description: 'Оплата' }] } }))
@@ -955,8 +959,10 @@ test('closed month shows author, exports snapshot and disables historical cash a
   await page.route('**/api/finance/monthly-closing/status?*', route => route.fulfill({ json: closed }))
   await page.goto('/cash-desk')
   await expect(page.getByText(/Кто закрыл: admin@test/)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Изменить', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Удалить расход', exact: true })).toBeDisabled()
+  await expect(page.locator('#cash-journal').getByRole('button', { name: 'Изменить', exact: true })).toBeDisabled()
+  const expense = page.getByRole('row', { name: /Корма/ })
+  await expect(expense.getByRole('button', { name: 'Изменить', exact: true })).toBeDisabled()
+  await expect(expense.getByRole('button', { name: 'Удалить расход', exact: true })).toBeDisabled()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Выгрузить отчет', exact: true }).click()
   expect((await download).suggestedFilename()).toMatch(/^closing-.*\.json$/)

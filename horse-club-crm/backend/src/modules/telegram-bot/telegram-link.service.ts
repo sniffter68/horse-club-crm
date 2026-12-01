@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../auth/administrative-role';
 import { randomUUID } from 'node:crypto';
 import { normalizePhone } from '../../vk-bot/vk-link.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -36,7 +37,8 @@ export class TelegramLinkService {
     }
     const user = await tx.user.findUnique({ where: { id }, include: { staffProfile: true, trainer: true } });
     if (!user || user.staffProfile?.isActive === false || user.trainer?.isActive === false) throw new NotFoundException('Сотрудник не найден или неактивен');
-    if (actor && user.role === 'ADMIN' && actor.role !== 'ADMIN') throw new ForbiddenException('Привязка администратора доступна только администратору');
+    if (actor && user.role === 'OWNER' && actor.role !== 'OWNER') throw new ForbiddenException('Привязка владельца доступна только владельцу');
+    if (actor && user.role === 'ADMIN' && !isAdministrativeRole(actor.role)) throw new ForbiddenException('Привязка администратора доступна только администратору');
     return { telegramUserId: user.telegramUserId, role: user.role === 'ADMIN' ? 'admin' as const : user.role === 'TRAINER' ? 'trainer' as const : 'staff' as const };
   }
 

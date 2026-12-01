@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { receiptAmounts } from '../payments/payment-channels';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -25,7 +26,7 @@ export async function postLessonReceipt(tx: Prisma.TransactionClient, actor: Aut
   const settings = await tx.clubModuleSettings.findUnique({ where: { module: 'CASHBOX' } });
   const settlement = await receiptAmounts(tx, method, amount);
   if (settings?.isEnabled === false) return;
-  if (actor.role !== 'ADMIN') {
+  if (!isAdministrativeRole(actor.role)) {
     const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: actor.role, module: 'CASHBOX' } } });
     if ((permission?.accessLevel ?? defaultModuleAccess(actor.role, 'CASHBOX')) !== 'FULL') {
       throw new ForbiddenException('Для приёма оплаты требуется полный доступ к кассе');

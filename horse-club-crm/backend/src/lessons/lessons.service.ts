@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { scheduleForDay } from '../settings/club-schedule';
 import { assertTrainerUnlocked } from './trainer-lock';
 import { telegramCancellation } from '../modules/telegram-bot/telegram-cancellation';
@@ -194,7 +195,7 @@ export class LessonsService {
         || user.role === 'TRAINER' && (!user.trainer?.isActive || user.trainerId !== actor.trainerId))
         throw new ForbiddenException('Доступ изменён. Откройте приложение заново');
     }
-    if (actor.role === 'ADMIN') return;
+    if (isAdministrativeRole(actor.role)) return;
     const module = await tx.clubModuleSettings.findUnique({ where: { module: 'SCHEDULE' } });
     const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: actor.role, module: 'SCHEDULE' } } });
     if (module?.isEnabled === false || (permission?.accessLevel ?? defaultModuleAccess(actor.role, 'SCHEDULE')) !== 'FULL')
@@ -226,7 +227,7 @@ export class LessonsService {
       this.prisma.trainer.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
     const policy = await new RoleAccessService(this.prisma).permissions(actor.role);
-    const canReplaceHorse = actor.role === 'ADMIN' || actor.role === 'MANAGER' || policy.horseReplaceAny || policy.horseReplaceOwn && actor.trainerId === lesson.trainerId;
+    const canReplaceHorse = isAdministrativeRole(actor.role) || actor.role === 'MANAGER' || policy.horseReplaceAny || policy.horseReplaceOwn && actor.trainerId === lesson.trainerId;
     return { id, startTime: lesson.startTime, endTime: lesson.endTime, trainerId: lesson.trainerId, status: lesson.status,
       serviceName: lesson.service.title || lesson.service.name, horses: canReplaceHorse ? horses : [], canReplaceHorse, trainers: policy.lessonCreateAny ? trainers : trainers.filter(t => t.id === actor.trainerId),
       bookings: lesson.bookings.map(b => ({ id: b.id, clientName: b.client.name, phone: b.client.phone, horseId: b.horseId, horseName: b.horse?.name,
@@ -744,12 +745,12 @@ export class LessonsService {
       if (telegramSender) {
         const user = await tx.user.findUnique({ where: { telegramUserId: telegramSender }, include: { trainer: true, staffProfile: true } })
           ?? await tx.user.findFirst({ where: { telegramUserId: null, trainer: { telegramId: telegramSender } }, include: { trainer: true, staffProfile: true } });
-        if (!user || !user.crmAccess || user.id !== actor?.id || user.role !== actor.role || (user.role !== 'ADMIN' && user.trainer?.isActive === false) || user.staffProfile?.isActive === false)
+        if (!user || !user.crmAccess || user.id !== actor?.id || user.role !== actor.role || (!isAdministrativeRole(user.role) && user.trainer?.isActive === false) || user.staffProfile?.isActive === false)
           throw new ForbiddenException('Можно менять только свои занятия');
         await this.assertLessonManagement(actor, lesson.trainerId, tx);
         const module = await tx.clubModuleSettings.findUnique({ where: { module: 'SCHEDULE' } });
         const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: user.role, module: 'SCHEDULE' } } });
-        if (module?.isEnabled === false || user.role !== 'ADMIN' && (permission?.accessLevel ?? defaultModuleAccess(user.role, 'SCHEDULE')) !== 'FULL')
+        if (module?.isEnabled === false || !isAdministrativeRole(user.role) && (permission?.accessLevel ?? defaultModuleAccess(user.role, 'SCHEDULE')) !== 'FULL')
           throw new ForbiddenException('Недостаточно прав для изменения занятия');
       }
       if (newStatus === LessonStatus.CANCELLED) await refundService(tx, 'lessons', lessonId, cancellation, actor);

@@ -68,12 +68,12 @@ test('CRM error is shown and staff roles enter staff flow', async () => {
   assert.equal(staff.calls[1].params.text, '123');
 });
 
-for (const role of ['CLIENT', 'TRAINER', 'ADMIN', 'MANAGER']) {
+for (const [role, sessionRole] of [['CLIENT', 'CLIENT'], ['TRAINER', 'TRAINER'], ['ADMIN', 'ADMIN'], ['OWNER', 'ADMIN'], ['MANAGER', 'STAFF']]) {
   test(`VK ${role} login and native linking preserve the Mini App session`, async () => {
     const fixture = bridgeFixture({ result: { status: 'LINKED', role, access_token: 'legacy-token', token: 'scoped-token',
       clientId: 'client', trainerId: role === 'TRAINER' ? 'trainer' : null, accessLevel: 'READ_ONLY', user: { id: 'user', name: 'Имя' } } });
     for (const result of [await fixture.bridge.vkAuthenticate(), await fixture.bridge.linkVkPhone()]) {
-      assert.equal(result.role, role === 'MANAGER' ? 'STAFF' : role);
+      assert.equal(result.role, sessionRole);
       assert.equal(result.token, 'scoped-token');
       if (role !== 'CLIENT') {
         assert.equal(result.accessLevel, 'READ_ONLY');

@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { assertScheduleInterval } from '../settings/club-schedule';
 import { assertTrainerUnlocked } from '../lessons/trainer-lock';
 import { resolveServiceDirection } from '../services/service-direction';
@@ -106,12 +107,12 @@ export class BookingsService {
             const user = await tx.user.findUnique({ where: { telegramUserId: telegramSender }, include: { trainer: true, staffProfile: true } })
               ?? await tx.user.findFirst({ where: { telegramUserId: null, trainer: { telegramId: telegramSender } }, include: { trainer: true, staffProfile: true } });
             const lesson = previous?.lessonId ? await tx.lesson.findUnique({ where: { id: previous.lessonId } }) : null;
-            if (!user || !user.crmAccess || user.id !== actor.id || user.role !== actor.role || (user.role !== 'ADMIN' && !user.trainer?.isActive)
-              || user.staffProfile?.isActive === false || (user.role !== 'ADMIN' && user.trainerId !== (lesson?.trainerId ?? previous?.trainerId)))
+            if (!user || !user.crmAccess || user.id !== actor.id || user.role !== actor.role || (!isAdministrativeRole(user.role) && !user.trainer?.isActive)
+              || user.staffProfile?.isActive === false || (!isAdministrativeRole(user.role) && user.trainerId !== (lesson?.trainerId ?? previous?.trainerId)))
               throw new ForbiddenException('Можно менять только свои занятия');
             const module = await tx.clubModuleSettings.findUnique({ where: { module: 'SCHEDULE' } });
             const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: user.role, module: 'SCHEDULE' } } });
-            if (module?.isEnabled === false || user.role !== 'ADMIN' && (permission?.accessLevel ?? defaultModuleAccess(user.role, 'SCHEDULE')) !== 'FULL')
+            if (module?.isEnabled === false || !isAdministrativeRole(user.role) && (permission?.accessLevel ?? defaultModuleAccess(user.role, 'SCHEDULE')) !== 'FULL')
               throw new ForbiddenException('Недостаточно прав для изменения занятия');
           }
           const oldHorseId = previous?.horseId ?? null;

@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { closingChannels } from './closing-channels';
 import { cashChannels, type CashChannel } from './payment-channels';
 import { createHash, randomUUID } from 'node:crypto';
@@ -28,7 +29,7 @@ export class CashManagementService {
   constructor(private readonly prisma: PrismaService) {}
 
   private authorize(user: AuthUser) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Управление кассой доступно только владельцу (ADMIN)');
+    if (!isAdministrativeRole(user.role)) throw new ForbiddenException('Управление кассой доступно владельцу и администратору');
   }
 
   private async atomic<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -128,7 +129,7 @@ export class CashManagementService {
   }
 
   transferMonthlyRevenue(dto: TransferMonthlyRevenueDto, user: AuthUser) {
-    if (user.role !== Role.ADMIN && user.role !== Role.MANAGER) throw new ForbiddenException('Требуется доступ к управлению кассой');
+    if (!isAdministrativeRole(user.role) && user.role !== Role.MANAGER) throw new ForbiddenException('Требуется доступ к управлению кассой');
     const fingerprint = JSON.stringify([dto.year, dto.month, dto.cashboxType, dto.changeToKeep ?? null, dto.transferBank, dto.cashAmount, dto.bankAmount,
       ...(dto.transferBankAccount === undefined && dto.bankAccountAmount === undefined ? [] : [dto.transferBankAccount, dto.bankAccountAmount])]);
     return this.atomic(async tx => {

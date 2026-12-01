@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { useLocation } from 'react-router-dom'
 import { usePermissions as useModules, moduleForResource } from '../../modulePermissions'
 import { usePermissions } from '@refinedev/core'
@@ -11,6 +12,6 @@ export function useCatalogPermissions(resource?: string) {
   const { pathname } = useLocation()
   const resourceName = resource ?? pathname.split('/')[1]
   const module = moduleForResource(resourceName) ?? (resourceName === 'horses' ? 'STABLES' : resourceName === 'trainers' ? 'SCHEDULE' : undefined)
-  return { role, isLoading: isLoading || resource === 'horse-health-logs' && access.loading, canManage: (!module || modules.canWrite(module)) && (resource === 'horse-health-logs' ? access.permissions.healthWrite : role === 'ADMIN' || role === 'MANAGER') }
+  return { role, isLoading: isLoading || resource === 'horse-health-logs' && access.loading, canManage: (!module || modules.canWrite(module)) && (resource === 'horse-health-logs' ? access.permissions.healthWrite : isAdministrativeRole(role) || role === 'MANAGER') }
 }
 

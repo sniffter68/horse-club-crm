@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { isAccrualPeriodClosed } from '../payments/payroll-period';
 import { lessonPay, type TrainerPay } from './trainer-pay';
 import { hash } from 'bcrypt';
@@ -41,7 +42,7 @@ export function payrollAmounts(shiftsCount: number, profile: Pick<StaffProfile, 
 @Injectable()
 export class StaffService {
   constructor(private readonly prisma: PrismaService, private readonly identity: VkIdentityService = new VkIdentityService(prisma)) {}
-  private manage(user: AuthUser) { if (user.role !== Role.ADMIN && user.role !== Role.MANAGER && user.role !== Role.OWNER) throw new ForbiddenException('Доступно администратору и менеджеру'); }
+  private manage(user: AuthUser) { if (!isAdministrativeRole(user.role) && user.role !== Role.MANAGER) throw new ForbiddenException('Доступно администратору и менеджеру'); }
   private async atomic<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try { return await this.prisma.$transaction(work, { isolationLevel: 'Serializable' }); }
@@ -56,7 +57,7 @@ export class StaffService {
     }
   }
   private async scope(tx: Prisma.TransactionClient, user: AuthUser, staffId?: string) {
-    if (user.role === Role.OWNER || user.role === Role.ADMIN || user.role === Role.MANAGER) return staffId;
+    if (isAdministrativeRole(user.role) || user.role === Role.MANAGER) return staffId;
     const own = await tx.staffProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
     if (staffId && staffId !== own?.id) throw new ForbiddenException('Чужие начисления и график недоступны');
     return own?.id ?? '00000000-0000-0000-0000-000000000000';
@@ -73,14 +74,14 @@ export class StaffService {
   }
   candidates(user: AuthUser) {
     this.manage(user);
-    return this.prisma.user.findMany({ where: { staffProfile: null, role: { notIn: user.role === Role.ADMIN ? [Role.OWNER] : [Role.ADMIN, Role.OWNER] } }, select: { id: true, role: true, email: true, crmAccess: true, vkId: true, trainer: { select: { id: true, fullName: true, name: true, phone: true, isPublic: true, imageUrl: true, description: true, payScheme: true, fixedPay: true, commissionPercent: true, allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true } } }, orderBy: { email: 'asc' }, take: 500 });
+    return this.prisma.user.findMany({ where: { staffProfile: null, role: { notIn: isAdministrativeRole(user.role) ? [Role.OWNER] : [Role.ADMIN, Role.OWNER] } }, select: { id: true, role: true, email: true, crmAccess: true, vkId: true, trainer: { select: { id: true, fullName: true, name: true, phone: true, isPublic: true, imageUrl: true, description: true, payScheme: true, fixedPay: true, commissionPercent: true, allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true } } }, orderBy: { email: 'asc' }, take: 500 });
   }
   async saveProfile(dto: StaffProfileDto | UpdateStaffProfileDto, user: AuthUser, id?: string) {
     this.manage(user);
     if (id && dto.userId !== undefined) throw new BadRequestException('Привязку учетной записи изменить нельзя');
     if (['fullName', 'roleTitle', 'position', 'role', 'email', 'isActive', 'createCrmAccess', 'hasCrmAccess', 'isPublic', 'payScheme', 'commissionPercent', 'fixedPay', 'allowIndividual', 'allowGroup', 'allowWalk', 'allowSpecial'].some(key => (dto as Record<string, unknown>)[key] === null)) throw new BadRequestException('Обязательные поля не могут быть null');
     if (dto.role === Role.OWNER) throw new ForbiddenException('Роль владельца назначается при развёртывании');
-    if (dto.role === Role.ADMIN && user.role !== Role.ADMIN) throw new ForbiddenException('Назначать администратора может только администратор');
+    if (dto.role === Role.ADMIN && !isAdministrativeRole(user.role)) throw new ForbiddenException('Назначать администратора может только администратор');
     const { hasCrmAccess, isPublic, imageUrl, description, payScheme, commissionPercent, fixedPay, vkId, vkScreenName, email, role, position, createCrmAccess: legacyAccess, temporaryPassword, trainerId: selectedTrainerId, allowIndividual, allowGroup, allowWalk, allowSpecial, ...profile } = dto;
     if (hasCrmAccess !== undefined && legacyAccess !== undefined && hasCrmAccess !== legacyAccess) throw new BadRequestException('Противоречивые настройки доступа');
     const createCrmAccess = hasCrmAccess ?? legacyAccess;
@@ -97,7 +98,7 @@ export class StaffService {
       let account = previous || dto.userId ? await tx.user.findUnique({ where: { id: previous?.userId ?? dto.userId } }) : null;
       if ((previous || dto.userId) && !account) throw new BadRequestException('Учетная запись не найдена');
       if (account?.role === Role.OWNER) throw new ForbiddenException('Учётная запись владельца управляется при развёртывании');
-      if (account?.role === Role.ADMIN && user.role !== Role.ADMIN) throw new ForbiddenException('Изменять администратора может только администратор');
+      if (account?.role === Role.ADMIN && !isAdministrativeRole(user.role)) throw new ForbiddenException('Изменять администратора может только администратор');
       if (account?.id === user.id && (role && role !== account.role || dto.isActive === false || createCrmAccess === false)) throw new BadRequestException('Нельзя отключить собственный доступ');
       if (!account) account = await tx.user.create({ data: { email: email?.trim().toLowerCase() ?? `staff-${randomUUID()}@staff.invalid`, passwordHash: passwordHash ?? await hash(randomUUID(), BCRYPT_ROUNDS), role: role!, crmAccess: access } });
       if (account.crmAccess === false && account.email.endsWith('@staff.invalid') && createCrmAccess && !passwordHash) throw new BadRequestException('Укажите временный пароль для включения доступа');
@@ -162,7 +163,7 @@ export class StaffService {
       const own = await tx.staffProfile.findUnique({ where: { userId: user.id } });
       const targetId = staffId ?? own?.id;
       if (!targetId) throw new BadRequestException('Профиль сотрудника не найден');
-      if (targetId !== own?.id && user.role !== Role.ADMIN) throw new ForbiddenException('Чужую смену может менять только администратор');
+      if (targetId !== own?.id && !isAdministrativeRole(user.role)) throw new ForbiddenException('Чужую смену может менять только администратор');
       const staff = await tx.staffProfile.findUnique({ where: { id: targetId } });
       if (!staff?.isActive) throw new BadRequestException('Выберите активного сотрудника');
       const local = DateTime.fromJSDate(now, { zone: 'Europe/Moscow' });
@@ -193,7 +194,7 @@ export class StaffService {
     if (await tx.payrollCalculation.findFirst({ where: { staffId, isPaid: true, periodStart: { lte: end }, periodEnd: { gte: start } } })) throw new ConflictException('Период уже оплачен или пересекается с оплаченной ведомостью');
   }
   private async shiftUnlocked(tx: Prisma.TransactionClient, staffId: string, date: Date, user: AuthUser, force = false) {
-    if (force && user.role !== Role.ADMIN) throw new ForbiddenException('Принудительная корректировка доступна только администратору');
+    if (force && !isAdministrativeRole(user.role)) throw new ForbiddenException('Принудительная корректировка доступна только администратору');
     const paid = await tx.payrollCalculation.findMany({ where: { staffId, isPaid: true, periodStart: { lte: date }, periodEnd: { gte: date } } });
     if (paid.length && !force) throw new ConflictException('Дата смены входит в оплаченный период. Администратор может отменить оплату в списке ведомостей');
     // Explicit admin confirmation reopens the affected payrolls and reverses their expenses.
@@ -219,7 +220,7 @@ export class StaffService {
     });
   }
   reopenPayroll(id: string, user: AuthUser) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Отмена оплаты доступна только администратору');
+    if (!isAdministrativeRole(user.role)) throw new ForbiddenException('Отмена оплаты доступна только администратору');
     return this.atomic(tx => this.reopenPayrollInTransaction(tx, id, user));
   }
   private async reopenPayrollInTransaction(tx: Prisma.TransactionClient, id: string, user: AuthUser) {
@@ -269,7 +270,7 @@ export class StaffService {
   }
   changeShift(id: string, dto: UpdateShiftDto | null, user: AuthUser) {
     this.manage(user);
-    if (!dto && user.role !== Role.ADMIN) throw new ForbiddenException('Удаление доступно только администратору');
+    if (!dto && !isAdministrativeRole(user.role)) throw new ForbiddenException('Удаление доступно только администратору');
     if (dto && Object.values(dto).some(value => value === null)) throw new BadRequestException('Поля смены не могут быть null');
     return this.atomic(async tx => {
       const shift = await tx.workShift.findUnique({ where: { id } });

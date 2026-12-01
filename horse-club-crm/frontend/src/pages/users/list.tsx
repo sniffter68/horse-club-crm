@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../../administrativeRole'
 import { LiveSearch } from '../../components/LiveSearch'
 import { recordSuggestion } from '../../components/searchText'
 import { List, useTable } from '@refinedev/antd'
@@ -19,14 +20,14 @@ export function UserList() {
     onSearch: ({ q }) => [{ field: 'q', operator: 'contains', value: q?.trim() ?? '' }],
   })
   return <List title="Пользователи" canCreate={false}
-    headerButtons={role === 'ADMIN' ? <Link to="/users/new"><Button type="primary">Создать</Button></Link> : undefined}>
+    headerButtons={isAdministrativeRole(role) ? <Link to="/users/new"><Button type="primary">Создать</Button></Link> : undefined}>
     <Form noValidate {...searchFormProps} layout="inline" style={{ marginBottom: 20 }}><Form.Item name="q"><LiveSearch loading={tableQuery.isFetching} suggestions={(tableProps.dataSource ?? []).flatMap(row => { const item = recordSuggestion(row); return item ? [item] : [] })} placeholder="Поиск по email" onSearch={() => searchFormProps.form?.submit()} /></Form.Item><Button htmlType="submit">Найти</Button></Form>
     <ConfigurableTable<User> storageKey="horse_crm_users_columns_v1" {...tableProps} rowKey="id" columns={[
       { key: 'email', fixed: 'left', width: 230, dataIndex: 'email', title: 'Email', sorter: true },
       { key: 'role', align: 'center', width: 130, dataIndex: 'role', title: 'Роль', sorter: true, render: (value: Role) => <Tag color={roleColor[value]}>{value}</Tag> },
-      { key: 'telegram', width: 240, title: 'Telegram', render: (_: unknown, row: User) => <TelegramProfileLink id={row.id} name={row.email} kind="user" role={row.role === 'ADMIN' ? 'admin' : row.role === 'TRAINER' ? 'trainer' : 'staff'} telegramUserId={row.telegramUserId} telegramUsername={row.telegramUsername} readOnly={role !== 'ADMIN'} /> },
+      { key: 'telegram', width: 240, title: 'Telegram', render: (_: unknown, row: User) => <TelegramProfileLink id={row.id} name={row.email} kind="user" role={row.role === 'ADMIN' ? 'admin' : row.role === 'TRAINER' ? 'trainer' : 'staff'} telegramUserId={row.telegramUserId} telegramUsername={row.telegramUsername} readOnly={!isAdministrativeRole(role) || (row.role === 'OWNER' && role !== 'OWNER')} /> },
       { key: 'createdAt', width: 160, dataIndex: 'createdAt', title: 'Дата создания', sorter: true, render: (value: string) => new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) },
-      ...(role === 'ADMIN' ? [{ key: 'actions', fixed: 'right' as const, width: 230, title: 'Действия', render: (_: unknown, row: User) => <VkAdminRecipient id={row.id} name={row.email} vkId={row.vkId} vkUserId={row.vkUserId} /> }] : []),
+      ...(isAdministrativeRole(role) ? [{ key: 'actions', fixed: 'right' as const, width: 230, title: 'Действия', render: (_: unknown, row: User) => <VkAdminRecipient id={row.id} name={row.email} vkId={row.vkId} vkUserId={row.vkUserId} /> }] : []),
     ]} />
   </List>
 }

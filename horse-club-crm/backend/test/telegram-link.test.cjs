@@ -66,6 +66,21 @@ test('save rejects duplicate usernames/IDs, archived clients, inactive staff and
   await assert.rejects(f.service.unlink('user', id, { ...actor, role: 'MANAGER' }), status(403));
 });
 
+test('OWNER can manage administrator links and only an OWNER can change an owner link', async () => {
+  const f = fixture();
+  const owner = { ...actor, role: 'OWNER' };
+  f.users[0].role = 'ADMIN';
+  await f.service.save('user', id, owner, '43');
+  assert.equal(f.users[0].telegramUserId, '43');
+  f.users[0].role = 'OWNER';
+  for (const role of ['ADMIN', 'MANAGER']) {
+    await assert.rejects(f.service.save('user', id, { ...actor, role }, '44'), status(403));
+    await assert.rejects(f.service.unlink('user', id, { ...actor, role }), status(403));
+  }
+  await f.service.unlink('user', id, owner);
+  assert.equal(f.users[0].telegramUserId, null);
+});
+
 test('automatic binding is case insensitive, idempotent, supports both entity types and never replaces IDs', async () => {
   const f = fixture();
   await f.service.save('client', id, actor, '@anna_user');

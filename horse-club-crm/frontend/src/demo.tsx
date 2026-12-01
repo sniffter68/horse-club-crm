@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from './administrativeRole'
 import { useRef, useState } from 'react'
 import { Alert, Button, Modal, Space, Tag, Typography } from 'antd'
 import { API_URL, httpClient, toHttpError } from './httpClient'
@@ -30,7 +31,7 @@ export function DemoBanner() {
   }
   return <><div className="demo-banner" role="region" aria-label="Демо-стенд">
     <Space size={8}><Tag className="crm-tag crm-tag--accent">Демо-стенд</Tag><Typography.Text>КСК «Серебряная Подкова»</Typography.Text></Space>
-    {(role === 'ADMIN' || role === 'MANAGER') && permissions.canWrite('CASHBOX') &&
+    {(isAdministrativeRole(role) || role === 'MANAGER') && permissions.canWrite('CASHBOX') &&
       <Button size="small" aria-label="Сбросить данные" aria-busy={busy} onClick={() => { setError(undefined); setOpen(true) }} loading={busy}>Сбросить данные</Button>}
   </div>
     <Modal open={open} title="Сбросить данные демо-стенда?" closable={!busy} maskClosable={!busy} keyboard={!busy}

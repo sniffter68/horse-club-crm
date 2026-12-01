@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../administrativeRole'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Space, Spin } from 'antd'
 import { Link } from 'react-router-dom'
@@ -16,7 +17,7 @@ interface CashboxSummary {
 export function CashboxHeaderWidget() {
   const permissions = usePermissions()
   const role = getIdentity()?.role
-  const allowed = permissions.canRead('CASHBOX') && (role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER')
+  const allowed = permissions.canRead('CASHBOX') && (isAdministrativeRole(role) || role === 'MANAGER')
   const [data, setData] = useState<CashboxSummary>()
   const [error, setError] = useState<string>()
   const [revision, retry] = useState(0)

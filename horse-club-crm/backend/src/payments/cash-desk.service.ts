@@ -1,3 +1,4 @@
+import { isAdministrativeRole } from '../auth/administrative-role';
 import { receiptAmounts } from './payment-channels';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
@@ -78,7 +79,7 @@ export class CashDeskService {
             booking.payments.reduce((sum, payment) => sum.plus(payment.amount), new Prisma.Decimal(0)));
           if (dto.lessonCost != null) {
             const user = await tx.user.findUniqueOrThrow({ where: { id: cashierId }, select: { role: true, email: true } });
-            if (user.role !== 'ADMIN') {
+            if (!isAdministrativeRole(user.role)) {
               const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: user.role, module: 'SCHEDULE' } } });
               if ((permission?.accessLevel ?? defaultModuleAccess(user.role, 'SCHEDULE')) !== 'FULL') throw new ForbiddenException('Для изменения стоимости нужен полный доступ к расписанию');
             }
