@@ -11,6 +11,7 @@ const decimal = value => new Prisma.Decimal(value ?? 0);
 
 function harness({ enabled = true, failLedger = false, role = 'ADMIN', cost = 1500, isPerPerson = false } = {}) {
   let state = { lesson: null, payments: [], ledger: [] };
+  const periodChecks = [];
   let serial = Promise.resolve();
   const prisma = { $transaction: (work, options) => {
     assert.equal(options.isolationLevel, 'Serializable');
@@ -18,7 +19,9 @@ function harness({ enabled = true, failLedger = false, role = 'ADMIN', cost = 15
       // Keep real Decimal values and isolate every mutable row until commit.
       const draft = { ...state, lesson: state.lesson && { ...state.lesson, bookings: state.lesson.bookings.map(b => ({ ...b })) }, payments: [...state.payments], ledger: [...state.ledger] };
       const details = () => ({ ...draft.lesson, bookings: draft.lesson.bookings.map(b => ({ ...b, payments: draft.payments.filter(p => p.bookingId === b.id && p.status === 'PAID') })) });
-      const tx = { cashAuditLog: { create: async ({ data }) => data },
+      const tx = {
+        $queryRaw: async (sql, at) => { if (sql.join('').includes('assert_financial_period_open')) periodChecks.push(at); return []; },
+        cashAuditLog: { create: async ({ data }) => data },
         user: { findMany: async () => [] },
         service: { findUnique: async () => ({ id: 'service', isPerPerson, durationMinutes: 60, price: cost, maxCapacity: 1, allowMembership: true, name: 'Тренировка' }) },
         clubSchedule: { findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [] }) },
@@ -53,7 +56,7 @@ function harness({ enabled = true, failLedger = false, role = 'ADMIN', cost = 15
   const create = (prepaymentAmount = 500, extra = {}) => service.createLesson({ trainerId: 'trainer', serviceId: 'service', clientId: 'client',
     startTime: '2026-10-20T10:00:00Z', cost, prepaymentAmount, prepaymentMethod: 'CASH', ...extra }, undefined, { ...actor, role });
   const complete = (payment = { payRemaining: true, paymentMethod: 'CARD' }) => service.updateLessonStatus('lesson', 'COMPLETED', payment, { ...actor, role });
-  return { create, complete, service, state: () => state };
+  return { create, complete, service, periodChecks, state: () => state };
 }
 
 for (const paymentMethod of ['CASH', 'CARD']) test(`replacement before ${paymentMethod} payment accrues to current trainer and locks replacements`, async () => {
@@ -215,4 +218,16 @@ test('excursions cannot charge an organizer membership or accept multiple payers
   await assert.rejects(h.create(0, { cost: undefined, membershipId: 'membership' }));
   await assert.rejects(h.create(0, { cost: undefined, clientId: undefined, participants: [{ clientId: 'a' }, { clientId: 'b' }] }));
   assert.equal(h.state().lesson, null);
+});
+
+for (const status of ['COMPLETED', 'NO_SHOW']) test(`${status} checks the December start of a lesson booked in November`, async () => {
+  const h = harness();
+  const startTime = '2026-12-01T11:30:00+03:00';
+  await h.create(0, { startTime });
+  h.state().lesson.createdAt = new Date('2026-11-25T10:00:00Z');
+  h.state().payments.push({ bookingId: 'booking-0', status: 'PENDING', createdAt: h.state().lesson.createdAt, amount: decimal(1500) });
+  await h.service.updateLessonStatus('lesson', status, status === 'COMPLETED' ? { payRemaining: true, paymentMethod: 'CASH' } : {}, actor);
+  assert.deepEqual(h.periodChecks, [new Date(startTime)]);
+  assert.equal(h.state().lesson.status, status);
+  if (status === 'COMPLETED') assert.equal(h.state().payments.find(row => row.status === 'PAID').amount.toString(), '1500');
 });

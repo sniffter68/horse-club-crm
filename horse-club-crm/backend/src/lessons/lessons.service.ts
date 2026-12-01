@@ -765,6 +765,10 @@ export class LessonsService {
         );
       }
 
+      if (newStatus === LessonStatus.COMPLETED || newStatus === LessonStatus.NO_SHOW) {
+        await tx.$queryRaw`SELECT assert_financial_period_open(${lesson.startTime}::timestamptz)::text`;
+      }
+
       // Один абонемент может быть указан в нескольких bookings одного урока.
       // Дедупликация не допускает второго списания, а сортировка задаёт единый
       // порядок advisory-lock и предотвращает взаимные блокировки.

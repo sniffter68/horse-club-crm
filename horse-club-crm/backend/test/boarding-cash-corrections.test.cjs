@@ -12,19 +12,21 @@ const actor = { id: 'actor', email: 'qa@test' };
 
 test('boarding balances separate cash, bank, legacy methods and refunds', async () => {
   const balances = await boardingCashBalances({
-    payment: { groupBy: async args => { assert.deepEqual(args.where.boardingContractId, { not: null }); return [
-      { method: 'CASH', _sum: { amount: decimal(100) } }, { method: 'TRANSFER', _sum: { amount: decimal(200) } },
-      { method: 'CARD', _sum: { amount: decimal(50) } }, { method: 'UNSPECIFIED', _sum: { amount: decimal(5) } }]; } },
-    expense: { groupBy: async args => { assert.equal(args.where.OR[0].cashboxType, 'BOARDING'); return [
-      { paymentMethod: 'CASH', _sum: { amount: decimal(20) } }, { paymentMethod: 'CARD', _sum: { amount: decimal(30) } }]; } },
+    $queryRaw: async (sql, movements) => {
+      assert.match(sql.join(''), /cashbox = 'BOARDING'/);
+      assert.match(movements.sql, /"refundPaymentId"/);
+      assert.match(movements.sql, /COALESCE\("netAmount", amount\)/);
+      return [{ method: 'CASH', balance: decimal(80) }, { method: 'CARD', balance: decimal(220) },
+        { method: 'BANK_ACCOUNT', balance: decimal(1964) }, { method: 'UNSPECIFIED', balance: decimal(5) }];
+    },
   });
-  assert.equal(String(balances.cash), '80'); assert.equal(String(balances.card), '220'); assert.equal(String(balances.bank), '0'); assert.equal(String(balances.total), '305');
+  assert.equal(String(balances.cash), '80'); assert.equal(String(balances.card), '220'); assert.equal(String(balances.bank), '1964'); assert.equal(String(balances.total), '2269');
 });
 
 for (const method of ['CASH', 'CARD']) test(`boarding ${method} expense rejects overdraft and records audit on success`, async () => {
   const writes = [];
   const tx = { cashShift: { findFirst: async () => null },
-    payment: { groupBy: async () => [{ method: method === 'CASH' ? 'CASH' : 'TRANSFER', _sum: { amount: decimal(100) } }] },
+    $queryRaw: async () => [{ method, balance: decimal(100) }],
     expense: { groupBy: async () => [], create: async args => { writes.push(args.data); return { ...args.data, id: 'expense' }; } },
     cashAuditLog: { create: async args => { writes.push(args.data); } },
   };

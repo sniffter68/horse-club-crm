@@ -56,6 +56,8 @@ export class CashDeskService {
         }
         return previous;
       }
+      const paidAt = new Date();
+      await tx.$queryRaw`SELECT assert_financial_period_open(${paidAt}::timestamptz)::text`;
       if (!await tx.client.findUnique({ where: { id: dto.clientId } })) throw new NotFoundException('Клиент не найден');
       if (dto.serviceId && !await tx.service.findUnique({ where: { id: dto.serviceId } })) throw new NotFoundException('Услуга не найдена');
       let pendingId: string | undefined;
@@ -124,7 +126,7 @@ export class CashDeskService {
         cashGiven: dto.cashGiven === undefined ? null : new Prisma.Decimal(dto.cashGiven),
         cashChange: change, cashierId, shiftId: shift?.id ?? null, serviceId: dto.serviceId ?? null, serviceType: dto.serviceType ?? null,
         notes: dto.notes?.trim() || null, description: dto.notes?.trim() || null, requestId,
-        status: 'PAID' as const, paidAt: new Date(),
+        status: 'PAID' as const, paidAt,
       };
       const payment = pendingId && !lessonSettlement && !frozenBooking
         ? await tx.payment.update({ where: { id: pendingId }, data, include })

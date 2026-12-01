@@ -64,3 +64,31 @@ test('dashboard and cash desk share current club balances regardless of period, 
   assert.equal(currentFilters[0][1].OR[0].paidAt.lt, now);
   for (const [, where] of currentFilters.slice(1)) assert.ok(where.OR[0].paidAt.lt >= now);
 });
+
+test('December owner transfer reduces the real boarding cash balance but leaves turnover and operation count at zero', async t => {
+  const now = new Date('2026-12-01T12:15:00+03:00');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const retained = new Prisma.Decimal(32500), transfer = new Prisma.Decimal(112000);
+  const tx = {
+    $queryRaw: async (sql, movements, ...dates) => {
+      const query = sql.join('');
+      assert.match(movements.sql, /e\."isEncashment"/);
+      if (query.includes('GROUP BY cashbox, method')) {
+        const monthStart = new Date('2026-11-30T21:00:00Z');
+        assert.equal(dates[0].getTime(), monthStart.getTime());
+        assert.match(query, /SUM\(amount\) FILTER \(WHERE at >=\s+AND NOT encashment\) AS net/);
+        assert.match(query, /COUNT\(\*\) FILTER \(WHERE at >=\s+AND NOT encashment\) AS count/);
+        return [{ cashbox: 'BOARDING', method: 'CASH', net: null, count: 0n, opening: retained.plus(transfer), transfers: transfer }];
+      }
+      return [{ cashbox: 'BOARDING', balance: retained, count: 2n }];
+    },
+    payment: { groupBy: async () => [{ method: 'CASH', _sum: { amount: retained.plus(transfer) }, _count: { _all: 1 } }] },
+    expense: { groupBy: async () => [{ paymentMethod: 'CASH', _sum: { amount: transfer } }] },
+  };
+  const result = await new CashboxService({ $transaction: work => work(tx) }).summary();
+  assert.deepEqual(result.monthlyActivity.boarding, { net: '0.00', operationsCount: 0 });
+  assert.equal(result.monthlyActivity.cash.opening, '144500.00');
+  assert.equal(result.monthlyActivity.cash.transfers, '112000.00');
+  assert.equal(result.balanceCash, '32500.00');
+  assert.equal(result.boardingBalance, 32500);
+});

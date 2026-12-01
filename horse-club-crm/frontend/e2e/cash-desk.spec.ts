@@ -158,6 +158,13 @@ for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain
   await expect(cards.nth(1)).toContainText(/1\s100\s000,00/)
   await expect(page.getByTestId('header-cash')).toHaveText(await cards.first().locator('.ant-statistic-content').innerText())
   await expect(page.getByTestId('header-bank')).toHaveText(/150\s000,00/)
+  const funds = page.locator('.cashbox-header-funds')
+  await expect(funds).toContainText('Карта владельца')
+  await expect(funds).toContainText('Расчётный счёт')
+  const bounds = await funds.boundingBox()
+  const mainBounds = await page.locator('.crm-main').boundingBox()
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(mainBounds!.y + 1)
+  await expect(funds).toHaveCSS('padding-bottom', '4px')
   for (const label of ['Вчера', 'Текущая неделя', 'Текущий месяц', 'Текущая смена', 'Сегодня']) {
     await Promise.all([
       page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/finance/summary') && response.ok()),

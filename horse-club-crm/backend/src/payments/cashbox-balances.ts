@@ -2,19 +2,19 @@ import { paymentChannelSql, type CashChannel } from './payment-channels';
 import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 
-const movements = Prisma.sql`
+export const cashboxMovements = Prisma.sql`
   SELECT CASE WHEN "boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END AS cashbox,
-    ${paymentChannelSql(Prisma.sql`method::text`)} AS method, COALESCE("paidAt", "createdAt") AS at, COALESCE("netAmount", amount) AS amount, false AS encashment
+    ${paymentChannelSql(Prisma.sql`method::text`)} AS method, COALESCE("paidAt", "createdAt") AS at, COALESCE("netAmount", amount) AS amount, false AS encashment, true AS incoming
   FROM "Payment" WHERE status = 'PAID' AND "archivedAt" IS NULL
   UNION ALL
   SELECT CASE WHEN p."boardingContractId" IS NOT NULL THEN 'BOARDING' ELSE e."cashboxType" END,
-    e."paymentMethod"::text, e.date, -e.amount, e."isEncashment"
+    e."paymentMethod"::text, e.date, -e.amount, e."isEncashment", false
   FROM "Expense" e LEFT JOIN "Payment" p ON p.id = e."refundPaymentId"
   WHERE e."archivedAt" IS NULL AND e."cancelledAt" IS NULL`;
 
 export async function cashboxBalances(tx: Prisma.TransactionClient, asOf: Date) {
   const rows = await tx.$queryRaw<Array<{ cashbox: string; balance: Prisma.Decimal; count: bigint }>>`
-    WITH movements AS (${movements})
+    WITH movements AS (${cashboxMovements})
     SELECT cashbox, SUM(amount) AS balance, COUNT(*) AS count FROM movements WHERE at < ${asOf} GROUP BY cashbox`;
   const main = rows.find(row => row.cashbox === 'MAIN'), boarding = rows.find(row => row.cashbox === 'BOARDING');
   return { mainBalance: new Prisma.Decimal(main?.balance ?? 0).toFixed(2), boardingBalance: new Prisma.Decimal(boarding?.balance ?? 0).toFixed(2),
@@ -25,9 +25,9 @@ export async function monthlyCashActivity(tx: Prisma.TransactionClient, asOf: Da
   const start = DateTime.fromJSDate(asOf, { zone: 'Europe/Moscow' }).startOf('month').toJSDate();
   const rows = await tx.$queryRaw<Array<{ cashbox: string; method: string; net: Prisma.Decimal | null; count: bigint;
     opening: Prisma.Decimal | null; transfers: Prisma.Decimal | null }>>`
-    WITH movements AS (${movements})
+    WITH movements AS (${cashboxMovements})
     SELECT cashbox, method, SUM(amount) FILTER (WHERE at >= ${start} AND NOT encashment) AS net,
-      COUNT(*) FILTER (WHERE at >= ${start}) AS count,
+      COUNT(*) FILTER (WHERE at >= ${start} AND NOT encashment) AS count,
       SUM(amount) FILTER (WHERE at < ${start}) AS opening,
       SUM(-amount) FILTER (WHERE at >= ${start} AND encashment) AS transfers
     FROM movements WHERE at < ${asOf} GROUP BY cashbox, method`;
@@ -46,7 +46,7 @@ export async function monthlyCashActivity(tx: Prisma.TransactionClient, asOf: Da
 
 export async function cashboxChannelBalance(tx: Prisma.TransactionClient, cashbox: string, method: CashChannel, asOf: Date) {
   const [row] = await tx.$queryRaw<Array<{ balance: Prisma.Decimal }>>`
-    WITH movements AS (${movements}) SELECT COALESCE(SUM(amount), 0) AS balance FROM movements
+    WITH movements AS (${cashboxMovements}) SELECT COALESCE(SUM(amount), 0) AS balance FROM movements
     WHERE cashbox = ${cashbox} AND at <= ${asOf}
       AND method = ${method}`;
   return row?.balance ?? new Prisma.Decimal(0);

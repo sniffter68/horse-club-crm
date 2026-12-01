@@ -28,11 +28,11 @@ test('summary counts cash as receipt amount, aggregates all noncash and exact to
   assert.equal(aggregatePaymentMethods([]).totalRevenue.toString(), '0');
 });
 function fixture({ booking, membership, previous = null, pending = null, failLedger = false } = {}) {
-  const calls = [];
+  const calls = [], periodChecks = [];
   const tx = {
     clubPaymentSettings: { findUnique: async () => ({ enableCash: true, enableCardTransfer: true, enableTerminal: true, enableBankAccount: true, terminalAcquiringPercent: 0 }) },
     cashAuditLog: { create: async args => calls.push(['audit', args]) },
-    $queryRaw: async () => [],
+    $queryRaw: async (sql, at) => { if (sql.join('').includes('assert_financial_period_open')) periodChecks.push(at); return []; },
     client: { findUnique: async () => ({ id: 'c1' }) },
     cashShift: { findFirst: async () => ({ id: 'shift1' }) },
     booking: { findUnique: async () => booking, update: async args => calls.push(['booking', args]) },
@@ -46,7 +46,7 @@ function fixture({ booking, membership, previous = null, pending = null, failLed
     ledgerTransaction: { create: async args => { if (failLedger) throw new Error('ledger failed'); calls.push(['ledger', args]); } },
   };
   const prisma = { $transaction: async (fn, options) => { assert.equal(options.isolationLevel, 'Serializable'); return fn(tx); } };
-  return { service: new CashDeskService(prisma), calls };
+  return { service: new CashDeskService(prisma), calls, periodChecks };
 }
 const dto = { clientId: 'c1', amount: 1200.1, method: 'CASH', cashGiven: 2000, requestId: 'request1' };
 test('cash payment links receipt, cashier, shift and purchase in one transaction', async () => {
@@ -61,6 +61,18 @@ test('payment settles existing pending charge and marks booking paid', async () 
   const result = await service.pay({ ...dto, bookingId: 'b1' }, 'u1');
   assert.equal(result.id, 'pending1'); assert.equal(calls.some(([name]) => name === 'payment'), false);
   assert.equal(calls.find(([name]) => name === 'booking')[1].data.isPaid, true);
+});
+
+test('checkout uses the December receipt date for a scheduled charge created in closed November', async t => {
+  const now = new Date('2026-12-01T12:15:00+03:00');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const booking = { id: 'b1', clientId: 'c1', isPaid: false, status: 'scheduled', transactions: [], startTime: new Date('2026-12-01T11:30:00+03:00') };
+  const pending = { id: 'pending', createdAt: new Date('2026-11-19T14:00:00+03:00') };
+  const { service, periodChecks, calls } = fixture({ booking, pending });
+  const receipt = await service.pay({ ...dto, bookingId: booking.id }, 'u1');
+  assert.deepEqual(periodChecks, [now]);
+  assert.deepEqual(receipt.paidAt, now);
+  assert.equal(calls.find(([kind]) => kind === 'settle')[1].data.createdAt, undefined);
 });
 
 test('lesson balance can be collected after prepayment without overwriting the pending charge', async () => {

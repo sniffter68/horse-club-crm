@@ -1,24 +1,15 @@
-import { paymentChannelSql } from './payment-channels';
+import { cashboxMovements } from './cashbox-balances';
 import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 
 // Persist balances, never synthetic receipts: the ledger continues into the next month.
 export async function cashboxClosingChannels(tx: Prisma.TransactionClient, start: Date, end: Date) {
   const cashboxes = await tx.$queryRaw<Array<{ cashbox: string; method: string; opening: Prisma.Decimal; income: Prisma.Decimal; expense: Prisma.Decimal }>>`
-    WITH movements AS (
-      SELECT CASE WHEN "boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END AS cashbox,
-        ${paymentChannelSql(Prisma.sql`method::text`)} AS method,
-        COALESCE("paidAt", "createdAt") AS at, COALESCE("netAmount", amount) AS income, 0::numeric AS expense
-      FROM "Payment" WHERE status = 'PAID' AND "archivedAt" IS NULL
-      UNION ALL
-      SELECT CASE WHEN p."boardingContractId" IS NOT NULL THEN 'BOARDING' ELSE e."cashboxType"::text END,
-        e."paymentMethod"::text, e.date, 0, e.amount
-      FROM "Expense" e LEFT JOIN "Payment" p ON p.id = e."refundPaymentId"
-      WHERE e."cancelledAt" IS NULL AND e."archivedAt" IS NULL
-    ) SELECT b.cashbox, c.method,
-      COALESCE(SUM(m.income-m.expense) FILTER (WHERE m.at < ${start}),0) AS opening,
-      COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start}),0) AS income,
-      COALESCE(SUM(m.expense) FILTER (WHERE m.at >= ${start}),0) AS expense
+    WITH movements AS (${cashboxMovements})
+    SELECT b.cashbox, c.method,
+      COALESCE(SUM(m.amount) FILTER (WHERE m.at < ${start}),0) AS opening,
+      COALESCE(SUM(m.amount) FILTER (WHERE m.at >= ${start} AND m.incoming),0) AS income,
+      COALESCE(SUM(-m.amount) FILTER (WHERE m.at >= ${start} AND NOT m.incoming),0) AS expense
     FROM (VALUES ('MAIN'),('BOARDING')) b(cashbox)
     CROSS JOIN (VALUES ('CASH'),('CARD'),('BANK_ACCOUNT'),('UNSPECIFIED')) c(method)
     LEFT JOIN movements m ON m.cashbox=b.cashbox AND m.method=c.method AND m.at < ${end}

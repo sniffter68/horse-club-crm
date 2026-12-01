@@ -11,6 +11,9 @@ const { TrainerPayoutService } = require('../dist/staff/trainer-payout.service')
 const { CashDeskService } = require('../dist/payments/cash-desk.service');
 const { CashManagementService } = require('../dist/payments/cash-management.service');
 const { refundService } = require('../dist/payments/service-refund');
+const { LessonsService } = require('../dist/lessons/lessons.service');
+const { CashboxService } = require('../dist/cashbox/cashbox.service');
+const { boardingCashBalances } = require('../dist/payments/boarding-cash-balances');
 const { FinanceService } = require('../dist/payments/finance.service');
 
 test('PostgreSQL: immutable month, cash channels, historical rollover and later salary settlement', {
@@ -49,6 +52,16 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
     const arena = await p.arena.create({ data: { name: 'Closing arena' } });
     const debtBooking = await p.booking.create({ data: { clientId: client.id, trainerId: trainer.id, horseId: horse.id, arenaId: arena.id, serviceType: 'dressage', startTime: at,
       endTime: new Date(+at + 3600000), status: 'completed', costAmount: 100 } });
+    const bookedInNovember = [];
+    for (const [index, mode] of ['checkout', 'completion', 'no-show'].entries()) {
+      const startTime = new Date(Date.parse('2026-12-01T11:30:00+03:00') + index * 3600000);
+      const endTime = new Date(+startTime + 3600000);
+      const upcoming = await p.lesson.create({ data: { trainerId: trainer.id, serviceId: service.id, startTime, endTime, cost: 2000, createdAt: at } });
+      const booking = await p.booking.create({ data: { clientId: client.id, trainerId: trainer.id, horseId: horse.id, arenaId: arena.id,
+        lessonId: upcoming.id, serviceType: 'dressage', startTime, endTime, costAmount: 2000, createdAt: at } });
+      const pending = await p.payment.create({ data: { clientId: client.id, bookingId: booking.id, amount: 2000, method: 'UNSPECIFIED', status: 'PENDING', createdAt: at } });
+      bookedInNovember.push({ mode, upcoming, booking, pending });
+    }
     const receiptsBefore = await p.payment.count();
     const monthly = new MonthlyClosingService(p), periods = new PeriodClosingService(p, monthly);
     const report = await monthly.close({ year: 2026, month: 11 }, actor.id);
@@ -146,12 +159,36 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       const range = { from: '2026-12-01', to: '2026-12-01', page: 1, pageSize: 20 };
       const transfers = await finance.journal({ ...range, operationType: 'ENCASHMENT' });
       assert.equal(transfers.total, 2);
+      const header = await new CashboxService(p).summary();
+      assert.deepEqual(header.monthlyActivity.boarding, { net: '0.00', operationsCount: 0 });
+      assert.equal(header.boardingBalance, 1000);
+      assert.equal((await boardingCashBalances(p)).total.toFixed(2), '1000.00');
       const operating = await finance.journal({ ...range, operationType: 'EXPENSE' });
       assert.equal((await finance.summary(range)).totalExpenses.toString(),
         String(operating.data.reduce((sum, expense) => sum + Number(expense.amount), 0)));
       const plan = await management.monthlyTransferStatus(dto);
       assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'BOARDING').map(row => [row.transferred, row.remaining]), [['1900.00', '1000.00'], ['4000.00', '0.00'], [null, '0.00']]);
       assert.deepEqual((await monthly.status(dto)).ledgerSnapshot, report.ledgerSnapshot);
+    });
+    await t.test('December checkout and attendance accept a pending charge created in closed November', async () => {
+      const desk = new CashDeskService(p);
+      const lessons = new LessonsService(p, {});
+      for (const { mode, upcoming, booking, pending } of bookedInNovember) {
+        if (mode === 'checkout') {
+          const receipt = await desk.pay({ clientId: client.id, bookingId: booking.id, amount: 2000, method: 'CASH', requestId: randomUUID() }, actor.id);
+          assert.equal(receipt.amount.toFixed(2), '2000.00');
+          assert.ok(receipt.paidAt >= new Date('2026-11-30T21:00:00Z'));
+        } else {
+          const status = mode === 'completion' ? 'COMPLETED' : 'NO_SHOW';
+          const changed = await lessons.updateLessonStatus(upcoming.id, status,
+            mode === 'completion' ? { payRemaining: true, paymentMethod: 'CASH' } : {}, actor);
+          assert.equal(changed.status, status);
+        }
+        const original = await p.payment.findUniqueOrThrow({ where: { id: pending.id } });
+        assert.deepEqual(original.createdAt, at);
+        assert.equal(original.status, mode === 'no-show' ? 'PENDING' : 'CANCELLED');
+      }
+      assert.deepEqual((await monthly.status({ year: 2026, month: 11 })).ledgerSnapshot, report.ledgerSnapshot);
     });
     await t.test('terminal deposit credits the client gross, journals net and refunds the gross from bank', async () => {
       const currentDeposit = await p.membership.create({ data: { clientId: client.id, type: 'deposit', title: 'Terminal deposit',

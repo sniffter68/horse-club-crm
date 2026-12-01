@@ -26,7 +26,7 @@ const project = (value, select) => Object.fromEntries(Object.entries(select).map
   option === true ? value[key] : Array.isArray(value[key]) ? value[key].map(item => project(item, option.select)) : value[key] == null ? null : project(value[key], option.select)]));
 function harness() {
   let lesson = row(), debits = 0, audit = [];
-  const tx = { user: { findUnique: async () => ({ ...actor, crmAccess: true, trainer: { isActive: true } }), findMany: async () => [] },
+  const tx = { $queryRaw: async () => [], user: { findUnique: async () => ({ ...actor, crmAccess: true, trainer: { isActive: true } }), findMany: async () => [] },
     lesson: { findUnique: async () => lesson, findUniqueOrThrow: async () => lesson,
       update: async ({ data }) => { Object.assign(lesson, data); return lesson; } },
     cashAuditLog: { create: async ({ data }) => { audit.push(data); } },

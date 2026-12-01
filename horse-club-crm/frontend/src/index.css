@@ -530,7 +530,7 @@ html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); borde
 .cashbox-breakdown { gap: 12px 24px !important; color: var(--crm-ink); }
 .cash-unknown-balance { white-space: normal; }
 .cashbox-breakdown strong, .cashbox-header-link strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cashbox-header-funds { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cashbox-header-funds { display: flex; flex-wrap: wrap; gap: 4px 8px; padding-block-end: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .cash-bank-details { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .cash-journal-filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(180px, 1fr)); gap: 24px; }
 @media (max-width: 1279px) {
@@ -713,7 +713,7 @@ html[data-theme='dark'] .dashboard-quick-actions .ant-btn-default { color: var(-
 .crm-main .ant-table-tbody .ant-avatar { width: 26px !important; height: 26px !important; line-height: 26px; font-size: 13px; }
 .clients-table .ant-btn.client-name { font-size: 14px; line-height: 24px; }
 @media (min-width: 1024px) {
-  .cash-desk-header { height: 44px; flex-wrap: nowrap; }
+  .cash-desk-header { flex-wrap: nowrap; }
   .cashbox-header-widget.ant-space { display: flex; flex: 1; gap: 8px !important; flex-wrap: nowrap; }
   .cashbox-header-link { white-space: nowrap; }
   .cashbox-header-funds { font-size: 11px; }

@@ -1,20 +1,12 @@
-import { aggregatePaymentMethods } from './cash-desk.math';
 import { Prisma } from '@prisma/client';
+import { cashboxMovements } from './cashbox-balances';
 
 export async function boardingCashBalances(tx: Prisma.TransactionClient, asOf = new Date()) {
-  const [income, expenses] = await Promise.all([
-    tx.payment.groupBy({ by: ['method'], where: { boardingContractId: { not: null }, archivedAt: null, status: 'PAID',
-      OR: [{ paidAt: { lte: asOf } }, { paidAt: null, createdAt: { lte: asOf } }] }, _sum: { amount: true, acquiringFee: true } }),
-    tx.expense.groupBy({ by: ['paymentMethod'], where: { archivedAt: null, cancelledAt: null, date: { lte: asOf },
-      OR: [{ cashboxType: 'BOARDING' }, { refundPayment: { boardingContractId: { not: null } } }] }, _sum: { amount: true } }),
-  ]);
-  const receipts = aggregatePaymentMethods(income.map(row => ({ ...row, _count: { _all: 0 } })));
-  let cash = receipts.totalCash, card = receipts.totalCard, bank = receipts.totalBankAccount;
-  const unspecified = receipts.totalUnspecified;
-  for (const row of expenses) {
-    if (row.paymentMethod === 'CASH') cash = cash.minus(row._sum.amount ?? 0);
-    else if (row.paymentMethod === 'CARD') card = card.minus(row._sum.amount ?? 0);
-    else bank = bank.minus(row._sum.amount ?? 0);
-  }
+  const rows = await tx.$queryRaw<Array<{ method: string; balance: Prisma.Decimal }>>`
+    WITH movements AS (${cashboxMovements})
+    SELECT method, SUM(amount) AS balance FROM movements
+    WHERE cashbox = 'BOARDING' AND at < ${asOf} GROUP BY method`;
+  const balance = (method: string) => new Prisma.Decimal(rows.find(row => row.method === method)?.balance ?? 0);
+  const cash = balance('CASH'), card = balance('CARD'), bank = balance('BANK_ACCOUNT'), unspecified = balance('UNSPECIFIED');
   return { cash, card, bank, unspecified, total: cash.plus(card).plus(bank).plus(unspecified) };
 }
