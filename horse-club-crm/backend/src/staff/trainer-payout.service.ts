@@ -12,6 +12,9 @@ import { payrollRange } from './staff.service';
 
 const zone = 'Europe/Moscow';
 const include = { trainer: { select: { id: true, name: true, fullName: true, commissionPercent: true } }, staff: { select: { fullName: true } } } satisfies Prisma.TrainerPayoutInclude;
+const completedLessons = ({ start, end }: ReturnType<typeof payrollRange>) =>
+  ({ deletedAt: null, status: 'COMPLETED', startTime: { gte: start, lt: end } } satisfies Prisma.LessonWhereInput);
+
 export function statementPeriod(dto: GenerateTrainerStatementDto) {
   const month = DateTime.fromISO(`${dto.month}-01`, { zone });
   if (!month.isValid || month.year < 2000) throw new BadRequestException('Некорректный месяц');
@@ -46,7 +49,7 @@ export class TrainerPayoutService {
     if (legacy) throw new ConflictException('Период уже оплачен в ведомости персонала');
     const paid = await tx.trainerPayout.findMany({ where: { OR: [{ trainerId }, { trainerId: null, staff: { user: { trainerId } } }], month: dto.month, status: 'PAID' } });
     if (paid.some(row => row.type === 'FINAL_SALARY' || (dto.type === 'ADVANCE' && row.periodStart <= range.periodEnd && row.periodEnd >= range.periodStart))) throw new ConflictException('Период уже оплачен');
-    const lessons = await tx.lesson.findMany({ where: { trainerId, deletedAt: null, status: 'COMPLETED', startTime: { gte: range.start, lt: range.end } },
+    const lessons = await tx.lesson.findMany({ where: { trainerId, ...completedLessons(range) },
       select: { id: true, startTime: true, service: { select: { name: true, price: true } } }, orderBy: [{ startTime: 'asc' }, { id: 'asc' }] });
     if (lessons.some(row => !row.service)) throw new ConflictException('У проведённого занятия не указана услуга');
     // Final salary carries forward paid advance lines without repricing them.
@@ -74,11 +77,27 @@ export class TrainerPayoutService {
   generate(dto: GenerateTrainerStatementDto, actor: { id: string; email: string }) {
     const range = statementPeriod(dto);
     return this.atomic(async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(6842026)::text`;
-      await tx.$queryRaw`SELECT assert_payroll_month_open(${range.periodStart}::date, ${range.periodEnd}::date)::text`;
+      if (await isAccrualPeriodClosed(tx, range.periodStart, range.periodEnd)) {
+        const saved = await tx.trainerPayout.findFirst({
+          where: {
+            month: dto.month, type: dto.type, periodStart: range.periodStart, periodEnd: range.periodEnd,
+            AND: [
+              ...(dto.trainerId ? [{ OR: [{ trainerId: dto.trainerId }, { trainerId: null, staff: { user: { trainerId: dto.trainerId } } }] }] : []),
+              ...(dto.staffId ? [{ OR: [{ staffId: dto.staffId }, { trainer: { user: { staffProfile: { id: dto.staffId } } } }] }] : []),
+            ],
+          },
+          select: { id: true },
+        });
+        throw new ConflictException({
+          code: 'TRAINER_STATEMENT_PERIOD_CLOSED',
+          message: saved
+            ? 'Финансовый период закрыт. Ведомости за выбранные даты уже сохранены и доступны в списке.'
+            : 'Финансовый период закрыт. За выбранные даты ведомость этого типа не была сохранена до закрытия.',
+        });
+      }
       const trainers = await tx.trainer.findMany({ where: { id: dto.trainerId, isActive: true,
         ...(dto.staffId ? { user: { staffProfile: { id: dto.staffId } } } : {}),
-        lessons: { some: { deletedAt: null, status: 'COMPLETED', startTime: { gte: range.start, lt: range.end } } } }, orderBy: { id: 'asc' } });
+        lessons: { some: completedLessons(range) } }, orderBy: { id: 'asc' } });
       const rows = [];
       for (const trainer of trainers) {
         const unresolved = await tx.trainerPayout.findFirst({ where: { trainerId: null, staff: { user: { trainerId: trainer.id } } } });

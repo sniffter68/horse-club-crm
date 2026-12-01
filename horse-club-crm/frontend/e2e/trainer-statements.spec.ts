@@ -1,6 +1,54 @@
 import { test, expect } from './fixtures'
 
 const id = '11111111-1111-4111-8111-111111111111'
+
+test('trainer statement uses URL dates and explains closed and empty periods', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T09:00:00Z'))
+  await page.addInitScript(() => {
+    localStorage.setItem('horsecrm.access_token', 'cookie-session')
+    localStorage.setItem('horsecrm.role', 'ADMIN')
+    localStorage.setItem('horsecrm.email', 'admin@test.local')
+  })
+  await page.route('**/api/finance/closed-periods', route => route.fulfill({ json: [{ from: '2026-11-01', to: '2026-12-01' }] }))
+  await page.route('**/api/payroll/statements?*', route => {
+    const month = new URL(route.request().url()).searchParams.get('month')
+    return route.fulfill({ json: month === '2026-11' ? [{
+      id, type: 'FINAL_SALARY', status: 'APPROVED', trainer: { name: 'Анна Иванова' },
+      periodStart: '2026-11-01', periodEnd: '2026-11-30', lessonBreakdown: [], lessonsCount: 1,
+      nominalBase: '1000', accrued: '300', advanceDeducted: '0', totalAmount: '300',
+    }] : [] })
+  })
+  const closedMessage = 'Финансовый период закрыт. Ведомости за выбранные даты уже сохранены и доступны в списке.'
+  await page.route('**/api/payroll/statements/generate', route => {
+    const body = route.request().postDataJSON() as { month: string; type: string; periodStart: string; periodEnd: string }
+    if (body.month === '2026-11') {
+      expect(body).toEqual({ month: '2026-11', type: 'FINAL_SALARY', periodStart: '2026-11-01', periodEnd: '2026-11-30' })
+      return route.fulfill({ status: 409, json: { code: 'TRAINER_STATEMENT_PERIOD_CLOSED', message: closedMessage } })
+    }
+    expect(body).toEqual({ month: '2026-12', type: 'ADVANCE', periodStart: '2026-12-01', periodEnd: '2026-12-15' })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/staff?tab=trainers&from=2026-11-01&to=2026-11-30')
+  await expect(page.getByRole('textbox', { name: 'Месяц ведомости' })).toHaveValue('2026-11')
+  await expect(page.getByText('Анна Иванова', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Выплатить из основной кассы' })).toBeEnabled()
+  const generate = page.getByRole('button', { name: 'Сформировать ведомость', exact: true })
+  await generate.click()
+  await expect(page.locator('.ant-message')).toContainText(closedMessage)
+  await expect(page.getByText('Анна Иванова', { exact: true })).toBeVisible()
+
+  const type = page.getByRole('combobox', { name: 'Тип ведомости' })
+  await type.press('ArrowDown')
+  await page.getByRole('option', { name: 'Аванс', exact: true }).click()
+  await expect(page).toHaveURL(/from=2026-11-01&to=2026-11-15&payoutType=ADVANCE/)
+  await page.goBack()
+  await expect(page.getByText('Анна Иванова', { exact: true })).toBeVisible()
+  await page.goto('/staff?tab=trainers&from=2026-12-01&to=2026-12-15')
+  await expect(page.getByRole('textbox', { name: 'Месяц ведомости' })).toHaveValue('2026-12')
+  await generate.click()
+  await expect(page.locator('.ant-message')).toContainText('нет проведённых занятий у активных тренеров')
+})
+
 for (const width of [1440, 390]) test(`advance, final and closing reconciliation at ${width}px`, async ({ page }, info) => {
   test.setTimeout(60000)
   await page.clock.setFixedTime(new Date('2026-11-20T09:00:00Z'))

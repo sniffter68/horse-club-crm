@@ -19,16 +19,17 @@ test('Moscow defaults: advance 1–15, final full month, invalid and cross-month
 function payrollFixture(initialRate = 30, scheme = {}) {
   let row, expenses = [], audit = [], paid = [], failAudit = false;
   let commissionPercent = initialRate;
-  let extraLessons = [];
+  let extraLessons = [], closed = false, eligible = true;
   const tx = {
-    $queryRaw: async () => [],
-    trainer: { findMany: async query => { assert.equal(query.where.isActive, true); assert.equal(query.where.lessons.some.status, 'COMPLETED'); return [{ id: 'trainer', commissionPercent: d(commissionPercent), ...scheme }]; } },
+    $queryRaw: async sql => sql.join('').includes('AS closed') ? [{ closed }] : [],
+    trainer: { findMany: async query => { assert.equal(query.where.isActive, true); assert.equal(query.where.lessons.some.status, 'COMPLETED'); return eligible ? [{ id: 'trainer', commissionPercent: d(commissionPercent), ...scheme }] : []; } },
     payrollCalculation: { findFirst: async () => null },
     lesson: { findMany: async query => { assert.equal(query.where.status, 'COMPLETED'); assert.equal(query.where.trainerId, 'trainer'); assert.equal(query.where.deletedAt, null); assert.equal(query.where.bookings, undefined); return [
       { id: 'lesson', startTime: new Date('2026-10-02T07:00Z'), service: { name: 'Урок', price: d('1000.50') }, costAmount: d(100) }, ...extraLessons,
     ]; } },
     trainerPayout: {
-      findFirst: async () => null,
+      findFirst: async ({ where }) => where.month === row?.month && where.type === row?.type
+        && +where.periodStart === +row?.periodStart && +where.periodEnd === +row?.periodEnd ? row : null,
       findUnique: async ({ where }) => where.trainerId_type_periodStart_periodEnd && row?.type !== where.trainerId_type_periodStart_periodEnd.type ? undefined : row, findMany: async () => paid,
       upsert: async ({ create }) => row = { id: 'statement', status: 'DRAFT', trainer: { name: 'Тренер' }, staff: null, ...create },
       update: async ({ data }) => { row = { ...row, ...data }; if (row.status === 'PAID') paid = [row]; return row; },
@@ -40,8 +41,38 @@ function payrollFixture(initialRate = 30, scheme = {}) {
     assert.equal(options.isolationLevel, 'Serializable'); const before = { row, expenses: [...expenses], audit: [...audit], paid: [...paid] };
     try { return await work(tx); } catch (error) { ({ row, expenses, audit, paid } = before); throw error; }
   } });
-  return { service, state: () => ({ row, expenses, audit }), fail: () => { failAudit = true; }, setPaid: rows => { paid = rows; }, setRate: value => { commissionPercent = value; }, setExtraLessons: rows => { extraLessons = rows; } };
+  return { service, state: () => ({ row, expenses, audit }), fail: () => { failAudit = true; }, setPaid: rows => { paid = rows; }, setRate: value => { commissionPercent = value; }, setExtraLessons: rows => { extraLessons = rows; },
+    close: () => { closed = true; }, withoutCompletedLessons: () => { eligible = false; } };
 }
+
+test('a closed period reports saved and missing statements without recalculating them', async () => {
+  const f = payrollFixture();
+  const dto = { type: 'FINAL_SALARY', month: '2026-11' };
+  const [saved] = await f.service.generate(dto, actor);
+  await f.service.transition(saved.id, false, actor);
+  f.close();
+  f.setRate(100);
+  await assert.rejects(() => f.service.generate(dto, actor), error => {
+    assert.equal(error.getStatus(), 409);
+    assert.equal(error.getResponse().code, 'TRAINER_STATEMENT_PERIOD_CLOSED');
+    assert.match(error.message, /уже сохранены и доступны в списке/);
+    return true;
+  });
+  await assert.rejects(() => f.service.generate({ ...dto, type: 'ADVANCE' }, actor), /не была сохранена/);
+  assert.equal(f.state().row.status, 'APPROVED');
+  assert.deepEqual(f.state().row.lessonBreakdown, saved.lessonBreakdown);
+  assert.equal(f.state().audit.length, 2);
+  const paid = await f.service.transition(saved.id, true, actor);
+  assert.equal(paid.totalAmount.toFixed(2), saved.totalAmount.toFixed(2));
+  assert.equal(f.state().expenses[0].date, paid.paidAt);
+});
+
+test('an open period without completed lessons generates zero rows', async () => {
+  const f = payrollFixture();
+  f.withoutCompletedLessons();
+  assert.deepEqual(await f.service.generate({ type: 'ADVANCE', month: '2026-12' }, actor), []);
+  assert.equal(f.state().row, undefined);
+});
 
 test('individual 0/30/100/fractional commissions use nominal price and freeze approved/paid snapshots', async () => {
   for (const [rate, expected] of [[0, '0.00'], [30, '300.15'], [100, '1000.50'], [33.33, '333.47']]) {

@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Card, Collapse, DatePicker, Empty, Modal, Select, Space, Tag, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { DateTime } from 'luxon'
+import { useSearchParams } from 'react-router-dom'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
+import { wasApiFailureNotified } from '../../apiFeedback'
 import { useFinancialPeriods } from '../../financialPeriods'
 import { isUuid } from '../../uuid'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
@@ -16,17 +18,41 @@ type Statement = { commissionPercent?: number | string; id: string; type: Payout
 const money = (value: string) => `${Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} руб.`
 const statuses = { DRAFT: 'Черновик', APPROVED: 'Утверждено', PAID: 'Выплачено' }
 const trainerName = (row: Statement) => row.trainer?.name || row.trainer?.fullName || row.staff?.fullName || 'Требуется привязка тренера'
+const lastDay = (month: string) => dayjs(`${month}-01`).endOf('month').format('YYYY-MM-DD')
+const validDate = (value: string | null) => value && DateTime.fromISO(value).toISODate() === value ? value : undefined
 
 export function TrainerStatements() {
   const financial = useFinancialPeriods()
   const modules = usePermissions()
   const writable = modules.canWrite('STAFF_PAYROLL')
   const { message } = App.useApp()
-  const [month, setMonth] = useState(() => DateTime.now().setZone('Europe/Moscow').toFormat('yyyy-MM'))
-  const [type, setType] = useState<PayoutType>('ADVANCE')
-  const [range, setRange] = useState<[string, string]>()
-  const from = range?.[0] ?? `${month}-01`
-  const to = range?.[1] ?? (type === 'ADVANCE' ? `${month}-15` : dayjs(`${month}-01`).endOf('month').format('YYYY-MM-DD'))
+  const [params, setParams] = useSearchParams()
+  const urlFrom = validDate(params.get('from'))
+  const urlTo = validDate(params.get('to'))
+  const month = (urlFrom ?? urlTo)?.slice(0, 7) ?? DateTime.now().setZone('Europe/Moscow').toFormat('yyyy-MM')
+  const monthStart = `${month}-01`
+  const monthEnd = lastDay(month)
+  const urlType = params.get('payoutType')
+  const type: PayoutType = urlType === 'FINAL_SALARY' || (urlType !== 'ADVANCE' && urlFrom === monthStart && urlTo === monthEnd)
+    ? 'FINAL_SALARY' : 'ADVANCE'
+  const validRange = urlFrom && urlTo && urlTo.startsWith(month) && urlFrom <= urlTo
+  const from = type === 'ADVANCE' && validRange ? urlFrom : monthStart
+  const to = type === 'FINAL_SALARY' ? monthEnd : validRange ? urlTo : `${month}-15`
+  useEffect(() => {
+    if (params.get('from') === from && params.get('to') === to && params.get('payoutType') === type) return
+    const next = new URLSearchParams(params)
+    next.set('from', from)
+    next.set('to', to)
+    next.set('payoutType', type)
+    setParams(next, { replace: true })
+  }, [params, from, to, type, setParams])
+  const selectPeriod = (nextMonth: string, nextType: PayoutType, start = `${nextMonth}-01`, end = nextType === 'ADVANCE' ? `${nextMonth}-15` : lastDay(nextMonth)) => {
+    const next = new URLSearchParams(params)
+    next.set('from', start)
+    next.set('to', end)
+    next.set('payoutType', nextType)
+    setParams(next)
+  }
   const [rows, setRows] = useState<Statement[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
@@ -52,6 +78,29 @@ export function TrainerStatements() {
     catch (cause) { setError(toHttpError(cause).message); throw cause }
     finally { lock.current = false; setBusy(false) }
   }
+  const generate = async () => {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    setError(undefined)
+    try {
+      const { data } = await httpClient.post<Statement[]>(`${API_URL}/payroll/statements/generate`, { month, type, periodStart: from, periodEnd: to })
+      if (data.length === 0) {
+        void message.warning('За выбранные даты нет проведённых занятий у активных тренеров. Ведомость не сформирована.')
+      } else {
+        refresh(value => value + 1)
+        void message.success('Ведомость обновлена')
+      }
+    } catch (cause) {
+      const failure = toHttpError(cause)
+      if (failure.code === 'TRAINER_STATEMENT_PERIOD_CLOSED') refresh(value => value + 1)
+      else setError(failure.message)
+      if (!wasApiFailureNotified(failure.message)) void message.error(failure.message)
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
   const transition = (row: Statement, pay: boolean) => { setConfirmationError(undefined); setConfirmation({ row, pay }) }
   const confirm = async () => {
     if (!confirmation || lock.current) return
@@ -66,10 +115,10 @@ export function TrainerStatements() {
       <Typography.Paragraph type="secondary">Индивидуальная ставка тренера от номинальной цены услуги за проведённые занятия. Скидки клиента не уменьшают начисления. Из зарплаты вычитаются выплаченные авансы этого месяца.</Typography.Paragraph>
       {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
       <Space wrap>
-        <Select virtual={false} aria-label="Тип ведомости" value={type} disabled={busy} style={{ minWidth: 150 }} onChange={value => { setType(value); setRange(undefined) }} options={[{ value: 'ADVANCE', label: 'Аванс' }, { value: 'FINAL_SALARY', label: 'Зарплата' }]} />
-        <DatePicker aria-label="Месяц ведомости" picker="month" locale={ruDatePicker} value={dayjs(`${month}-01`)} allowClear={false} disabled={busy} onChange={value => { if (value) { setMonth(value.format('YYYY-MM')); setRange(undefined) } }} />
-        <DatePicker.RangePicker aria-label="Период ведомости" locale={ruDatePicker} format="DD.MM.YYYY" allowClear={false} value={[dayjs(from), dayjs(to)]} disabled={busy || type === 'FINAL_SALARY'} onChange={values => { if (values?.[0] && values[1]) setRange([values[0].format('YYYY-MM-DD'), values[1].format('YYYY-MM-DD')]) }} />
-        {writable && <Button type="primary" loading={busy} title={financial.reason(from)} disabled={loading || busy || financial.isClosed(from) || financial.isClosed(to)} onClick={() => { void run(() => httpClient.post(`${API_URL}/payroll/statements/generate`, { month, type, periodStart: from, periodEnd: to })).catch(() => {}) }}>Сформировать ведомость</Button>}
+        <Select virtual={false} aria-label="Тип ведомости" value={type} disabled={busy} style={{ minWidth: 150 }} onChange={value => selectPeriod(month, value)} options={[{ value: 'ADVANCE', label: 'Аванс' }, { value: 'FINAL_SALARY', label: 'Зарплата' }]} />
+        <DatePicker aria-label="Месяц ведомости" picker="month" locale={ruDatePicker} value={dayjs(monthStart)} allowClear={false} disabled={busy} onChange={value => { if (value) selectPeriod(value.format('YYYY-MM'), type) }} />
+        <DatePicker.RangePicker aria-label="Период ведомости" locale={ruDatePicker} format="DD.MM.YYYY" allowClear={false} value={[dayjs(from), dayjs(to)]} disabled={busy || type === 'FINAL_SALARY'} disabledDate={date => date.format('YYYY-MM') !== month} onChange={values => { if (values?.[0] && values[1]) selectPeriod(month, type, values[0].format('YYYY-MM-DD'), values[1].format('YYYY-MM-DD')) }} />
+        {writable && <Button type="primary" loading={busy} disabled={loading || busy} onClick={() => { void generate() }}>Сформировать ведомость</Button>}
         <Button disabled={busy || loading} onClick={() => refresh(value => value + 1)}>Обновить</Button>
       </Space>
       {error && <Alert role="alert" type="error" showIcon message={error} action={<Button onClick={() => refresh(value => value + 1)}>Повторить</Button>} />}
