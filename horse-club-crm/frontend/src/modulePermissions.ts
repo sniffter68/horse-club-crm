@@ -17,6 +17,7 @@ const resources: Record<string, SystemModule> = {
 export const moduleForResource = (resource?: string) => resource ? resources[resource] : undefined
 export interface PermissionsState {
   isEnabled: (module: SystemModule) => boolean;
+  rateLimited?: boolean;
   loading: boolean; error: boolean; canRead: (module: SystemModule) => boolean;
   canWrite: (module: SystemModule) => boolean; refresh: () => Promise<unknown>;
 }

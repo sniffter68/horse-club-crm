@@ -11,6 +11,7 @@ function response(config: InternalAxiosRequestConfig, data: unknown, status = 20
   return { config, data, status, statusText: String(status), headers: new AxiosHeaders({ 'x-total-count': '51' }) }
 }
 beforeEach(() => {
+  vi.stubGlobal('window', { location: { pathname: '/cash-desk', search: '?period=month', hash: '#expenses', replace: vi.fn() } })
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -48,11 +49,9 @@ describe('Authentication', () => {
     expect(await authProvider.getIdentity()).toBeNull()
     expect(localStorage.getItem('preference')).toBe('dark')
   })
-  it('preserves authentication on 401 and 403', async () => {
+  it('preserves authentication when a user lacks permission', async () => {
     saveSession('test-token', identity)
     expect(await authProvider.onError({ statusCode: 403, message: 'Forbidden' })).not.toHaveProperty('logout')
-    expect(getToken()).toBe('cookie-session')
-    expect(await authProvider.onError({ statusCode: 401 })).not.toHaveProperty('logout')
     expect(getToken()).toBe('cookie-session')
   })
 })
@@ -136,7 +135,7 @@ describe('Data provider', () => {
     httpClient.defaults.adapter = async (config) => ({ ...response(config, []), headers: new AxiosHeaders() })
     await expect(dataProvider.getList({ resource: 'services' })).rejects.toThrow('x-total-count')
   })
-  it('normalizes an Axios 401 for the Refine authentication handler', async () => {
+  it('clears a revoked session and preserves the return URL for login', async () => {
     saveSession('expired', identity)
     vi.spyOn(axios, 'post').mockRejectedValue({ statusCode: 401, message: 'Session revoked' })
     httpClient.defaults.adapter = async (config) => {
@@ -144,8 +143,9 @@ describe('Data provider', () => {
     }
     const error: unknown = await dataProvider.getList({ resource: 'trainers' }).catch((failure: unknown) => failure)
     expect(error).toMatchObject({ statusCode: 401 })
-    expect(await authProvider.onError(error)).not.toHaveProperty('logout')
-    expect(getToken()).toBe('cookie-session')
+    expect(await authProvider.getIdentity()).toBeNull()
+    expect(getToken()).toBeNull()
+    expect(window.location.replace).toHaveBeenCalledWith('/login?to=%2Fcash-desk%3Fperiod%3Dmonth%23expenses')
   })
 })
 
@@ -175,6 +175,19 @@ describe('Silent refresh', () => {
     await expect(httpClient.get('/api/clients')).rejects.toMatchObject({ statusCode: 401 })
     expect(post).toHaveBeenCalledTimes(1)
     expect(adapter).toHaveBeenCalledTimes(2)
+    expect(getToken()).toBeNull()
+    expect(window.location.replace).toHaveBeenCalledTimes(1)
+  })
+  it('preserves the session when refresh is rate limited', async () => {
+    saveSession('cookie-session', identity)
+    vi.spyOn(axios, 'post').mockRejectedValue({ statusCode: 429, message: 'ThrottlerException' })
+    httpClient.defaults.adapter = async config => {
+      throw new AxiosError('Unauthorized', 'ERR_BAD_REQUEST', config, undefined, response(config, {}, 401))
+    }
+    await expect(httpClient.get('/api/settings/my-permissions')).rejects.toMatchObject({
+      statusCode: 429, message: 'Слишком много запросов. Попробуйте позже',
+    })
     expect(getToken()).toBe('cookie-session')
+    expect(window.location.replace).not.toHaveBeenCalled()
   })
 })

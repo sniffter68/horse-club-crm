@@ -1,6 +1,6 @@
 import axios from 'axios'
 import type { HttpError } from '@refinedev/core'
-import { getToken } from './authStorage'
+import { clearSession, getToken } from './authStorage'
 import { getApiBaseUrl } from './apiUrl'
 import { notifyApiFailure } from './apiFeedback'
 
@@ -19,6 +19,7 @@ const statusMessages: Record<number, string> = {
   429: 'Слишком много запросов. Попробуйте позже',
 }
 export function apiErrorMessage(message: unknown, status: number): string {
+  if (status === 429) return statusMessages[429]
   if (status >= 500) return 'Внутренняя ошибка сервера. Попробуйте позже'
   if (typeof message === 'string' && message.trim() && !['Bad Request', 'Unauthorized', 'Forbidden', 'Not Found', 'Conflict', 'Too Many Requests', 'Network Error'].includes(message)) return message
   if (Array.isArray(message)) {
@@ -55,16 +56,28 @@ export function toHttpError(error: unknown): ApiError {
 }
 httpClient.interceptors.response.use((response) => response, async (error: unknown) => {
   if (axios.isCancel(error)) throw error
-  if (axios.isAxiosError(error) && error.response?.status === 401 && error.config && getToken()) {
+  let failure = toHttpError(error)
+  if (failure.statusCode === 401 && axios.isAxiosError(error) && error.config && getToken()) {
     const config = error.config as typeof error.config & { sessionRetried?: boolean }
     if (!config.sessionRetried) {
       config.sessionRetried = true
-      try { await refreshSession() }
-      catch (failure) { const normalized = toHttpError(failure); notifyApiFailure(normalized); throw normalized }
-      return httpClient.request(config)
+      try {
+        await refreshSession()
+        return httpClient.request(config)
+      } catch (refreshError) {
+        failure = toHttpError(refreshError)
+      }
     }
   }
-  const normalized = toHttpError(error)
-  notifyApiFailure(normalized)
-  throw normalized
+  if (failure.statusCode === 401 && getToken()) {
+    clearSession()
+    const { pathname, search, hash } = window.location
+    if (pathname !== '/login') {
+      const params = new URLSearchParams({ to: pathname + search + hash })
+      window.location.replace('/login?' + params.toString())
+    }
+  } else if (failure.statusCode !== 401) {
+    notifyApiFailure(failure)
+  }
+  throw failure
 })

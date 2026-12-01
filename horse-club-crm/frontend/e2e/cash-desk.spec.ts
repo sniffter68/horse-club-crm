@@ -1,5 +1,54 @@
 import { test, expect, type Page } from './fixtures'
 
+test('revoked cash desk session returns to login and OWNER can retry after rate limits', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded-session')) return
+    sessionStorage.setItem('seeded-session', '1')
+    localStorage.setItem('horsecrm.access_token', 'cookie-session')
+    localStorage.setItem('horsecrm.email', 'owner@example.test')
+    localStorage.setItem('horsecrm.role', 'OWNER')
+  })
+  const owner = { email: 'owner@example.test', role: 'OWNER' }
+  let loginLimited = true
+  await page.route('**/api/auth/login', route => loginLimited
+    ? route.fulfill({ status: 429, json: { message: 'ThrottlerException' } })
+    : route.fulfill({ json: { access_token: 'cookie-session', user: owner },
+      headers: { 'Set-Cookie': 'horsecrm-session=owner; HttpOnly; SameSite=Strict; Path=/' } }))
+  await page.route('**/api/auth/refresh', route => route.fulfill({ status: 401, json: {} }))
+  let permissionsLimited = true
+  await page.route('**/api/settings/my-permissions*', async route => {
+    if (!(await route.request().allHeaders()).cookie?.includes('horsecrm-session=owner')) {
+      return route.fulfill({ status: 401, json: {} })
+    }
+    return permissionsLimited
+      ? route.fulfill({ status: 429, json: { message: 'ThrottlerException' } })
+      : route.fulfill({ json: { role: owner.role, modules: [{ module: 'CASHBOX', isEnabled: true, accessLevel: 'FULL' }] } })
+  })
+  await page.route('**/api/finance/summary?*', route => route.fulfill({ json: { operations: [], operationsCount: 0 } }))
+  await page.route('**/api/finance/expenses?*', route => route.fulfill({ json: { data: [], total: 0 } }))
+
+  const destination = '/cash-desk?period=month'
+  await page.goto(destination)
+  await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('to') === destination)
+  expect(await page.evaluate(() => localStorage.getItem('horsecrm.access_token'))).toBeNull()
+  await page.getByLabel('Email').fill(owner.email)
+  await page.getByLabel('Пароль').fill('test-password')
+  const login = page.getByRole('button', { name: /Войти/ })
+  await login.click()
+  await expect(page.locator('.login-error')).toContainText('Слишком много запросов')
+  await expect(login).toBeEnabled()
+  loginLimited = false
+  await login.click()
+
+  await expect(page).toHaveURL(url => url.pathname === '/cash-desk' && url.searchParams.get('period') === 'month')
+  const retry = page.getByRole('button', { name: 'Повторить', exact: true })
+  await expect(retry).toBeVisible()
+  await expect(page.getByText('Не удалось проверить права доступа')).toHaveCount(0)
+  permissionsLimited = false
+  await retry.click()
+  await expect(page.getByRole('heading', { name: 'Касса', exact: true })).toBeVisible()
+})
+
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }]) {
   test(`period closing explains blockers at ${viewport.width}×${viewport.height}`, async ({ page }, info) => {
     await setup(page)

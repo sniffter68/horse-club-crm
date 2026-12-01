@@ -1,13 +1,33 @@
 import { useLogin } from '@refinedev/core'
 import { useRef } from 'react'
 import { Alert, Button, Card, Form, Input, Typography } from 'antd'
+import { useSearchParams } from 'react-router-dom'
 import type { LoginCredentials } from '../../authProvider'
 import { EquestrianMotif } from '../../components/EquestrianMotif'
 import { useDemoStatus, type DemoRole } from '../../useDemoStatus'
 
 export function LoginPage() {
   const isDemo = useDemoStatus()
-  const { mutate: login, isPending, data, error } = useLogin<LoginCredentials>()
+  const [params] = useSearchParams()
+  const { mutate: login, isPending, data, error } = useLogin<LoginCredentials>({
+    mutationOptions: {
+      onSuccess: ({ success, redirectTo }) => {
+        if (!success) return
+        let destination = redirectTo || '/'
+        const returnTo = params.get('to')
+        if (returnTo?.startsWith('/')) {
+          try {
+            const url = new URL(returnTo, window.location.origin)
+            if (url.origin === window.location.origin && url.pathname !== '/login') destination = url.href
+          } catch {
+            // A malformed return URL falls back to the home page for this role.
+          }
+        }
+        // Start with fresh auth queries so the route guards see the new session.
+        window.location.replace(destination)
+      },
+    },
+  })
   const pending = useRef(false)
   const submit = (values: LoginCredentials) => {
     if (pending.current) return

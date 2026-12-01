@@ -16,7 +16,7 @@ function isJwtPayload(value: unknown): value is JwtPayload {
     ((typeof payload.sub === 'string' && payload.sub.length > 0) ||
       (typeof payload.sub === 'number' && Number.isSafeInteger(payload.sub))) &&
     typeof payload.email === 'string' && payload.email.length > 0 &&
-    (payload.role === Role.ADMIN || payload.role === Role.MANAGER || payload.role === Role.TRAINER || payload.role === Role.STABLE_WORKER || payload.role === Role.GROOM || payload.role === Role.VET || payload.role === Role.OTHER) &&
+    Object.values(Role).some(role => role === payload.role) &&
     typeof payload.exp === 'number' && Number.isFinite(payload.exp)
   );
 }

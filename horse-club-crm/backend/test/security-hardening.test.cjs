@@ -21,6 +21,10 @@ const { JwtStrategy } = require('../dist/auth/strategies/jwt.strategy');
 const { AuthModule } = require('../dist/auth/auth.module');
 const { PrismaModule } = require('../dist/prisma/prisma.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
+const { FinanceController } = require('../dist/payments/finance.controller');
+const { FinanceService } = require('../dist/payments/finance.service');
+const { MonthlyClosingService } = require('../dist/payments/monthly-closing.service');
+const { PeriodClosingService } = require('../dist/payments/period-closing.service');
 
 test('trainer cannot change lesson status through HTTP, manager can', async () => {
   let changes = 0;
@@ -111,15 +115,20 @@ test('foreign or forbidden membership is rejected before booking mutation',async
   await assert.rejects(service.createLesson(dto),error=>error.getStatus()===400);
 });
 
-test('real HTTP cookie authentication, CSRF rejection and logout revocation',async()=>{
+test('real OWNER cookie authenticates the profile and cash desk, with CSRF protection and revocation',async()=>{
   const oldSecret=process.env.JWT_SECRET;
   process.env.JWT_SECRET='test-only-secret-with-more-than-32-bytes';
-  const row={id:'11111111-1111-4111-8111-111111111111',email:'test@example.com',role:'ADMIN',tokenVersion:1,
+  const row={id:'11111111-1111-4111-8111-111111111111',email:'test@example.com',role:'OWNER',tokenVersion:1,
     updatedAt:new Date('2020-01-01'),passwordHash:await require('bcrypt').hash('test-password',4)};
-  const prisma={user:{findUnique:async()=>row,update:async({data})=>Object.assign(row, { tokenVersion: row.tokenVersion + data.tokenVersion.increment })}};
+  const prisma={user:{findUnique:async()=>row,update:async({data})=>Object.assign(row, { tokenVersion: row.tokenVersion + data.tokenVersion.increment })},
+    clubModuleSettings:{findMany:async()=>[]},roleModulePermission:{findMany:async()=>[]}};
   let app;
   try {
-    const module=await Test.createTestingModule({imports:[PrismaModule,AuthModule]})
+    const module=await Test.createTestingModule({imports:[PrismaModule,AuthModule],controllers:[FinanceController],providers:[
+      {provide:FinanceService,useValue:{summary:async()=>({totalExpenses:'0.00'})}},
+      {provide:MonthlyClosingService,useValue:{}},
+      {provide:PeriodClosingService,useValue:{}},
+    ]})
       .overrideProvider(PrismaService).useValue(prisma).compile();
     app=module.createNestApplication();app.setGlobalPrefix('api');app.use(requestLimits());await app.init();
     const agent=request.agent(app.getHttpServer());
@@ -134,7 +143,9 @@ test('real HTTP cookie authentication, CSRF rejection and logout revocation',asy
     await request(app.getHttpServer()).post('/api/auth/refresh').set('Host','crm.test')
       .set('Cookie',refreshCookie).send({}).expect(403);
     assert.equal(login.body.access_token,'cookie-session');
-    await agent.get('/api/auth/me').set('Host','crm.test').expect(200);
+    await agent.get('/api/auth/me').set('Host','crm.test').expect(200).expect(res=>assert.equal(res.body.role,'OWNER'));
+    await agent.get('/api/finance/summary').set('Host','crm.test').expect(200,{totalExpenses:'0.00'});
+    await request(app.getHttpServer()).get('/api/finance/summary').expect(401);
     await agent.post('/api/auth/logout').set('Host','crm.test').set('Origin','http://evil.test').send({}).expect(403);
     await agent.post('/api/auth/logout').set('Host','crm.test').set('Origin','http://crm.test').send({}).expect(201);
     await request(app.getHttpServer()).post('/api/auth/refresh')
