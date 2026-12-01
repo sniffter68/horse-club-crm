@@ -137,7 +137,7 @@ test('monthly closing prevents repeated submit while pending and announces succe
   expect(posts).toBe(1)
 })
 
-for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain long money at ${width}px`, async ({ page }) => {
+for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain long money at ${width}px`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 844 })
   await setup(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -147,16 +147,22 @@ for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain
     return route.fulfill({ json: { balanceCash: '99999999.99', balanceCard: '1250000', balanceTotal: '101249999.99',
       cashboxes: { mainBalance: '100000000', boardingBalance: '1249999.99' }, totalCash: '99999999.99', totalCard: '1250000', totalRevenue: '101249999.99', totalExpenses: '211610', operationsCount: 0, operations: [] } })
   })
-  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { mainBalance: 100000000, boardingBalance: 1249999.99, mainOperationsCount: 1, boardingOperationsCount: 1, balanceCash: '99999999.99', balanceCard: '1250000' } }))
+  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { balanceCash: '99999999.99', balanceCard: '1250000',
+    monthlyActivity: { main: { net: '100000000.00', operationsCount: 1 }, boarding: { net: '1249999.99', operationsCount: 1 },
+      bank: { opening: '1100000.00', net: '150000.00', transfers: '0.00' } },
+  } }))
   await page.goto('/cash-desk')
   const cards = page.getByTestId('cash-metric-card')
   await expect(cards).toHaveCount(7)
   await expect(cards.first()).toContainText(/99\s999\s999,99/)
   await expect(cards.nth(1)).toContainText(/1\s250\s000,00/)
   await expect(page.getByTestId('header-cash')).toHaveText(await cards.first().locator('.ant-statistic-content').innerText())
-  await expect(page.getByTestId('header-bank')).toHaveText(await cards.nth(1).locator('.ant-statistic-content').innerText())
+  await expect(page.getByTestId('header-bank')).toHaveText(/150\s000,00/)
   for (const label of ['Вчера', 'Текущая неделя', 'Текущий месяц', 'Текущая смена', 'Сегодня']) {
-    await page.getByText(label, { exact: true }).click()
+    await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/finance/summary') && response.ok()),
+      page.getByText(label, { exact: true }).click(),
+    ])
     await expect(page.getByRole('button', { name: 'Обновить', exact: true })).not.toHaveClass(/ant-btn-loading/)
     await expect(cards.first()).toContainText(/99\s999\s999,99/)
   }
@@ -172,7 +178,7 @@ for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await cards.first().scrollIntoViewIfNeeded()
-  await page.screenshot({ path: `../docs/reports/cash-metrics-${width}.png`, animations: 'disabled' })
+  await page.screenshot({ path: info.outputPath('cash-metrics.png'), animations: 'disabled' })
 })
 
 for (const width of [1440, 390]) test(`journal filters, empty state, retry and read only at ${width}px`, async ({ page }) => {
@@ -312,6 +318,7 @@ async function setup(page: Page, role = 'ADMIN') {
     year: 2026, month: 10, isClosed: false, closedAt: null, cashFlowIncome: '8000', cashFlowExpense: '500',
     recognizedRevenue: '1000', deferredRevenueCarriedOver: '7000', activeMembershipsCarriedOver: 1,
   } }))
+  await page.route('**/api/cash/monthly-transfer?*', route => route.fulfill({ json: { date: null, channels: [] } }))
   await page.route(/\/api\/finance\/expenses(?:\/[^?]+)?(?:\?.*)?$/, route => {
     if (route.request().method() === 'POST') {
       const payload = route.request().postDataJSON()
@@ -385,7 +392,7 @@ for (const width of [1440, 390]) test(`monthly accrual closing preserves summary
   const dialog = page.getByRole('dialog', { name: 'Закрытие месяца и перенос сальдо' })
   await expect(dialog).toContainText('Сумма авансов по неоткатанным абонементам')
   await expect(dialog.getByRole('button', { name: 'Вернуться к отчету' })).toBeFocused()
-  await expect(dialog).toContainText('Фактический остаток денег в кассе на конец месяца')
+  await expect(dialog).toContainText('Общий остаток по кассам на конец месяца')
   await dialog.getByRole('button', { name: 'Кому и сколько занятий переносим' }).click()
   await expect(dialog).toContainText('Анна Орлова')
   const cashValue = dialog.locator('.ant-descriptions-item-content').first()
@@ -521,7 +528,92 @@ test('owner withdrawal retries same operation after uncertain failure and permit
   await expect(amount).toBeDisabled()
   mode = 'success'; await dialog.getByRole('button', { name: 'Передать выручку' }).click()
   await expect(dialog).not.toBeVisible()
-  expect(posts[1]).toEqual(posts[2]); expect(posts[1].amount).toBe(1500)
+  expect(posts[1]).toEqual(posts[2])
+  expect(posts[1]).toMatchObject({ amount: 1500, cashboxType: 'MAIN', paymentMethod: 'CASH' })
+})
+
+test('Moscow month turnover starts at zero while cash on hand survives the rollover', async ({ page }) => {
+  await setup(page)
+  await page.clock.setFixedTime(new Date('2026-11-30T21:00:00Z'))
+  await page.setViewportSize({ width: 390, height: 900 })
+  const monthlyActivity = { main: { net: '0.00', operationsCount: 0 }, boarding: { net: '0.00', operationsCount: 0 },
+    bank: { opening: '4000.00', net: '0.00', transfers: '0.00' } }
+  const balances = { balanceCash: '2900.00', balanceCard: '4000.00', balanceTotal: '6900.00', monthlyActivity }
+  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: balances }))
+  await page.route('**/api/finance/summary?*', route => route.fulfill({ json: { ...balances,
+    totalCash: '3000', totalCard: '4000', totalRevenue: '7000', totalExpenses: '100', operationsCount: 2, operations: [],
+  } }))
+  await page.goto('/cash-desk')
+  const mainHeader = page.getByRole('link', { name: /Основная касса \(за месяц\)/ })
+  await expect(mainHeader).toContainText(/0,00.*0 оп\./)
+  await expect(page.getByRole('link', { name: /Касса постоя \(за месяц\)/ })).toContainText(/0,00.*0 оп\./)
+  await expect(page.getByTestId('header-cash')).toContainText(/2\s900,00/)
+  await expect(page.getByTestId('header-bank')).toContainText('0,00')
+  await page.getByRole('button', { name: /Безнал за месяц/ }).focus()
+  await expect(page.getByRole('tooltip')).toContainText('Остаток с прошлых периодов + оборот за текущий месяц')
+  await expect(page.getByRole('tooltip')).toContainText(/Остаток на начало месяца 4\s000,00/)
+  await page.getByText('Вчера', { exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Чистый оборот за текущий месяц' })).toContainText(/Основная касса 0,00/)
+  await expect(page.getByTestId('header-cash')).toContainText(/2\s900,00/)
+})
+
+test('monthly settlement posts selected cash and bank channels after closing and shows them in the month report', async ({ page }) => {
+  await setup(page, 'MANAGER')
+  await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
+  let closed = false, transferred = false
+  const posts: Record<string, unknown>[] = []
+  const ledgerSnapshot = { cashboxes: [
+    { cashbox: 'BOARDING', method: 'CASH', opening: '0', income: '2900', expense: '0', closing: '2900.00' },
+    { cashbox: 'BOARDING', method: 'BANK', opening: '0', income: '4000', expense: '0', closing: '4000.00' },
+  ] }
+  const report = () => ({ year: 2026, month: 11, isClosed: closed, closedAt: null, cashFlowIncome: '6900',
+    cashFlowExpense: '0', recognizedRevenue: '0', deferredRevenueCarriedOver: '0', activeMembershipsCarriedOver: 0,
+    currentCashBalance: '6900', membershipsAdvanceSummary: { totalAdvance: '0', rows: [] }, openingBalance: null, ledgerSnapshot })
+  const preview = () => ({ ...report(), pendingLessons: 0, warnings: [], cashboxes: [],
+    memberships: { recognizedRevenue: '0', deferred: '0', remainingLessons: 0 } })
+  await page.route('**/api/finance/closing-preview?*', route => route.fulfill({ json: preview() }))
+  await page.route('**/api/finance/close-period', route => {
+    closed = true
+    return route.fulfill({ json: preview() })
+  })
+  await page.route('**/api/finance/monthly-closing/status?*', route => {
+    const november = new URL(route.request().url()).searchParams.get('month') === '11'
+    return route.fulfill({ json: { ...report(), isClosed: november && closed } })
+  })
+  await page.route('**/api/cash/monthly-transfer?*', route => route.fulfill({ json: { date: '2026-11-30T21:00:00.000Z', channels: [
+    { cashboxType: 'BOARDING', paymentMethod: 'CASH', closing: '2900.00', remaining: transferred ? '1000.00' : '2900.00', transferred: transferred ? '1900.00' : null },
+    { cashboxType: 'BOARDING', paymentMethod: 'CARD', closing: '4000.00', remaining: transferred ? '0.00' : '4000.00', transferred: transferred ? '4000.00' : null },
+  ] } }))
+  await page.route('**/api/cash/monthly-transfer', route => {
+    posts.push(route.request().postDataJSON())
+    transferred = true
+    return route.fulfill({ status: 201, json: {} })
+  })
+  await page.goto('/cash-desk')
+  await page.getByRole('button', { name: 'Закрытие смены / месяца' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Закрытие смены / месяца' })
+  await dialog.getByRole('combobox', { name: 'Тип закрытия' }).press('ArrowDown')
+  await page.getByRole('option', { name: 'Закрыть месяц', exact: true }).click()
+  await expect(dialog.getByText('Оформление доступно после закрытия месяца')).toBeVisible()
+  await expect(dialog.getByRole('checkbox', { name: /Передать наличные/ })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Подтвердить закрытие периода' }).click()
+  await page.getByRole('dialog', { name: 'Закрыть выбранный месяц?' }).getByRole('button', { name: 'Закрыть период', exact: true }).click()
+  await expect(dialog.getByText('Дата проводки 01.12.2026')).toBeVisible()
+  await dialog.getByRole('checkbox', { name: /Передать наличные/ }).check()
+  await dialog.getByRole('spinbutton', { name: 'Оставить на размен, ₽' }).fill('1000')
+  await dialog.getByRole('checkbox', { name: /Передать безнал/ }).check()
+  await expect(dialog.getByText(/Наличными к передаче 1\s900,00/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Оформить передачу владельцу / инкассацию' }).click()
+  await expect(dialog.getByText('Передано безналом', { exact: true })).toBeVisible()
+  expect(posts).toHaveLength(1)
+  expect(posts[0]).toMatchObject({ year: 2026, month: 11, cashboxType: 'BOARDING', changeToKeep: 1000, cashAmount: 1900,
+    transferBank: true, bankAmount: 4000, requestId: expect.stringMatching(/^[\da-f-]{36}$/i),
+  })
+  await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
+  const picker = page.getByRole('textbox', { name: 'Месяц финансового отчета' })
+  await picker.fill('11.2026'); await picker.press('Enter'); await picker.press('Escape')
+  await expect(page.locator('.cash-desk-page').getByText('Передано наличными', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Оформить передачу владельцу / инкассацию' })).toHaveCount(0)
 })
 
 test('manager cannot see owner reset or withdrawal controls', async ({ page }) => {

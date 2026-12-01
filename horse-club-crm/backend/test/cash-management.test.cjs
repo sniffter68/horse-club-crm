@@ -17,7 +17,7 @@ const user = { id: randomUUID(), email: 'owner@example.com', role: 'ADMIN' };
 function fixture(failAudit = false) {
   let state = {
     payments: [{ id: 'receipt', amount: 1000.10, method: 'CASH', status: 'PAID', archivedAt: null, bookingId: 'booking', membershipId: 'membership' }],
-    expenses: [{ id: 'salary', amount: 200, paymentMethod: 'CASH', archivedAt: null, cancelledAt: null }],
+    expenses: [{ id: 'salary', amount: 200, paymentMethod: 'CASH', archivedAt: null, cancelledAt: null, isEncashment: false }],
     shifts: [{ id: 'shift', archivedAt: null, closedAt: null }], audits: [],
     booking: { id: 'booking', isPaid: true }, ledger: { cashDeskPaymentId: 'receipt' }, payroll: { expenseId: 'salary', isPaid: true },
   };
@@ -28,14 +28,23 @@ function fixture(failAudit = false) {
       updateMany: async ({ where, data }) => { const rows = state[key].filter(row => matches(row, where)); rows.forEach(row => Object.assign(row, data)); return { count: rows.length }; },
       findUnique: async ({ where }) => { const row = state[key].find(row => matches(row, where)); return row ? { ...row, amount: new Prisma.Decimal(row.amount) } : null; },
       findFirst: async ({ where }) => state[key].find(row => matches(row, where)),
-      findMany: async ({ where }) => state[key].filter(row => where.id?.in ? where.id.in.includes(row.id) : matches(row, where)),
-      create: async ({ data }) => { const row = { id: randomUUID(), archivedAt: null, cancelledAt: null, ...data }; state[key].push(row); return row; },
+      findMany: async ({ where }) => state[key].filter(row => where.id?.in ? where.id.in.includes(row.id)
+        : where.requestId?.in ? where.requestId.in.includes(row.requestId) : matches(row, where))
+        .map(row => ({ ...row, amount: new Prisma.Decimal(row.amount) })),
+      create: async ({ data }) => {
+        const row = { id: randomUUID(), archivedAt: null, cancelledAt: null, ...data };
+        if (Prisma.Decimal.isDecimal(row.amount)) row.amount = row.amount.toString();
+        state[key].push(row);
+        return row;
+      },
       aggregate: async ({ where }) => ({ _sum: { amount: state[key].filter(row => matches(row, where)).reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0)) } }),
       groupBy: async ({ by, where }) => {
         const groups = new Map();
         for (const row of state[key].filter(row => matches(row, where))) {
-          const name = row[by[0]];
-          const group = groups.get(name) ?? { [by[0]]: name, _sum: { amount: new Prisma.Decimal(0) }, _count: { _all: 0 } };
+          if (where.date?.gte && row.date < where.date.gte) continue;
+          const dimensions = Object.fromEntries(by.map(field => [field, row[field]]));
+          const name = JSON.stringify(dimensions);
+          const group = groups.get(name) ?? { ...dimensions, _sum: { amount: new Prisma.Decimal(0) }, _count: { _all: 0 } };
           group._sum.amount = group._sum.amount.plus(row.amount); group._count._all++; groups.set(name, group);
         }
         return [...groups.values()];
@@ -43,7 +52,17 @@ function fixture(failAudit = false) {
     };
   }
   tx.$executeRaw = async () => 0;
-  tx.$queryRaw = async statement => {
+  tx.$queryRaw = async (statement, ...parameters) => {
+    if (Array.isArray(statement) && statement.join('').includes('at <=')) {
+      const [, box, , channel] = parameters;
+      const matchesChannel = method => channel.sql.includes('NOT IN') ? method !== 'CASH' && method !== 'UNSPECIFIED' : method === 'CASH';
+      const paid = state.payments.filter(row => row.status === 'PAID' && !row.archivedAt
+        && (row.boardingContractId ? 'BOARDING' : 'MAIN') === box && matchesChannel(row.method));
+      const expenses = state.expenses.filter(row => !row.archivedAt && !row.cancelledAt
+        && (row.cashboxType ?? 'MAIN') === box && matchesChannel(row.paymentMethod));
+      return [{ balance: paid.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0))
+        .minus(expenses.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0))) }];
+    }
     if (!statement.sql) return [];
     if (statement.sql.includes('GROUP BY method')) return (await tx.payment.groupBy({ by: ['method'], where: { archivedAt: null, status: 'PAID' } }))
       .map(row => ({ method: row.method, amount: row._sum.amount, count: row._count._all }));
@@ -60,7 +79,7 @@ function fixture(failAudit = false) {
     const before = structuredClone(state);
     try { return await work(tx); } catch (error) { state = before; throw error; }
   } };
-  return { service: new CashManagementService(prisma), finance: new FinanceService(prisma), state: () => state };
+  return { service: new CashManagementService(prisma), finance: new FinanceService(prisma), state: () => state, tx };
 }
 
 test('reset archives receipts, expenses and shifts, zeros report, preserves ledger/payment/payroll links and audits actor', async () => {
@@ -102,6 +121,53 @@ test('withdrawal keeps kopecks, preserves history, prevents overdraft and duplic
   const report = await f.finance.summary({ from: '2026-10-21', to: '2026-10-21', page: 1, pageSize: 20 });
   assert.equal(report.balanceCash.toString(), '0'); assert.equal(report.operations.length, 1);
   await assert.rejects(() => f.finance.cancel(receipt.id, user), e => e.status === 409);
+});
+
+test('withdrawal debits the selected cashbox and combines card and transfer receipts on its bank account', async () => {
+  const f = fixture();
+  f.state().payments.push(
+    { status: 'PAID', method: 'CARD_TERMINAL', amount: 100, boardingContractId: 'contract' },
+    { status: 'PAID', method: 'TRANSFER', amount: 25.50, boardingContractId: 'contract' },
+  );
+  const dto = { amount: 125.50, requestId: randomUUID(), cashboxType: 'BOARDING', paymentMethod: 'TRANSFER' };
+  const expense = await f.service.withdraw(dto, user);
+  assert.equal(expense.cashboxType, 'BOARDING');
+  assert.equal(expense.paymentMethod, 'CARD');
+  assert.equal(f.state().audits.at(-1).details.balanceAfter, '0.00');
+  await assert.rejects(() => f.service.withdraw({ ...dto, cashboxType: 'MAIN', requestId: randomUUID() }, user), e => e.status === 400);
+  await assert.rejects(() => f.service.withdraw({ ...dto, paymentMethod: 'CASH' }, user), e => e.status === 409);
+});
+
+test('monthly transfer uses frozen balances, posts at Moscow month start and is atomic and idempotent', async () => {
+  const f = fixture();
+  const closing = { id: randomUUID(), ledgerSnapshot: { cashboxes: [
+    { cashbox: 'MAIN', method: 'CASH', closing: '800.10' },
+    { cashbox: 'MAIN', method: 'BANK', closing: '300.25' },
+  ] } };
+  f.tx.monthlyFinancialClosing = { findUnique: async () => closing, findFirst: async () => null };
+  f.tx.financialPeriodClosing = { findMany: async () => [] };
+  const dto = { year: 2020, month: 11, cashboxType: 'MAIN', changeToKeep: 100, cashAmount: 700.10, transferBank: true, bankAmount: 300.25, requestId: randomUUID() };
+  const manager = { ...user, role: 'MANAGER' };
+  const before = structuredClone(closing);
+  await assert.rejects(() => f.service.transferMonthlyRevenue(dto, manager), e => e.status === 400);
+  assert.equal(f.state().expenses.length, 1, 'failure on the bank leg rolls back the cash leg');
+  assert.equal(f.state().audits.length, 0);
+  f.state().payments.push({ status: 'PAID', method: 'TRANSFER', amount: 300.25 });
+  const result = await f.service.transferMonthlyRevenue(dto, manager);
+  assert.equal(result.date, '2020-11-30T21:00:00.000Z');
+  assert.equal(result.closingId, closing.id);
+  assert.deepEqual(result.entries.map(({ paymentMethod, amount }) => [paymentMethod, amount]), [['CASH', '700.10'], ['CARD', '300.25']]);
+  assert.ok(f.state().expenses.slice(1).every(row => row.isEncashment && row.description.includes('2020-11') && row.createdById === manager.id));
+  assert.deepEqual(closing, before);
+  assert.deepEqual(await f.service.transferMonthlyRevenue(dto, manager), result);
+  await assert.rejects(() => f.service.transferMonthlyRevenue({ ...dto, requestId: randomUUID() }, manager), e => e.status === 409);
+  const plan = await f.service.monthlyTransferStatus(dto);
+  assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'MAIN').map(row => [row.remaining, row.transferred]), [['100.00', '700.10'], ['0.00', '300.25']]);
+  f.tx.monthlyFinancialClosing.findFirst = async () => ({ year: 2020, month: 12 });
+  const currentPlan = await f.service.monthlyTransferStatus(dto);
+  assert.ok(Date.now() - currentPlan.date.getTime() < 5000);
+  f.tx.monthlyFinancialClosing.findUnique = async () => null;
+  await assert.rejects(() => f.service.monthlyTransferStatus(dto), e => e.status === 409);
 });
 
 test('service denies all non-admin roles and reset without exact confirmation', () => {

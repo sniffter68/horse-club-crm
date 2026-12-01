@@ -5,11 +5,12 @@ import { ClubIcon } from './ClubIcon'
 import { usePermissions } from '../modulePermissions'
 import { getIdentity } from '../authStorage'
 import { API_URL, httpClient, toHttpError } from '../httpClient'
-import { currency } from '../pages/cash-desk/shared'
+import { currency, type MonthlyCashActivity } from '../pages/cash-desk/shared'
+import { BankBalanceDetails } from '../pages/cash-desk/BankBalanceDetails'
 
 interface CashboxSummary {
-  mainBalance: number; boardingBalance: number; mainOperationsCount: number; boardingOperationsCount: number
-  balanceCash?: string; balanceCard?: string; balanceTotal?: string
+  monthlyActivity?: MonthlyCashActivity
+  balanceCash?: string; balanceCard?: string
 }
 
 export function CashboxHeaderWidget() {
@@ -41,14 +42,21 @@ export function CashboxHeaderWidget() {
   if (!allowed) return null
   if (error) return <Alert type="warning" showIcon message="Кассы: данные недоступны" description={error}
     action={<Button size="small" onClick={() => retry(n => n + 1)}>Повторить</Button>} />
-  if (!data) return <Spin aria-label="Загрузка остатков касс" />
-  return <Space wrap className="cashbox-header-widget" aria-label="Остатки касс">
+  if (!data) return <Spin aria-label="Загрузка показателей кассы" />
+  const month = data.monthlyActivity
+  return <Space wrap className="cashbox-header-widget" aria-label="Месячный оборот и остаток наличных">
     {([
-      ['MAIN', 'Основная касса', data.mainBalance, data.mainOperationsCount],
-      ['BOARDING', 'Касса постоя', data.boardingBalance, data.boardingOperationsCount],
-    ] as const).map(([type, label, balance, count]) => <Link key={type} className="cashbox-header-link crm-card-link" to={`/payments?cashboxType=${type}`}>
-      <span className="club-icon-label"><ClubIcon name="wallet" />{label}</span><strong>{balance.toLocaleString('ru-RU')} руб.</strong><span>{count.toLocaleString('ru-RU')} оп.</span>
+      ['MAIN', 'Основная касса', month?.main],
+      ['BOARDING', 'Касса постоя', month?.boarding],
+    ] as const).map(([type, label, activity]) => <Link key={type} className="cashbox-header-link crm-card-link" to={`/payments?cashboxType=${type}`}>
+      <span className="club-icon-label"><ClubIcon name="wallet" />{label} (за месяц)</span>
+      {activity ? <><strong>{currency(activity.net)}</strong><span>{activity.operationsCount.toLocaleString('ru-RU')} оп.</span></> : '—'}
     </Link>)}
-    {data.balanceCash !== undefined && <span className="cashbox-header-funds">Наличные <strong data-testid="header-cash">{currency(data.balanceCash)}</strong> · Безнал <strong data-testid="header-bank">{currency(data.balanceCard)}</strong></span>}
+    <div className="cashbox-header-funds">
+      {data.balanceCash !== undefined && <span>В кассе (нал) <strong data-testid="header-cash">{currency(data.balanceCash)}</strong></span>}
+      {month && <BankBalanceDetails bank={month.bank} balance={data.balanceCard}>
+        Безнал за месяц <strong data-testid="header-bank">{currency(month.bank.net)}</strong>
+      </BankBalanceDetails>}
+    </div>
   </Space>
 }

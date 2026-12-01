@@ -9,6 +9,8 @@ const { closedPeriodMessage } = require('../dist/common/financial-period.filter'
 const { StaffService } = require('../dist/staff/staff.service');
 const { TrainerPayoutService } = require('../dist/staff/trainer-payout.service');
 const { CashDeskService } = require('../dist/payments/cash-desk.service');
+const { CashManagementService } = require('../dist/payments/cash-management.service');
+const { FinanceService } = require('../dist/payments/finance.service');
 
 test('PostgreSQL: immutable month, cash channels, historical rollover and later salary settlement', {
   skip: process.env.RUN_FINANCIAL_MONTH_TESTS !== '1', timeout: 60000,
@@ -125,6 +127,30 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       assert.deepEqual((await periods.preview({ type: 'MONTH', month: '2026-11' })).ledgerSnapshot, report.ledgerSnapshot);
       await assert.rejects(monthly.close({ year: 2026, month: 11 }, actor.id), { status: 409 });
       assert.equal(await p.openingBalance.count(), 1);
+    });
+    await t.test('concurrent monthly transfers produce one pair of open-month entries outside operating expenses', async () => {
+      const management = new CashManagementService(p);
+      const dto = { year: 2026, month: 11, cashboxType: 'BOARDING', changeToKeep: 1000, cashAmount: 1900, transferBank: true, bankAmount: 4000, requestId: randomUUID() };
+      const attempts = await Promise.allSettled([management.transferMonthlyRevenue(dto, actor),
+        management.transferMonthlyRevenue({ ...dto, requestId: randomUUID() }, actor)]);
+      assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
+      assert.equal(attempts.find(result => result.status === 'rejected').reason.status, 409);
+      const expenses = await p.expense.findMany({ where: { isEncashment: true }, orderBy: { paymentMethod: 'asc' } });
+      assert.deepEqual(expenses.map(row => [row.cashboxType, row.paymentMethod, row.amount.toString(), row.date.toISOString()]), [
+        ['BOARDING', 'CASH', '1900', '2026-11-30T21:00:00.000Z'],
+        ['BOARDING', 'CARD', '4000', '2026-11-30T21:00:00.000Z'],
+      ]);
+      assert.ok(expenses.every(row => row.description.includes('2026-11')));
+      const finance = new FinanceService(p);
+      const range = { from: '2026-12-01', to: '2026-12-01', page: 1, pageSize: 20 };
+      const transfers = await finance.journal({ ...range, operationType: 'ENCASHMENT' });
+      assert.equal(transfers.total, 2);
+      const operating = await finance.journal({ ...range, operationType: 'EXPENSE' });
+      assert.equal((await finance.summary(range)).totalExpenses.toString(),
+        String(operating.data.reduce((sum, expense) => sum + Number(expense.amount), 0)));
+      const plan = await management.monthlyTransferStatus(dto);
+      assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'BOARDING').map(row => [row.transferred, row.remaining]), [['1900.00', '1000.00'], ['4000.00', '0.00']]);
+      assert.deepEqual((await monthly.status(dto)).ledgerSnapshot, report.ledgerSnapshot);
     });
   } finally { await p.$disconnect(); }
 });

@@ -38,7 +38,7 @@ export class MonthlyClosingService {
       tx.payment.aggregate({ where: { archivedAt: null, status: 'PAID', operationType: 'INCOME', OR: [
         { paidAt: { gte: start, lt: end } }, { paidAt: null, createdAt: { gte: start, lt: end } },
       ] }, _sum: { amount: true } }),
-      tx.expense.aggregate({ where: { archivedAt: null, cancelledAt: null, date: { gte: start, lt: end } }, _sum: { amount: true } }),
+      tx.expense.aggregate({ where: { archivedAt: null, cancelledAt: null, isEncashment: false, date: { gte: start, lt: end } }, _sum: { amount: true } }),
       tx.revenueRecognition.aggregate({ where: { recognizedAt: { gte: start, lt: end } }, _sum: { amount: true } }),
       tx.booking.count({ where: { membership: { type: 'fixed_lessons', OR: [{ totalPrice: null }, { pricePerLesson: null }] }, OR: [
         { lesson: { status: 'COMPLETED', startTime: { gte: start, lt: end } } },

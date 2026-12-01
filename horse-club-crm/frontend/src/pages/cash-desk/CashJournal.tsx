@@ -13,7 +13,7 @@ import { wasApiFailureNotified } from '../../apiFeedback'
 import { useFinancialPeriods } from '../../financialPeriods'
 
 interface JournalRow {
-  id: string; kind: 'INCOME' | 'EXPENSE'; at: string; amount: string; method: string
+  id: string; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: string; amount: string; method: string
   clientName: string | null; description: string | null; cashier: string | null
 }
 
@@ -87,7 +87,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
         <Select aria-label="Основание операции" value={source} onChange={value => update('source', value)} options={[{ value: '', label: 'Все основания' }, { value: 'MEMBERSHIP', label: 'Продажи абонементов' }]} />
         <LiveSearch value={draft} onChange={setDraft} onSearch={value => { if (value !== search) update('search', value) }} aria-label="Поиск по клиенту или комментарию" placeholder="Клиент или комментарий" />
         <Select aria-label="Способ оплаты журнала" value={paymentMethod} onChange={value => update('method', value)} options={[{ value: '', label: cashboxType ? 'Все каналы' : 'Все способы оплаты' }, { value: 'CASH', label: cashboxType ? 'Касса постоя (нал)' : 'Наличные' }, { value: 'BANK', label: cashboxType ? 'Р/С' : 'Безналичные' }]} />
-        <Select aria-label="Тип операции" value={operationType} onChange={value => update('operation', value)} options={[{ value: '', label: 'Все операции' }, { value: 'INCOME', label: 'Приход' }, { value: 'EXPENSE', label: 'Расход' }]} />
+        <Select aria-label="Тип операции" value={operationType} onChange={value => update('operation', value)} options={[{ value: '', label: 'Все операции' }, { value: 'INCOME', label: 'Приход' }, { value: 'EXPENSE', label: 'Расход' }, { value: 'ENCASHMENT', label: 'Передача владельцу' }]} />
         <JournalShiftFilter value={selectedShift || ''} disabled={Boolean(shiftId)} refresh={refresh} onChange={value => update('journalShift', value)} />
       </div>
       {invalidShift && <Alert type="warning" message="Некорректная смена" action={<Button onClick={() => update('journalShift', '')}>Сбросить смену</Button>} />}
@@ -96,11 +96,18 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
         locale={{ emptyText: error ? 'Журнал недоступен' : search || paymentMethod || operationType ? 'По выбранным фильтрам операций нет' : 'За выбранный период операций нет' }}
         pagination={{ current: page, pageSize: 20, total: error ? 0 : result?.total ?? 0, showSizeChanger: false, onChange: value => update('page', String(value)), showTotal: total => `Всего: ${total}` }} columns={[
           { key: 'at', title: 'Время', render: (_, row) => cashTime(row.at) },
-          { key: 'kind', title: 'Операция', render: (_, row) => <Tag color={row.kind === 'INCOME' ? 'success' : 'error'}>{row.kind === 'INCOME' ? '+ Приход' : '− Расход'}</Tag> },
+          { key: 'kind', title: 'Операция', render: (_, row) => <Tag color={row.kind === 'INCOME' ? 'success' : row.kind === 'ENCASHMENT' ? 'processing' : 'error'}>
+            {row.kind === 'INCOME' ? '+ Приход' : row.kind === 'ENCASHMENT' ? 'Передача владельцу' : '− Расход'}
+          </Tag> },
           { key: 'client', title: 'Клиент', render: (_, row) => row.clientName || '—' },
           { key: 'description', title: 'Комментарий / основание', dataIndex: 'description' },
-          { key: 'amount', title: 'Сумма', render: (_, row) => <span className="tabular-nums whitespace-nowrap">{row.kind === 'EXPENSE' ? '−' : '+'}{currency(row.amount)}</span> },
-          { key: 'method', title: 'Способ оплаты', render: (_, row) => <Tag color={row.method === 'CASH' ? 'green' : 'blue'}>{cashboxType && row.method !== 'UNSPECIFIED' ? row.method === 'CASH' ? 'Нал' : 'Р/С' : ({ CASH: 'Наличные', CARD: 'Карта', CARD_TERMINAL: 'Терминал', SBP: 'СБП', TRANSFER: 'Р/С (Перевод)' } as Record<string, string>)[row.method] || 'Не указан'}</Tag> },
+          { key: 'amount', title: 'Сумма', render: (_, row) => <span className="tabular-nums whitespace-nowrap">{row.kind === 'INCOME' ? '+' : '−'}{currency(row.amount)}</span> },
+          { key: 'method', title: 'Способ оплаты', render: (_, row) => {
+            const method = row.kind === 'ENCASHMENT' && row.method !== 'CASH' ? 'Безнал'
+              : cashboxType && row.method !== 'UNSPECIFIED' ? row.method === 'CASH' ? 'Нал' : 'Р/С'
+              : ({ CASH: 'Наличные', CARD: 'Карта', CARD_TERMINAL: 'Терминал', SBP: 'СБП', TRANSFER: 'Р/С (Перевод)' } as Record<string, string>)[row.method] || 'Не указан'
+            return <Tag color={row.method === 'CASH' ? 'green' : 'blue'}>{method}</Tag>
+          } },
           { key: 'cashier', title: 'Администратор', render: (_, row) => row.cashier || 'Ранее внесённая операция' },
           { key: 'edit', title: 'Действия', render: (_, row) => row.kind === 'INCOME' && canWrite('CASHBOX') && <Button size="small" title={financial.reason(row.at)} disabled={financial.isClosed(row.at)} loading={editingId === row.id.replace(/^payment:/, '')} onClick={() => void edit(row)}>Изменить</Button> },
         ]} />

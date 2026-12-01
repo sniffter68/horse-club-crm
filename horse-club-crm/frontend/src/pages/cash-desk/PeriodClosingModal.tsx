@@ -5,8 +5,10 @@ import { DateTime } from 'luxon'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { usePermissions } from '../../modulePermissions'
+import { MonthlyRevenueTransfer, type CashboxClosingRow } from './MonthlyRevenueTransfer'
 
 type Closing = { isClosed: boolean; closedAt?: string; closedById?: string; cashboxes: Array<{ cashbox: 'MAIN' | 'BOARDING'; opening: string; income: string; expense: string; closing: string; oneOff: string; memberships: string; other: string }>;
+  ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
   memberships: { recognizedRevenue: string; remainingLessons: number; deferred: string }; warnings: string[]; pendingLessons: number; blockingReason?: string }
 type Preview = { key: string; data: Closing; error?: never } | { key: string; data?: never; error: string }
 const cashboxTitles = { MAIN: 'Основная касса', BOARDING: 'Касса постоя' }
@@ -124,6 +126,8 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
           ]} />
         </Card>
         })}</div>
+        {open && type === 'MONTH' && <MonthlyRevenueTransfer period={period} snapshot={data.ledgerSnapshot?.cashboxes}
+          closed={data.isClosed} writable={canWrite('CASHBOX')} refresh={revision} />}
         <Card size="small" title="Переходящие абонементы"><Descriptions column={1} className="tabular-nums" items={[
           { key: 'revenue', label: 'Признанная выручка за период', children: money(data.memberships.recognizedRevenue) },
           { key: 'lessons', label: 'Предоплаченные занятия', children: `${data.memberships.remainingLessons} шт.` },

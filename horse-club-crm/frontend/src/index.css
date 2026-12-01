@@ -531,6 +531,7 @@ html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); borde
 .cash-unknown-balance { white-space: normal; }
 .cashbox-breakdown strong, .cashbox-header-link strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cashbox-header-funds { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cash-bank-details { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .cash-journal-filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(180px, 1fr)); gap: 24px; }
 @media (max-width: 1279px) {
   .cash-metrics--turnover { grid-template-columns: repeat(2, minmax(0, 1fr)); }

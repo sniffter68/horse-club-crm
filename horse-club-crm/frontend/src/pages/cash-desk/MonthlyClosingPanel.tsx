@@ -6,11 +6,12 @@ import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { currency } from './shared'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
+import { MonthlyRevenueTransfer, type CashboxClosingRow } from './MonthlyRevenueTransfer'
 
 type AdvanceRow = { membershipId: string; clientId: string | null; clientName: string; membershipTitle: string;
   remainingLessons: number; pricePerLesson: string; amountToCarryOver: string }
 type Closing = { year: number; month: number; isClosed: boolean; closedAt: string | null;
-  closedById?: string; closedByName?: string; ledgerSnapshot?: { cashboxes?: Array<{ cashbox: string; method: string; opening: string; income: string; expense: string; closing: string }> };
+  closedById?: string; closedByName?: string; ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
   cashFlowIncome: string; cashFlowExpense: string; recognizedRevenue: string;
   deferredRevenueCarriedOver: string; activeMembershipsCarriedOver: number; currentCashBalance: string;
   membershipsAdvanceSummary: { totalAdvance: string; rows: AdvanceRow[] };
@@ -82,6 +83,8 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
         }}>Выгрузить отчет</Button>}
       </Space>
       {data?.isClosed && <Alert type="success" message={`Закрыт ${data.closedAt ? DateTime.fromISO(data.closedAt).setZone('Europe/Moscow').toFormat('dd.MM.yyyy HH:mm') : ''}. Кто закрыл: ${data.closedByName ?? data.closedById ?? '—'}`} />}
+      {data?.isClosed && !confirming && <MonthlyRevenueTransfer period={period} snapshot={data.ledgerSnapshot?.cashboxes}
+        closed writable={canClose} refresh={refresh} />}
       {data?.openingBalance && <Alert type="info" showIcon message={`Перенесено с прошлого месяца: Касса ${currency(data.openingBalance.incomingCashBalance)} | Авансы по абонементам ${currency(data.openingBalance.incomingAdvanceBalance)}`} />}
       {error && !confirming && <Alert type="error" role="alert" showIcon message="Не удалось загрузить отчет" description={error} />}
       <Row gutter={[16, 16]}>{[
@@ -110,8 +113,10 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
             ...(['opening', 'income', 'expense', 'closing'] as const).map((field, i) => ({ title: ['Входящее сальдо', 'Приход', 'Расход', 'Исходящее сальдо'][i], dataIndex: field, render: (value: string) => currency(value) })),
           ]} />}
         {reconciliation.isClosed && <Alert type="warning" showIcon message="Месяц уже закрыт. Остатки уже перенесены" />}
+        {confirming && <MonthlyRevenueTransfer period={period} snapshot={reconciliation.ledgerSnapshot?.cashboxes}
+          closed={reconciliation.isClosed} writable={canClose} refresh={refresh} />}
         <Descriptions column={1} layout="vertical" styles={{ content: { whiteSpace: 'nowrap' } }} items={[
-          { key: 'cash', label: 'Фактический остаток денег в кассе на конец месяца', children: currency(reconciliation.currentCashBalance) },
+          { key: 'cash', label: 'Общий остаток по кассам на конец месяца', children: currency(reconciliation.currentCashBalance) },
           { key: 'carry', label: 'Сумма авансов по неоткатанным абонементам', children: currency(reconciliation.membershipsAdvanceSummary.totalAdvance) },
           { key: 'earned', label: 'Фактическая признанная выручка', children: currency(reconciliation.recognizedRevenue) },
           { key: 'expenses', label: 'Расходы клуба за месяц', children: currency(reconciliation.cashFlowExpense) },

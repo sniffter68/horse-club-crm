@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
-import { Alert, App, Button, Form, Input, InputNumber, Modal, Space, Typography } from 'antd'
+import { Alert, App, Button, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd'
 import { DeleteOutlined } from '@ant-design/icons'
 import { useInvalidate } from '@refinedev/core'
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
+
+type Withdrawal = { amount: number; cashboxType: 'MAIN' | 'BOARDING'; paymentMethod: 'CASH' | 'CARD' }
 
 export function CashManagement({ onReset }: { onReset: () => void }) {
   const [action, setAction] = useState<'reset' | 'withdraw'>()
@@ -24,13 +26,13 @@ function CashManagementForm({ action, onClose, onReset }: { action: 'reset' | 'w
   const pending = useRef(false)
   const requestId = useRef(crypto.randomUUID())
   const submitted = useRef<Record<string, unknown> | null>(null)
-  const [form] = Form.useForm<{ amount: number }>()
-  const submit = async (values?: { amount: number }) => {
+  const [form] = Form.useForm<Withdrawal>()
+  const submit = async (values?: Withdrawal) => {
     if (pending.current || (action === 'reset' && word !== 'СБРОСИТЬ')) return
     pending.current = true; setBusy(true); setError(undefined); setLocked(true)
     submitted.current ??= action === 'reset'
       ? { confirmation: 'RESET_CASH', requestId: requestId.current }
-      : { amount: values?.amount, requestId: requestId.current }
+      : { ...values, requestId: requestId.current }
     try {
       await httpClient.post(`${API_URL}/cash/${action}`, submitted.current)
       if (action === 'reset') onReset()
@@ -64,9 +66,15 @@ function CashManagementForm({ action, onClose, onReset }: { action: 'reset' | 'w
   return <EntryOverlay open variant="drawer" title="Инкассация / Снятие выручки" closable={!busy} keyboard={!busy} maskClosable={false} onCancel={() => { if (!pending.current) onClose() }}
     footer={<Space><Button disabled={busy} onClick={onClose}>Отмена</Button><Button disabled={busy} type="primary" loading={busy} onClick={() => form.submit()}>Передать выручку</Button></Space>}>
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Alert type="info" showIcon message="Передача наличной выручки владельцу" description="Сумма будет вычтена из наличного остатка и сохранена в истории расходов. Смена закрывается отдельно." />
+      <Alert type="info" showIcon message="Передача выручки владельцу" description="Сумма уменьшит остаток выбранного счёта. Операция сохранится в кассовой книге." />
       {failure}
-      <Form form={form} noValidate layout="vertical" onFinish={submit} disabled={busy || locked}>
+      <Form form={form} noValidate layout="vertical" onFinish={submit} disabled={busy || locked} initialValues={{ cashboxType: 'MAIN', paymentMethod: 'CASH' }}>
+        <Form.Item name="cashboxType" label="Касса">
+          <Select options={[{ value: 'MAIN', label: 'Основная касса' }, { value: 'BOARDING', label: 'Касса постоя' }]} />
+        </Form.Item>
+        <Form.Item name="paymentMethod" label="Счёт">
+          <Select options={[{ value: 'CASH', label: 'Наличные' }, { value: 'CARD', label: 'Безнал (карта и переводы)' }]} />
+        </Form.Item>
         <Form.Item name="amount" label="Сумма инкассации, ₽" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}>
           <InputNumber min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} />
         </Form.Item>

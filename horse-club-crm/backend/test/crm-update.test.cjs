@@ -19,16 +19,19 @@ const { RolesGuard } = require('../dist/auth/guards/roles.guard');
 const { ModuleAccessGuard } = require('../dist/auth/module-access.guard');
 
 test('cashbox maps SQL decimal/bigint and missing groups into JSON-safe numbers', async () => {
-  const tx = { $queryRaw: async () => [
+  const tx = { $queryRaw: async (sql) => sql.join('').includes('"bankOpening"') ? [] : [
     { cashbox: 'MAIN', balance: new Prisma.Decimal('1234.56'), count: 12n },
     { cashbox: 'BOARDING', balance: new Prisma.Decimal('-40.25'), count: 3n },
   ], payment: { groupBy: async () => [] }, expense: { groupBy: async () => [] } };
   const service = new CashboxService({ $transaction: async (work, options) => { assert.equal(options.isolationLevel, 'RepeatableRead'); return work(tx); } });
   const summary = await service.summary();
-  assert.deepEqual(summary, { mainBalance: 1234.56, boardingBalance: -40.25, mainOperationsCount: 12, boardingOperationsCount: 3, balanceCash: '0.00', balanceCard: '0.00', balanceTotal: '0.00' });
+  const zeroBank = { opening: '0.00', net: '0.00', transfers: '0.00' };
+  assert.deepEqual(summary, { mainBalance: 1234.56, boardingBalance: -40.25, mainOperationsCount: 12, boardingOperationsCount: 3, balanceCash: '0.00', balanceCard: '0.00', balanceTotal: '0.00',
+    monthlyActivity: { main: { net: '0.00', operationsCount: 0 }, boarding: { net: '0.00', operationsCount: 0 }, bank: zeroBank } });
   assert.doesNotThrow(() => JSON.stringify(summary));
   tx.$queryRaw = async () => [];
-  assert.deepEqual(await service.summary(), { mainBalance: 0, boardingBalance: 0, mainOperationsCount: 0, boardingOperationsCount: 0, balanceCash: '0.00', balanceCard: '0.00', balanceTotal: '0.00' });
+  assert.deepEqual(await service.summary(), { mainBalance: 0, boardingBalance: 0, mainOperationsCount: 0, boardingOperationsCount: 0, balanceCash: '0.00', balanceCard: '0.00', balanceTotal: '0.00',
+    monthlyActivity: { main: { net: '0.00', operationsCount: 0 }, boarding: { net: '0.00', operationsCount: 0 }, bank: zeroBank } });
 });
 
 test('cashbox filter validates enum, empty value, numeric pagination and partitions both count and rows', async () => {

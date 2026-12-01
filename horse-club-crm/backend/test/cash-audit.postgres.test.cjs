@@ -2,7 +2,7 @@ require('reflect-metadata');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { PrismaClient } = require('@prisma/client');
-const { cashboxBalances } = require('../dist/payments/cashbox-balances');
+const { cashboxBalances, cashboxChannelBalance, monthlyCashActivity } = require('../dist/payments/cashbox-balances');
 const { cashJournal } = require('../dist/payments/cash-journal');
 
 // Temp tables shadow production names only on this transaction's connection;
@@ -16,8 +16,8 @@ test('PostgreSQL merged ledger: current boundary, boarding refund, kopecks, lite
       await tx.$executeRawUnsafe('CREATE TEMP TABLE "Client" (id uuid, name text, "firstName" text, "lastName" text) ON COMMIT DROP');
       await tx.$executeRawUnsafe('CREATE TEMP TABLE "User" (id uuid, email text) ON COMMIT DROP');
       await tx.$executeRawUnsafe('CREATE TEMP TABLE "Service" (id uuid, title text) ON COMMIT DROP');
-      await tx.$executeRawUnsafe('CREATE TEMP TABLE "Payment" (id uuid, "clientId" uuid, "cashierId" uuid, "shiftId" uuid, "serviceId" uuid, "boardingContractId" uuid, amount numeric(14,2), method text, status text, "paidAt" timestamptz, "createdAt" timestamptz, "archivedAt" timestamptz, notes text, description text, "serviceType" text) ON COMMIT DROP');
-      await tx.$executeRawUnsafe('CREATE TEMP TABLE "Expense" (id uuid, "createdById" uuid, "shiftId" uuid, "refundPaymentId" uuid, amount numeric(14,2), "paymentMethod" text, date timestamptz, "archivedAt" timestamptz, "cancelledAt" timestamptz, description text) ON COMMIT DROP');
+      await tx.$executeRawUnsafe('CREATE TEMP TABLE "Payment" (id uuid, "clientId" uuid, "cashierId" uuid, "shiftId" uuid, "serviceId" uuid, "boardingContractId" uuid, "membershipId" uuid, amount numeric(14,2), method text, status text, "paidAt" timestamptz, "createdAt" timestamptz, "archivedAt" timestamptz, notes text, description text, "serviceType" text) ON COMMIT DROP');
+      await tx.$executeRawUnsafe(`CREATE TEMP TABLE "Expense" (id uuid, "createdById" uuid, "shiftId" uuid, "refundPaymentId" uuid, amount numeric(14,2), "paymentMethod" text, date timestamptz, "archivedAt" timestamptz, "cancelledAt" timestamptz, description text, "cashboxType" text DEFAULT 'MAIN', "isEncashment" boolean DEFAULT false) ON COMMIT DROP`);
       await tx.$executeRaw`INSERT INTO "Client" (id, name) VALUES ('00000000-0000-4000-8000-000000000001', 'Анна')`;
       await tx.$executeRaw`INSERT INTO "User" (id, email) VALUES ('00000000-0000-4000-8000-000000000002', 'audit@test')`;
       await tx.$executeRaw`INSERT INTO "Payment" (id, "clientId", amount, method, status, "createdAt", notes) VALUES
@@ -39,6 +39,29 @@ test('PostgreSQL merged ledger: current boundary, boarding refund, kopecks, lite
       assert.equal(refunds.total, 1); assert.equal(refunds.data[0].amount, '100.01');
       const literal = await cashJournal(tx, { ...query, search: '100%_' }, range);
       assert.equal(literal.total, 1); assert.equal(literal.data[0].kind, 'INCOME');
+
+      const newMonth = new Date('2026-11-30T21:00:00Z');
+      const beforeTransfer = new Date('2026-11-30T21:00:01Z');
+      assert.deepEqual(await monthlyCashActivity(tx, beforeTransfer), {
+        main: { net: '0.00', operationsCount: 0 }, boarding: { net: '0.00', operationsCount: 0 },
+        bank: { opening: '4900.19', net: '0.00', transfers: '0.00' },
+      });
+      assert.equal((await cashboxChannelBalance(tx, 'MAIN', 'CASH', beforeTransfer)).toFixed(2), '950.08');
+      await tx.$executeRaw`INSERT INTO "Expense" (id, "createdById", amount, "paymentMethod", date, "cashboxType", "isEncashment") VALUES
+        ('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000002', 850.08, 'CASH', ${newMonth}, 'MAIN', true),
+        ('00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000002', 4900.19, 'CARD', ${newMonth}, 'BOARDING', true),
+        ('00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000002', 0.19, 'CARD', ${newMonth}, 'BOARDING', false)`;
+      await tx.$executeRaw`INSERT INTO "Payment" (id, "clientId", "boardingContractId", amount, method, status, "createdAt") VALUES
+        ('00000000-0000-4000-8000-000000000014', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000009', 500.00, 'TRANSFER', 'PAID', ${newMonth})`;
+      assert.deepEqual(await monthlyCashActivity(tx, beforeTransfer), {
+        main: { net: '0.00', operationsCount: 1 }, boarding: { net: '499.81', operationsCount: 3 },
+        bank: { opening: '4900.19', net: '499.81', transfers: '4900.19' },
+      });
+      assert.equal((await cashboxChannelBalance(tx, 'MAIN', 'CASH', beforeTransfer)).toFixed(2), '100.00');
+      assert.equal((await cashboxChannelBalance(tx, 'BOARDING', 'CARD', beforeTransfer)).toFixed(2), '499.81');
+      const december = { gte: newMonth, lt: beforeTransfer };
+      assert.equal((await cashJournal(tx, { ...query, operationType: 'EXPENSE' }, december)).total, 1);
+      assert.equal((await cashJournal(tx, { ...query, operationType: 'ENCASHMENT' }, december)).total, 2);
       await tx.$executeRaw`UPDATE "Expense" SET "cancelledAt" = now() WHERE "refundPaymentId" IS NOT NULL`;
       await tx.$executeRaw`UPDATE "Payment" SET "archivedAt" = now() WHERE method = 'CASH'`;
       const after = await cashboxBalances(tx, new Date('2026-11-02T00:00Z'));

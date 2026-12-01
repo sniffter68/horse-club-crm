@@ -27,7 +27,7 @@ export class CashJournalQueryDto extends CashSummaryQueryDto {
   @Transform(({ value }: { value: unknown }) => value === '' ? undefined : value) @IsOptional() @IsIn(['MEMBERSHIP']) source?: 'MEMBERSHIP';
   @Transform(({ value }: { value: unknown }) => value === '' ? undefined : value) @IsOptional() @IsIn(['MAIN', 'BOARDING']) cashboxType?: 'MAIN' | 'BOARDING';
   @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['CASH', 'BANK']) paymentMethod?: 'CASH' | 'BANK';
-  @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['INCOME', 'EXPENSE']) operationType?: 'INCOME' | 'EXPENSE';
+  @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['INCOME', 'EXPENSE', 'ENCASHMENT']) operationType?: 'INCOME' | 'EXPENSE' | 'ENCASHMENT';
   @Transform(({ value }) => typeof value === 'string' ? value.trim() || undefined : value) @IsOptional() @IsString() @MaxLength(150) search?: string;
 }
 export class OpenCashShiftDto {

@@ -7,9 +7,11 @@ import { useSearchParams } from 'react-router-dom'
 import { Alert, App, Button, Card, DatePicker, Form, InputNumber, Modal, Result, Segmented, Space, Spin, Tag, Typography } from 'antd'
 import dayjs from 'dayjs'
 import 'dayjs/locale/ru'
+import { DateTime } from 'luxon'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { CashMetrics } from './CashMetrics'
+import { BankBalanceDetails } from './BankBalanceDetails'
 import { CashJournal } from './CashJournal'
 import { CashDeskButton } from './CashDeskPaymentModal'
 import { cashTime, currency, periodRange, type CashShift, type CashSummary } from './shared'
@@ -47,8 +49,16 @@ function CashDeskBook() {
   const changeParams = (values: Record<string, string>) => setParams(current => { const next = new URLSearchParams(current); for (const [key, value] of Object.entries(values)) next.set(key, value); return next })
   useEffect(() => {
     const reload = () => setRefresh(value => value + 1)
+    const moscowMonth = () => DateTime.now().setZone('Europe/Moscow').toFormat('yyyy-MM')
+    let month = moscowMonth()
+    const timer = window.setInterval(() => {
+      const current = moscowMonth()
+      if (current === month) return
+      month = current
+      reload()
+    }, 30_000)
     window.addEventListener('cash-desk-paid', reload)
-    return () => window.removeEventListener('cash-desk-paid', reload)
+    return () => { window.clearInterval(timer); window.removeEventListener('cash-desk-paid', reload) }
   }, [])
   useEffect(() => {
     const controller = new AbortController()
@@ -101,7 +111,9 @@ function CashDeskBook() {
       <Space wrap><Typography.Title level={3} id="cash-current-title">Текущий баланс</Typography.Title><Tag>Текущий остаток</Tag></Space>
       <CashMetrics loading={loading} unavailable={Boolean(error) || !summary} items={[
         ['Остаток в кассе (наличные)', summary?.balanceCash],
-        ['Остаток на счёте (безнал)', summary?.balanceCard],
+        ['Остаток на счёте (безнал)', summary?.balanceCard, !error && summary?.monthlyActivity && <BankBalanceDetails key="bank-details" bank={summary.monthlyActivity.bank}>
+          Остаток на счёте (безнал)
+        </BankBalanceDetails>],
         ['Итого по клубу', summary?.balanceTotal],
       ]} />
       {!error && Number(summary?.balanceUnspecified) > 0 && <Tag color="warning" className="cash-unknown-balance">В итого включены оплаты без способа: <span className="whitespace-nowrap">{currency(summary?.balanceUnspecified)}</span></Tag>}
@@ -110,6 +122,14 @@ function CashDeskBook() {
         <span>Постой: <strong>{currency(summary.cashboxes.boardingBalance)}</strong></span>
       </Space>}
     </section>
+    {!error && summary?.monthlyActivity && <section className="cash-summary-section gap-6" aria-labelledby="cash-month-title">
+      <Typography.Title level={3} id="cash-month-title">Чистый оборот за текущий месяц</Typography.Title>
+      <Space wrap className="cashbox-breakdown tabular-nums">
+        <span>Основная касса <strong>{currency(summary.monthlyActivity.main.net)}</strong> · {summary.monthlyActivity.main.operationsCount} оп.</span>
+        <span>Касса постоя <strong>{currency(summary.monthlyActivity.boarding.net)}</strong> · {summary.monthlyActivity.boarding.operationsCount} оп.</span>
+        <span>Безнал <strong>{currency(summary.monthlyActivity.bank.net)}</strong></span>
+      </Space>
+    </section>}
     <section className="cash-summary-section gap-6" aria-labelledby="cash-turnover-title">
       <Typography.Title level={3} id="cash-turnover-title">Обороты за выбранный период</Typography.Title>
       <Segmented size="small" aria-label="Дата учёта поступлений" value={dateBasis} onChange={value => changeParams({ dateBasis: value, page: '1' })} options={[{ value: 'service', label: 'По дате услуги' }, { value: 'payment', label: 'По дате оплаты' }]} />

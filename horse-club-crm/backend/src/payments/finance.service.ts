@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { rethrowFinancialPeriod } from './financial-period-error';
 import { cashShiftAt } from './cash-shift-boundary';
 import { aggregatePaymentMethods } from './cash-desk.math';
-import { cashboxBalances } from './cashbox-balances';
+import { cashboxBalances, monthlyCashActivity } from './cashbox-balances';
 import { paymentTurnover } from './payment-turnover';
 import { boardingCashBalances } from './boarding-cash-balances';
 
@@ -124,7 +124,7 @@ export class FinanceService {
   }
   summary(query: CashSummaryQueryDto) {
     const { gte, lt } = this.range(query.from, query.to);
-    const expenseWhere = (start?: Date): Prisma.ExpenseWhereInput => ({ archivedAt: null, cancelledAt: null, date: { gte: start, lt },
+    const expenseWhere = (start?: Date): Prisma.ExpenseWhereInput => ({ archivedAt: null, cancelledAt: null, isEncashment: false, date: { gte: start, lt },
       ...(query.cashierId ? { createdById: query.cashierId } : {}), ...(query.shiftId ? { shiftId: query.shiftId } : {}),
     });
     return this.prisma.$transaction(async tx => {
@@ -133,10 +133,11 @@ export class FinanceService {
       const asOf = new Date();
       const balance = await currentCashBalance(tx, asOf);
       const cashboxes = await cashboxBalances(tx, asOf);
+      const monthlyActivity = await monthlyCashActivity(tx, asOf);
       const expenses = expenseTotals(expenseGroups);
       return { ...income, totalExpensesCash: expenses.cash, totalExpensesCard: expenses.card, totalExpenses: expenses.total,
         netCash: income.totalCash.minus(expenses.cash), netCard: income.totalCard.minus(expenses.card), netTotal: income.totalRevenue.minus(expenses.total),
-        ...balance, cashboxes,
+        ...balance, cashboxes, monthlyActivity,
         operations, page: query.page, pageSize: query.pageSize };
     }, { isolationLevel: 'RepeatableRead' });
   }

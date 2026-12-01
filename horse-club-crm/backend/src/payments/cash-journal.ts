@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import type { CashJournalQueryDto } from './dto/cash-desk.dto';
 
 export interface CashJournalRow {
-  id: string; kind: 'INCOME' | 'EXPENSE'; at: Date; amount: string; method: string;
+  id: string; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: Date; amount: string; method: string;
   clientName: string | null; description: string | null; cashier: string | null;
 }
 
@@ -18,7 +18,7 @@ export async function cashJournal(tx: Prisma.TransactionClient, query: CashJourn
     LEFT JOIN "User" u ON u.id = p."cashierId" LEFT JOIN "Service" s ON s.id = p."serviceId"
     WHERE p.status = 'PAID' AND p."archivedAt" IS NULL
     UNION ALL
-    SELECT 'expense:' || e.id, 'EXPENSE', e.date, e.amount::text, e."paymentMethod"::text, e."shiftId", e."createdById",
+    SELECT 'expense:' || e.id, CASE WHEN e."isEncashment" THEN 'ENCASHMENT' ELSE 'EXPENSE' END, e.date, e.amount::text, e."paymentMethod"::text, e."shiftId", e."createdById",
       CASE WHEN p."boardingContractId" IS NOT NULL THEN 'BOARDING' ELSE e."cashboxType" END, NULL AS "membershipId",
       COALESCE(NULLIF(c.name, ''), concat_ws(' ', c."lastName", c."firstName")), e.description, u.email
     FROM "Expense" e JOIN "User" u ON u.id = e."createdById"

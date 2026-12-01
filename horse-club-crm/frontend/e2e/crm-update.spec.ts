@@ -16,7 +16,10 @@ for (const width of [1440, 390]) test(`cashbox links, URL tabs, refresh and fail
   let reads = 0, fail = false
   await page.route('**/api/cashbox/summary', route => {
     reads++
-    return fail ? route.fulfill({ status: 503, json: { message: 'Касса временно недоступна' } }) : route.fulfill({ json: { mainBalance: 1500, boardingBalance: 2000, mainOperationsCount: 3, boardingOperationsCount: 2 } })
+    return fail ? route.fulfill({ status: 503, json: { message: 'Касса временно недоступна' } }) : route.fulfill({ json: {
+      monthlyActivity: { main: { net: '1500.00', operationsCount: 3 }, boarding: { net: '2000.00', operationsCount: 2 },
+        bank: { opening: '0.00', net: '0.00', transfers: '0.00' } },
+    } })
   })
   const filters: string[] = []
   await page.route('**/api/payments?*', route => {
