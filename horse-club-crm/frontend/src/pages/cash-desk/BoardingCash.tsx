@@ -9,6 +9,7 @@ import { StableEntryModal } from '../stable/shared'
 import { personName } from '../cards/format'
 import { toInstant, toLocalInput } from '../schedule/time'
 import { CashJournal } from './CashJournal'
+import { useFinancialPeriods } from '../../financialPeriods'
 
 type Contract = { id: string; clientId: string; horse: { name: string }; client: { name: string; firstName: string; lastName: string } }
 const categories = [{ value: 'FEED', label: 'Корма' }, { value: 'BEDDING', label: 'Опилки / подстилка' },
@@ -45,7 +46,10 @@ export function BoardingCash() {
 }
 
 function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPENSE'; onClose: () => void; onSaved: () => void }) {
+  const financial = useFinancialPeriods()
   const [form] = Form.useForm<{ method: 'CASH' | 'TRANSFER'; boardingContractId?: string; category?: string; amount: number; date: Dayjs; description: string }>()
+  const date = Form.useWatch('date', form) as Dayjs | undefined
+  const closedReason = date && financial.reason(date.format('YYYY-MM-DD'))
   const [requestId] = useState(() => crypto.randomUUID())
   const [contracts, setContracts] = useState<Contract[]>([])
   const [error, setError] = useState<string>()
@@ -58,7 +62,7 @@ function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPEN
     return () => controller.abort()
   }, [kind, revision])
   return <StableEntryModal variant="drawer" title={kind === 'INCOME' ? 'Приход постоя' : 'Расход постоя'} form={form} initialValues={{ method: 'CASH', date: dayjs(toLocalInput(new Date())) }} submitLabel="Провести"
-    submitDisabled={Boolean(error)} onClose={onClose} onSaved={onSaved} resources={['payments', 'clients']} save={values => {
+    submitDisabled={Boolean(error || closedReason)} onClose={onClose} onSaved={onSaved} resources={['payments', 'clients']} save={values => {
       const at = toInstant(values.date.format('YYYY-MM-DDTHH:mm'))
       if (kind === 'EXPENSE') return httpClient.post(`${API_URL}/finance/expenses`, { requestId, cashboxType: 'BOARDING', amount: values.amount,
         paymentMethod: values.method === 'CASH' ? 'CASH' : 'CARD', date: at, category: values.category, description: values.description })
@@ -66,6 +70,7 @@ function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPEN
       return httpClient.post(`${API_URL}/payments`, { requestId, boardingContractId: values.boardingContractId,
         method: values.method, amount: values.amount, paidAt: at, status: 'PAID', description: values.description })
     }}>
+    {closedReason && <Alert type="warning" message={closedReason} />}
     {error && <Alert type="error" message={error} action={<Button onClick={() => setRevision(value => value + 1)}>Повторить</Button>} />}
     <Form.Item name="method" label="Счёт" rules={[{ required: true }]}><Select options={[{ value: 'CASH', label: 'Касса постоя (наличные)' }, { value: 'TRANSFER', label: 'Расчётный счёт (Р/С)' }]} /></Form.Item>
     {kind === 'INCOME' ? <Form.Item name="boardingContractId" label="Договор / владелец" rules={[{ required: true, message: 'Выберите договор постоя' }]}><Select showSearch optionFilterProp="label" options={contracts.map(row => ({ value: row.id, label: `${personName(row.client)} · ${row.horse.name}` }))} /></Form.Item>

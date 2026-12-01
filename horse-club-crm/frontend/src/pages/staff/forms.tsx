@@ -9,6 +9,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { StableEntryModal } from '../stable/shared'
+import { useFinancialPeriods } from '../../financialPeriods'
 import { currency } from '../cash-desk/shared'
 import { paidPeriodFor, shiftStatuses, type PaidPeriod, type Payroll, type Shift, type ShiftStatus, type Staff } from './types'
 import { TelegramProfileLink } from '../../components/TelegramProfileLink'
@@ -131,6 +132,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
 }
 
 export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedDate, onClose, onSaved, onDelete }: { variant?: 'modal' | 'drawer'; leading?: ReactNode; staff: Staff[]; shift?: Shift; selectedDate: string; onClose: () => void; onSaved: () => void; onDelete?: (shift: Shift) => void }) {
+  const financial = useFinancialPeriods()
   const [form] = Form.useForm<{ staffId: string; dates: Dayjs[]; times: [Dayjs, Dayjs]; status: ShiftStatus; notes?: string; force?: boolean }>()
   const { data: role } = usePermissions<Role>({})
   const selectedStaff = Form.useWatch('staffId', form) ?? staff.find(row => row.isActive)?.id
@@ -173,8 +175,8 @@ export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedD
     return () => controller.abort()
   }, [staffId])
   const periodsReady = periodState?.staffId === staffId && !periodError
-  const isClosed = (date: string) => !!paidPeriodFor(periodState?.periods ?? [], staffId ?? '', date)
-  return <StableEntryModal variant={variant} title={shift ? 'Изменить смену' : 'Запланировать смену'} form={form} submitDisabled={previewBusy} submitLabel={shift ? 'Сохранить смену' : 'Запланировать смену'} resources={['staff']} onClose={onClose} onSaved={onSaved}
+  const isClosed = (date: string) => financial.isClosed(date) || !!paidPeriodFor(periodState?.periods ?? [], staffId ?? '', date)
+  return <StableEntryModal variant={variant} title={shift ? 'Изменить смену' : 'Запланировать смену'} form={form} submitDisabled={previewBusy || financial.isClosed(shift?.date ?? selectedDate) || dates?.some(date => financial.isClosed(date.format('YYYY-MM-DD')))} submitLabel={shift ? 'Сохранить смену' : 'Запланировать смену'} resources={['staff']} onClose={onClose} onSaved={onSaved}
     save={values => {
       if (!isUuid(shift?.id ?? values.staffId)) throw new Error('Некорректный идентификатор сотрудника или смены')
       if (!periodsReady) throw new Error('Не удалось проверить закрытые периоды. Закройте форму и повторите попытку')
@@ -202,7 +204,7 @@ export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedD
     {periodError && <Alert showIcon type="error" message="Не удалось загрузить закрытые периоды" description={periodError} />}
     {role === 'ADMIN' && <Form.Item name="force" valuePropName="checked"><Checkbox>Подтверждаю корректировку закрытых дат: отменить оплату затронутых ведомостей и связанные расходы, вернуть ведомости в черновик</Checkbox></Form.Item>}
     {!shift && <><Form.Item name="staffId" label="Сотрудник" initialValue={staff.find(row => row.isActive)?.id} rules={required}><Select aria-label="Сотрудник" options={staff.filter(row => row.isActive).map(row => ({ value: row.id, label: row.fullName }))} /></Form.Item>
-      <Form.Item name="dates" label="Даты смен (до 31 даты)" initialValue={[dayjs(selectedDate)]} rules={[...required, { validator: (_, dates: Dayjs[]) => dates?.length > 31 ? Promise.reject(new Error('Выберите не более 31 даты')) : dates?.some(date => !force && isClosed(date.format('YYYY-MM-DD'))) ? Promise.reject(new Error('Выберите даты вне оплаченных периодов')) : Promise.resolve() }]}><DatePicker multiple locale={ruDatePicker} disabled={!periodsReady} disabledDate={date => !force && isClosed(date.format('YYYY-MM-DD'))} format="DD.MM.YYYY" style={{ width: '100%' }} /></Form.Item></>}
+      <Form.Item name="dates" label="Даты смен (до 31 даты)" initialValue={[dayjs(selectedDate)]} rules={[...required, { validator: (_, dates: Dayjs[]) => dates?.length > 31 ? Promise.reject(new Error('Выберите не более 31 даты')) : dates?.some(date => !force && isClosed(date.format('YYYY-MM-DD'))) ? Promise.reject(new Error('Выберите даты вне оплаченных периодов')) : Promise.resolve() }]}><DatePicker multiple locale={ruDatePicker} disabled={!periodsReady} disabledDate={date => financial.isClosed(date.format('YYYY-MM-DD')) || !force && isClosed(date.format('YYYY-MM-DD'))} format="DD.MM.YYYY" style={{ width: '100%' }} /></Form.Item></>}
     <Form.Item name="times" label="Время смены (Москва)" initialValue={[dayjs(`2000-01-01T${shift?.startTime ?? '08:00'}`), dayjs(`2000-01-01T${shift?.endTime ?? '20:00'}`)]} rules={required}><TimePicker.RangePicker onChange={() => setPreview(undefined)} aria-label="Время смены (Москва)" locale={ruDatePicker} placeholder={['Начало', 'Окончание']} format="HH:mm" /></Form.Item>
     <Typography.Paragraph aria-live="polite">Продолжительность: {times?.[0] && times[1] ? intervalHours(times[0].format('HH:mm'), times[1].format('HH:mm')) : 0} ч</Typography.Paragraph>
     {shift && <Button block style={{ height: 'auto', whiteSpace: 'normal' }} loading={previewBusy} onClick={() => void bulkInterval()}>Применить этот интервал ко всем рабочим дням недели</Button>}
@@ -214,8 +216,9 @@ export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedD
 }
 
 export function AdjustmentModal({ row, from, to, onClose, onSaved }: { row: Payroll; from: string; to: string; onClose: () => void; onSaved: () => void }) {
+  const financial = useFinancialPeriods()
   const [form] = Form.useForm<{ bonuses: number; penalties: number }>()
-  return <StableEntryModal title={`Начисления: ${row.fullName}`} form={form} submitLabel="Сохранить расчет" resources={['staff']} onClose={onClose} onSaved={onSaved}
+  return <StableEntryModal title={`Начисления: ${row.fullName}`} form={form} submitDisabled={financial.isClosed(from) || financial.isClosed(to)} submitLabel="Сохранить расчет" resources={['staff']} onClose={onClose} onSaved={onSaved}
     save={values => httpClient.post(`${API_URL}/payroll/calculations`, { ...values, staffId: row.staffId, from, to, expectedUpdatedAt: row.updatedAt ?? null })}>
     <Form.Item name="bonuses" label="Премии и надбавки (₽)" initialValue={Number(row.bonuses)} rules={required}><InputNumber aria-label="Премии и надбавки (₽)" {...moneyProps} /></Form.Item>
     <Form.Item name="penalties" label="Удержания и штрафы (₽)" initialValue={Number(row.penalties)} rules={required}><InputNumber aria-label="Удержания и штрафы (₽)" {...moneyProps} /></Form.Item>
@@ -223,8 +226,9 @@ export function AdjustmentModal({ row, from, to, onClose, onSaved }: { row: Payr
 }
 
 export function PayoutModal({ row, from, to, onClose, onSaved }: { row: Payroll; from: string; to: string; onClose: () => void; onSaved: () => void }) {
+  const financial = useFinancialPeriods()
   const [form] = Form.useForm<{ paymentMethod: 'CASH' | 'CARD' }>()
-  return <StableEntryModal title="Выплатить зарплату" form={form} submitLabel="Выплатить зарплату" successMessage="Зарплата выплачена, расход добавлен в кассу" resources={['staff', 'cash-desk']} onClose={onClose} onSaved={onSaved}
+  return <StableEntryModal title="Выплатить зарплату" form={form} submitDisabled={financial.isClosed(DateTime.now().setZone('Europe/Moscow').toISODate()!)} submitLabel="Выплатить зарплату" successMessage="Зарплата выплачена, расход добавлен в кассу" resources={['staff', 'cash-desk']} onClose={onClose} onSaved={onSaved}
     save={values => httpClient.post(`${API_URL}/payroll/payout`, { ...values, calculationId: row.id, expectedTotal: Number(row.totalAmount) })}>
     <Typography.Paragraph>{row.fullName} · {dayjs(from).format('DD.MM.YYYY')}–{dayjs(to).format('DD.MM.YYYY')}</Typography.Paragraph>
     <Alert showIcon type="warning" message={`Будет списано ${currency(row.totalAmount)}`} description="В кассе появится расход «Зарплата». Повторное нажатие не создаст вторую выплату." />

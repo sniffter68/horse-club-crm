@@ -9,6 +9,7 @@ import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { cashTime, currency } from './shared'
 import { isUuid } from '../../uuid'
+import { useFinancialPeriods } from '../../financialPeriods'
 
 const expenseCategories = { FEED: 'Сено и корма', BEDDING: 'Опилки', VET_FARRIER: 'Коваль/Ветврач', AMMUNITION: 'Амуниция', MAINTENANCE: 'Хознужды/Ремонт', SALARY: 'Зарплата', OTHER: 'Прочее' }
 const categoryOptions = Object.entries(expenseCategories).map(([value, label]) => ({ value, label }))
@@ -17,6 +18,9 @@ type Values = { amount: number; paymentMethod: 'CASH' | 'CARD'; category: keyof 
 
 export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => void; variant?: 'modal' | 'drawer' }) {
   const [form] = Form.useForm<Values>()
+  const periods = useFinancialPeriods()
+  const date = Form.useWatch('date', form) as Dayjs | undefined
+  const closedReason = date && periods.reason(date.format('YYYY-MM-DD'))
   const { modal, message } = App.useApp()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -46,7 +50,8 @@ export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => vo
       if (failure.statusCode && failure.statusCode < 500) { submitted.current = null; setLocked(false) }
     } finally { pending.current = false; setBusy(false) }
   }
-  return <EntryOverlay variant={variant} open title="Внесение расхода" onCancel={close} maskClosable={false} okText="Внести расход" cancelText="Отмена" confirmLoading={busy} onOk={() => form.submit()}>
+  return <EntryOverlay variant={variant} open title="Внесение расхода" onCancel={close} maskClosable={false} okText="Внести расход" cancelText="Отмена" confirmLoading={busy} okButtonProps={{ disabled: !!closedReason, title: closedReason || undefined }} onOk={() => form.submit()}>
+    {closedReason && <Alert type="warning" message={closedReason} />}
     {error && <Alert type="error" role="alert" showIcon message={error} description={locked ? 'Повторите отправку: расход с тем же ключом операции будет учтён один раз.' : undefined} />}
     <Form form={form} layout="vertical" noValidate disabled={busy || locked} initialValues={{ paymentMethod: 'CASH', date: dayjs(DateTime.now().setZone('Europe/Moscow').toISODate()) }} onFinish={save} scrollToFirstError>
       <Form.Item name="amount" label="Сумма (руб.)" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}><InputNumber aria-label="Сумма (руб.)" autoFocus min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
@@ -63,6 +68,7 @@ export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => vo
 }
 
 export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: string | null; to?: string | null; shiftId?: string; refresh: number; admin: boolean }) {
+  const periods = useFinancialPeriods()
   const cancelPending = useRef(false)
   const [cancelling, setCancelling] = useState(false)
   const [params, setParams] = useSearchParams()
@@ -117,7 +123,7 @@ export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: s
         { key: 'method', title: 'Способ оплаты', render: (_, row) => <Tag>{row.paymentMethod === 'CASH' ? 'Наличные' : 'Безнал'}</Tag> },
         { key: 'amount', title: 'Сумма', render: (_, row) => <Typography.Text type="danger">−{currency(row.amount)}</Typography.Text> },
         { key: 'author', title: 'Автор записи', render: (_, row) => row.createdBy.email },
-        ...(admin ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Button danger disabled={cancelling} onClick={() => cancel(row)}>Удалить расход</Button> }] : []),
+        ...(admin ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Button danger title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => cancel(row)}>Удалить расход</Button> }] : []),
       ]} />
   </Card>
 }

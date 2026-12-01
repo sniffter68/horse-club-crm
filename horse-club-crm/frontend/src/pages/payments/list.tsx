@@ -17,6 +17,7 @@ import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { PaymentEditDrawer } from './PaymentEditDrawer'
 import { paymentMethods } from './methods'
 import { BoardingCash } from '../cash-desk/BoardingCash'
+import { useFinancialPeriods } from '../../financialPeriods'
 
 const statuses: Record<PaymentStatus, string> = { PENDING: 'Не оплачено', PAID: 'Оплачено', REFUNDED: 'Возвращено', CANCELLED: 'Отменено' }
 const colors: Record<PaymentStatus, string> = { PENDING: 'gold', PAID: 'green', REFUNDED: 'blue', CANCELLED: 'default' }
@@ -29,6 +30,7 @@ function source(payment: Payment): string {
 }
 
 export function PaymentList() {
+  const financial = useFinancialPeriods()
   const [params, setParams] = useSearchParams()
   const cashboxType = ['MAIN', 'BOARDING'].includes(params.get('cashboxType') ?? '') ? params.get('cashboxType')! : ''
   const { canWrite } = usePermissions()
@@ -85,7 +87,7 @@ export function PaymentList() {
           {record.status === 'PENDING' && <Button disabled={!writable || !!updatingId} type="primary" size="small" loading={updatingId === record.id} onClick={() => setPaid(record, true)}>Оплачено</Button>}
         </Space> },
         { key: 'paidAt', dataIndex: 'paidAt', title: 'Дата оплаты', sorter: true, render: dateTime },
-        { key: 'edit', title: 'Действия', render: (_: unknown, row) => writable && row.status === 'PAID' && <Button size="small" onClick={() => setEditing(row)}>Изменить</Button> },
+        { key: 'edit', title: 'Действия', render: (_: unknown, row) => writable && row.status === 'PAID' && <Button size="small" title={financial.reason(row.paidAt || row.createdAt)} disabled={financial.isClosed(row.paidAt || row.createdAt)} onClick={() => setEditing(row)}>Изменить</Button> },
       ]} />
     </List>
     {collecting && <CashDeskPaymentModal variant="drawer" initialClientId={collecting.clientId} initialClientName={collecting.client?.name} initialBookingId={collecting.bookingId || undefined} initialMembershipId={collecting.membershipId || undefined}

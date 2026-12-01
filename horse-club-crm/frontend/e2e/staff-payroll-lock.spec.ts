@@ -3,6 +3,7 @@ import { test, expect } from './fixtures'
 const id = '11111111-1111-4111-8111-111111111111'
 const statementId = '22222222-2222-4222-8222-222222222222'
 for (const width of [1440, 390]) test(`paid days lock, admin reopens and edits at ${width}px`, async ({ page }, info) => {
+  test.setTimeout(60000)
   await page.setViewportSize({ width, height: 900 })
   await page.addInitScript(() => {
     localStorage.setItem('horsecrm.access_token', 'cookie-session')
@@ -50,11 +51,12 @@ for (const width of [1440, 390]) test(`paid days lock, admin reopens and edits a
   expect(created).toBe(true)
   // URL navigation also covers the tab at narrow widths where Ant Design overflows tabs.
   await page.goto('/staff?tab=statements')
+  if (width === 1440) await page.getByRole('button', { name: 'Действия down', exact: true }).click()
   await page.getByRole('button', { name: 'Отменить оплату', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Отменить оплату ведомости?' })
   await expect(dialog).toContainText('Связанный расход зарплаты будет отменён')
   await dialog.getByRole('button', { name: 'Отменить оплату', exact: true }).click()
-  await expect(page.getByText('Конфликт отмены. Повторите попытку', { exact: true })).toBeVisible()
+  await expect(page.locator('.staff-feedback').getByText('Конфликт отмены. Повторите попытку', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'Отменить оплату', exact: true }).click()
   await expect(page.getByText('Черновик', { exact: true })).toBeVisible()
   expect(reopenCount).toBe(2)

@@ -10,6 +10,7 @@ import { ResponsiveTable } from '../../components/ResponsiveTable'
 type AdvanceRow = { membershipId: string; clientId: string | null; clientName: string; membershipTitle: string;
   remainingLessons: number; pricePerLesson: string; amountToCarryOver: string }
 type Closing = { year: number; month: number; isClosed: boolean; closedAt: string | null;
+  closedById?: string; closedByName?: string; ledgerSnapshot?: { cashboxes?: Array<{ cashbox: string; method: string; opening: string; income: string; expense: string; closing: string }> };
   cashFlowIncome: string; cashFlowExpense: string; recognizedRevenue: string;
   deferredRevenueCarriedOver: string; activeMembershipsCarriedOver: number; currentCashBalance: string;
   membershipsAdvanceSummary: { totalAdvance: string; rows: AdvanceRow[] };
@@ -56,7 +57,7 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
     pending.current = true; setBusy(true); setClosingError(undefined)
     try {
       const response = await httpClient.post<Closing>(`${API_URL}/finance/monthly-closing/confirm`, { year, month, ...(notes.trim() ? { notes: notes.trim() } : {}) })
-      setResult({ key, data: response.data }); setConfirming(false); void message.success('Месяц закрыт. Остаток кассы и авансы перенесены')
+      setResult({ key, data: response.data }); setConfirming(false); void message.success(`Период ${DateTime.fromObject({ year, month }).setLocale('ru').toFormat('LLLL yyyy')} закрыт. Остаток кассы и авансы перенесены`)
       window.dispatchEvent(new Event('cash-desk-paid'))
     } catch (cause) {
       const error = toHttpError(cause)
@@ -65,7 +66,7 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
     }
     finally { pending.current = false; setBusy(false) }
   }
-  const isCurrentMonth = period === DateTime.now().setZone('Europe/Moscow').toFormat('yyyy-MM')
+  const unfinished = period >= DateTime.now().setZone('Europe/Moscow').toFormat('yyyy-MM')
   const viewingClosed = data?.isClosed || reconciliation?.isClosed
   return <Card title="Учет выручки по месяцам" styles={{ header: { flexWrap: 'wrap', gap: 8 }, title: { whiteSpace: 'normal', paddingBlock: 12 }, extra: { paddingBlock: 8 } }}
     extra={<Tag className={`crm-tag crm-tag--${data?.isClosed ? 'success' : 'accent'}`}>{data ? data.isClosed ? 'Месяц закрыт' : 'Месяц открыт' : loading ? 'Загрузка отчета' : 'Отчет недоступен'}</Tag>}>
@@ -75,7 +76,12 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
           format="MM.YYYY" value={dayjs(`${period}-01`)} disabled={busy || confirming} onChange={value => { if (value) setPeriod(value.format('YYYY-MM')) }} />
         <Button loading={loading} disabled={busy || confirming} onClick={() => setRevision(v => v + 1)}>Обновить показатели</Button>
         {(canClose || data?.isClosed) && <Button disabled={loading || !data || busy || confirming} onClick={() => { setClosingError(undefined); setPreview(undefined); setNotes(''); setConfirming(true) }}>{data?.isClosed ? 'Просмотр отчета закрытия' : 'Закрыть месяц'}</Button>}
+        {data?.isClosed && <Button onClick={() => {
+          const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }))
+          const link = document.createElement('a'); link.href = url; link.download = `closing-${period}.json`; link.click(); URL.revokeObjectURL(url)
+        }}>Выгрузить отчет</Button>}
       </Space>
+      {data?.isClosed && <Alert type="success" message={`Закрыт ${data.closedAt ? DateTime.fromISO(data.closedAt).setZone('Europe/Moscow').toFormat('dd.MM.yyyy HH:mm') : ''}. Кто закрыл: ${data.closedByName ?? data.closedById ?? '—'}`} />}
       {data?.openingBalance && <Alert type="info" showIcon message={`Перенесено с прошлого месяца: Касса ${currency(data.openingBalance.incomingCashBalance)} | Авансы по абонементам ${currency(data.openingBalance.incomingAdvanceBalance)}`} />}
       {error && !confirming && <Alert type="error" role="alert" showIcon message="Не удалось загрузить отчет" description={error} />}
       <Row gutter={[16, 16]}>{[
@@ -88,15 +94,21 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
       style={{ top: 16 }} styles={{ body: { maxHeight: 'calc(100dvh - 280px)', overflowY: 'auto' } }}
       okText={`Подтвердить и перенести остатки в ${nextMonth}`} cancelText="Вернуться к отчету"
       onOk={() => void close()} onCancel={() => { if (!busy) setConfirming(false) }} confirmLoading={busy}
-      okButtonProps={{ disabled: !canClose || !reconciliation || reconciliation.isClosed || busy, style: { display: viewingClosed || !canClose ? 'none' : undefined, whiteSpace: 'normal', height: 'auto', minHeight: 40, maxWidth: '100%' } }}
+      okButtonProps={{ disabled: unfinished || !canClose || !reconciliation || reconciliation.isClosed || busy, style: { display: viewingClosed || !canClose ? 'none' : undefined, whiteSpace: 'normal', height: 'auto', minHeight: 40, maxWidth: '100%' } }}
       cancelButtonProps={{ disabled: busy, autoFocus: true }} closable={!busy} keyboard={!busy} maskClosable={false} focusTriggerAfterClose>
       <p>{viewingClosed ? `Зафиксированная ведомость за ${period}.` : `Сверка за ${period}. Итоги месяца будут сохранены. Изменять проведенные занятия и кассовые операции этого месяца будет нельзя. Неиспользованные занятия сохранятся.`}</p>
-      {isCurrentMonth && !viewingClosed && <Alert type="info" showIcon message="Текущий месяц еще не завершен. Закрытие зафиксирует текущую признанную выручку и перенесет остаток кассы и авансы по абонементам во входящее сальдо следующего месяца" />}
+      {unfinished && !viewingClosed && <Alert type="info" showIcon message="Закрыть можно только завершённый месяц по Москве" />}
       {previewLoading && <Spin aria-label="Загрузка сверки" />}
       {previewError && <Alert type="error" role="alert" showIcon message="Не удалось загрузить сверку" description={previewError}
         action={<Button onClick={() => setRevision(v => v + 1)}>Повторить</Button>} />}
       {reconciliation && <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-        <p>Остаток денег включает наличные и счет. Деньги и неиспользованные занятия сверяются на момент закрытия; выручка и расходы — за выбранный месяц.</p>
+        <p>Деньги и неиспользованные занятия сверяются на конец выбранного месяца по Москве.</p>
+        {!!reconciliation.ledgerSnapshot?.cashboxes?.length && <ResponsiveTable rowKey={row => `${row.cashbox}-${row.method}`} size="small" pagination={false}
+          dataSource={reconciliation.ledgerSnapshot.cashboxes} columns={[
+            { title: 'Касса', dataIndex: 'cashbox', render: value => value === 'MAIN' ? 'Основная' : 'Постой' },
+            { title: 'Счёт', dataIndex: 'method', render: value => value === 'CASH' ? 'Наличные' : value === 'BANK' ? 'Безналичные' : 'Не указан' },
+            ...(['opening', 'income', 'expense', 'closing'] as const).map((field, i) => ({ title: ['Входящее сальдо', 'Приход', 'Расход', 'Исходящее сальдо'][i], dataIndex: field, render: (value: string) => currency(value) })),
+          ]} />}
         {reconciliation.isClosed && <Alert type="warning" showIcon message="Месяц уже закрыт. Остатки уже перенесены" />}
         <Descriptions column={1} layout="vertical" styles={{ content: { whiteSpace: 'nowrap' } }} items={[
           { key: 'cash', label: 'Фактический остаток денег в кассе на конец месяца', children: currency(reconciliation.currentCashBalance) },

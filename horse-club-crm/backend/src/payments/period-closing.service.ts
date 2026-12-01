@@ -6,6 +6,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { isSerializationFailure } from '../common/serialization-failure';
 import { PeriodClosingDto } from './dto/period-closing.dto';
 import { MonthlyClosingService } from './monthly-closing.service';
+import { monthlyLedgerSnapshot } from './monthly-ledger-snapshot';
+import { recognizedLessonDelta } from './recognized-lessons';
 
 const zone = 'Europe/Moscow';
 export function closingRange(dto: PeriodClosingDto) {
@@ -22,8 +24,22 @@ export class PeriodClosingService {
   private async calculate(tx: Prisma.TransactionClient, dto: PeriodClosingDto) {
     const { start, end } = closingRange(dto);
     const saved = await tx.financialPeriodClosing.findUnique({ where: { type_periodStart: { type: dto.type, periodStart: start.toJSDate() } } });
-    if (saved) return { ...(saved.snapshot as Prisma.JsonObject), isClosed: true, closedAt: saved.closedAt.toISOString() };
+    if (saved) return { ...(saved.snapshot as Prisma.JsonObject), isClosed: true, closedAt: saved.closedAt.toISOString(), closedById: saved.closedById };
     const monthlyClosed = await tx.monthlyFinancialClosing.findUnique({ where: { year_month: { year: start.year, month: start.month } } });
+    if (monthlyClosed && dto.type === 'MONTH') {
+      const ledger = monthlyClosed.ledgerSnapshot as Prisma.JsonObject;
+      const channels = Array.isArray(ledger.cashboxes) ? ledger.cashboxes as Prisma.JsonObject[] : [];
+      return { type: dto.type, periodStart: start.toISO()!, periodEnd: end.toISO()!, isClosed: true,
+        closedAt: monthlyClosed.closedAt.toISOString(), closedById: monthlyClosed.closedById,
+        ledgerSnapshot: ledger,
+        cashboxes: ['MAIN', 'BOARDING'].map(cashbox => {
+          const sum = (field: string) => channels.filter(r => r.cashbox === cashbox).reduce((n, r) => n.plus(String(r[field] ?? 0)), new Prisma.Decimal(0)).toFixed(2);
+          return { cashbox, opening: sum('opening'), income: sum('income'), expense: sum('expense'), closing: sum('closing'), oneOff: '0.00', memberships: '0.00', other: '0.00' };
+        }),
+        memberships: { recognizedRevenue: monthlyClosed.recognizedRevenue.toFixed(2), deferred: monthlyClosed.deferredRevenueCarriedOver.toFixed(2),
+          remainingLessons: Array.isArray(monthlyClosed.membershipsAdvanceRows) ? monthlyClosed.membershipsAdvanceRows.reduce<number>((n, r) => n + Number((r as Prisma.JsonObject).remainingLessons ?? 0), 0) : 0 },
+        warnings: channels.length ? [] : ['Старый отчёт не содержит разбивки по счетам. Используйте сохранённый месячный отчёт.'], pendingLessons: 0 };
+    }
     const boxes = await tx.$queryRaw<CashMovement[]>`
       WITH movements AS (
         SELECT CASE WHEN p."boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END AS cashbox,
@@ -31,7 +47,7 @@ export class PeriodClosingService {
           CASE WHEN p."membershipId" IS NOT NULL THEN 'memberships' WHEN p."serviceId" IS NOT NULL OR p."bookingId" IS NOT NULL THEN 'oneOff' ELSE 'other' END AS kind
         FROM "Payment" p WHERE p.status = 'PAID' AND p."archivedAt" IS NULL
         UNION ALL
-        SELECT CASE WHEN p."boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END, e.date, 0, e.amount, 'other'
+        SELECT CASE WHEN p."boardingContractId" IS NULL THEN e."cashboxType"::text ELSE 'BOARDING' END, e.date, 0, e.amount, 'other'
         FROM "Expense" e LEFT JOIN "Payment" p ON p.id = e."refundPaymentId"
         WHERE e."archivedAt" IS NULL AND e."cancelledAt" IS NULL
       ) SELECT b.cashbox,
@@ -55,12 +71,13 @@ export class PeriodClosingService {
     let remainingLessons = 0, deferred = new Prisma.Decimal(0);
     for (const m of memberships) {
       if (m.totalPrice == null) throw new ConflictException('Есть абонементы без стоимости. Заполните стоимость перед закрытием');
-      const used = m.revenueRecognitions.reduce((n, row) => n + (row.type === 'REVENUE_RECOGNITION' ? 1 : -1), 0);
+      const used = m.revenueRecognitions.reduce((n, row) => n + recognizedLessonDelta(row.type), 0);
       remainingLessons += Math.max(0, m.totalLessons - used);
       const recognized = m.revenueRecognitions.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0));
       deferred = deferred.plus(Prisma.Decimal.max(0, m.totalPrice.minus(recognized)));
     }
     return { type: dto.type, periodStart: start.toISO()!, periodEnd: end.toISO()!, isClosed: !!monthlyClosed,
+      ...(dto.type === 'MONTH' ? { ledgerSnapshot: await monthlyLedgerSnapshot(tx, start.toJSDate(), end.toJSDate()) } : {}),
       cashboxes: boxes.map(row => ({ cashbox: row.cashbox, opening: row.opening.toFixed(2), income: row.income.toFixed(2), expense: row.expense.toFixed(2),
         closing: row.opening.plus(row.income).minus(row.expense).toFixed(2), oneOff: row.oneOff.toFixed(2), memberships: row.memberships.toFixed(2), other: row.other.toFixed(2) })),
       memberships: { recognizedRevenue: (revenue._sum.amount ?? new Prisma.Decimal(0)).toFixed(2), remainingLessons, deferred: deferred.toFixed(2) },
@@ -79,13 +96,13 @@ export class PeriodClosingService {
           const snapshot = await this.calculate(tx, dto);
           if (snapshot.isClosed) throw new ConflictException('Период уже закрыт');
           if (Number(snapshot.pendingLessons) > 0) throw new ConflictException('Отметьте все занятия перед закрытием периода');
-          if (dto.type === 'MONTH') await this.monthly.closeInTransaction(tx, { year: start.year, month: start.month }, actor.id);
           await tx.cashShift.updateMany({ where: { archivedAt: null, closedAt: null, openedAt: { lt: end.toJSDate() } }, data: { closedAt: end.toJSDate() } });
+          if (dto.type === 'MONTH') await this.monthly.closeInTransaction(tx, { year: start.year, month: start.month }, actor.id);
           const json = JSON.parse(JSON.stringify(snapshot)) as Prisma.InputJsonObject;
           const row = await tx.financialPeriodClosing.create({ data: { type: dto.type, periodStart: start.toJSDate(), periodEnd: end.toJSDate(), snapshot: json, closedById: actor.id } });
           await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'FINANCIAL_PERIOD_CLOSED', actorId: actor.id, actorName: actor.email,
             details: { closingId: row.id, type: dto.type, periodStart: start.toISO(), periodEnd: end.toISO(), snapshot: json } } });
-          return { ...snapshot, isClosed: true, closedAt: row.closedAt.toISOString() };
+          return { ...snapshot, isClosed: true, closedAt: row.closedAt.toISOString(), closedById: actor.id };
         }, { isolationLevel: 'Serializable', timeout: 20000 });
       } catch (error) {
         if (isSerializationFailure(error) && attempt < 4) continue;

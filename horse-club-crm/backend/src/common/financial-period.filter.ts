@@ -16,9 +16,17 @@ export const financialPeriodMessages = [
   'Финансовые проводки и закрытия неизменяемы',
 ];
 
+export function closedPeriodMessage(error: unknown): string | undefined {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError || error instanceof Prisma.PrismaClientUnknownRequestError)) return;
+  const source = `${error.message} ${error instanceof Prisma.PrismaClientKnownRequestError ? JSON.stringify(error.meta) : ''}`;
+  return source.match(/Период (?:Январь|Февраль|Март|Апрель|Май|Июнь|Июль|Август|Сентябрь|Октябрь|Ноябрь|Декабрь) \d{4} закрыт\. Изменение операций запрещено/)?.[0];
+}
+
 @Catch(Prisma.PrismaClientKnownRequestError, Prisma.PrismaClientUnknownRequestError)
 export class FinancialPeriodFilter extends BaseExceptionFilter {
   catch(error: Error, host: ArgumentsHost) {
+    const closed = closedPeriodMessage(error);
+    if (closed) return host.switchToHttp().getResponse().status(400).json({ statusCode: 400, error: 'Bad Request', message: closed });
     const message = financialPeriodMessages.find(value => error.message.includes(value));
     if (!message) return super.catch(error, host);
     host.switchToHttp().getResponse().status(409).json({ statusCode: 409, error: 'Conflict', message });

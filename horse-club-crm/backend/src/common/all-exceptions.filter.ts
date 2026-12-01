@@ -1,6 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { financialPeriodMessages } from './financial-period.filter';
+import { closedPeriodMessage, financialPeriodMessages } from './financial-period.filter';
 import { isSerializationFailure } from './serialization-failure';
 import { STATUS_CODES } from 'node:http';
 
@@ -42,6 +42,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const source = `${exception.message} ${exception instanceof Prisma.PrismaClientKnownRequestError ? JSON.stringify(exception.meta) : ''}`;
       const business = financialPeriodMessages.find(value => source.includes(value));
       if (business) { statusCode = 409; message = business; }
+      else if (closedPeriodMessage(exception)) { statusCode = 400; message = closedPeriodMessage(exception)!; }
       else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
         const mapped: Record<string, [number, string]> = {
           P2002: [409, 'Запись с такими данными уже существует'],

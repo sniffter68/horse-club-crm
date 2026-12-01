@@ -10,6 +10,7 @@ import { PaymentEditDrawer } from '../payments/PaymentEditDrawer'
 import type { Payment } from '../payments/types'
 import { usePermissions } from '../../modulePermissions'
 import { wasApiFailureNotified } from '../../apiFeedback'
+import { useFinancialPeriods } from '../../financialPeriods'
 
 interface JournalRow {
   id: string; kind: 'INCOME' | 'EXPENSE'; at: string; amount: string; method: string
@@ -20,6 +21,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
   from: string | null; to: string | null; shiftId?: string; inactive: boolean; refresh: number; cashboxType?: 'BOARDING'
 }) {
   const { canWrite } = usePermissions()
+  const financial = useFinancialPeriods()
   const { message } = App.useApp()
   const [editing, setEditing] = useState<Payment>()
   const [editingId, setEditingId] = useState<string>()
@@ -100,7 +102,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
           { key: 'amount', title: 'Сумма', render: (_, row) => <span className="tabular-nums whitespace-nowrap">{row.kind === 'EXPENSE' ? '−' : '+'}{currency(row.amount)}</span> },
           { key: 'method', title: 'Способ оплаты', render: (_, row) => <Tag color={row.method === 'CASH' ? 'green' : 'blue'}>{cashboxType && row.method !== 'UNSPECIFIED' ? row.method === 'CASH' ? 'Нал' : 'Р/С' : ({ CASH: 'Наличные', CARD: 'Карта', CARD_TERMINAL: 'Терминал', SBP: 'СБП', TRANSFER: 'Р/С (Перевод)' } as Record<string, string>)[row.method] || 'Не указан'}</Tag> },
           { key: 'cashier', title: 'Администратор', render: (_, row) => row.cashier || 'Ранее внесённая операция' },
-          { key: 'edit', title: 'Действия', render: (_, row) => row.kind === 'INCOME' && canWrite('CASHBOX') && <Button size="small" loading={editingId === row.id.replace(/^payment:/, '')} onClick={() => void edit(row)}>Изменить</Button> },
+          { key: 'edit', title: 'Действия', render: (_, row) => row.kind === 'INCOME' && canWrite('CASHBOX') && <Button size="small" title={financial.reason(row.at)} disabled={financial.isClosed(row.at)} loading={editingId === row.id.replace(/^payment:/, '')} onClick={() => void edit(row)}>Изменить</Button> },
         ]} />
     </Space>
     {editing && <PaymentEditDrawer payment={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); retry(value => value + 1) }} />}

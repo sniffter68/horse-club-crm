@@ -110,7 +110,7 @@ test('create attaches authenticated author, shift and amount in serializable tra
 test('cancel preserves financial record and actor, is idempotent and blocks MANAGER at service boundary', async () => {
   const row = { id: randomUUID(), ...valid, cancelledAt: null };
   let writes = 0;
-  const service = new FinanceService({ $transaction: async work => work({ cashAuditLog: { create: async () => ({}) }, expense: { findUnique: async () => row, update: async ({ data }) => { writes++; return Object.assign(row, data); } } }) });
+  const service = new FinanceService({ $transaction: async work => work({ $queryRaw: async () => [], cashAuditLog: { create: async () => ({}) }, expense: { findUnique: async () => row, update: async ({ data }) => { writes++; return Object.assign(row, data); } } }) });
   assert.throws(() => service.cancel(row.id, { id: 'manager', role: 'MANAGER' }), e => e.status === 403);
   await service.cancel(row.id, { id: 'admin', role: 'ADMIN' });
   assert.equal(row.cancelledById, 'admin'); assert.ok(row.cancelledAt); assert.equal(row.amount, 1500);

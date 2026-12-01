@@ -1,0 +1,130 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+require('reflect-metadata');
+const { PrismaClient } = require('@prisma/client');
+const { MonthlyClosingService } = require('../dist/payments/monthly-closing.service');
+const { PeriodClosingService } = require('../dist/payments/period-closing.service');
+const { closedPeriodMessage } = require('../dist/common/financial-period.filter');
+const { StaffService } = require('../dist/staff/staff.service');
+const { TrainerPayoutService } = require('../dist/staff/trainer-payout.service');
+const { CashDeskService } = require('../dist/payments/cash-desk.service');
+
+test('PostgreSQL: immutable month, cash channels, historical rollover and later salary settlement', {
+  skip: process.env.RUN_FINANCIAL_MONTH_TESTS !== '1', timeout: 60000,
+}, async t => {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));
+  assert.match(url.searchParams.get('schema'), /^financial_month_check_\d+$/);
+  const p = new PrismaClient();
+  try {
+    const actor = await p.user.create({ data: { email: `${randomUUID()}@closing.test`, passwordHash: 'test', role: 'ADMIN' } });
+    const client = await p.client.create({ data: { name: 'Closing client' } });
+    const trainer = await p.trainer.create({ data: { name: 'Closing trainer' } });
+    const service = await p.service.create({ data: { name: 'Closing lesson', durationMinutes: 60, price: 100 } });
+    const staff = await p.staffProfile.create({ data: { fullName: 'Closing staff', userId: actor.id, roleTitle: 'Employee' } });
+    const horse = await p.horse.create({ data: { name: 'Closing horse', ownerType: 'private' } });
+    const contract = await p.boardingContract.create({ data: { horseId: horse.id, clientId: client.id, startsAt: new Date('2026-10-01'), monthlyRate: 500 } });
+    const at = new Date('2026-11-15T10:00:00Z');
+    const prior = await p.payment.create({ data: { clientId: client.id, amount: 40, method: 'CASH', status: 'PAID', paidAt: new Date('2026-10-15T10:00:00Z') } });
+    await p.payment.create({ data: { clientId: client.id, amount: 9000, method: 'CASH', status: 'PAID', paidAt: new Date('2026-12-01T10:00:00Z') } });
+    const receipt = await p.payment.create({ data: { clientId: client.id, amount: 1000, method: 'CASH', status: 'PAID', paidAt: at } });
+    await p.payment.create({ data: { clientId: client.id, amount: 2000, method: 'TRANSFER', status: 'PAID', paidAt: at } });
+    await p.payment.create({ data: { clientId: client.id, boardingContractId: contract.id, amount: 3000, method: 'CASH', status: 'PAID', paidAt: at } });
+    await p.payment.create({ data: { clientId: client.id, boardingContractId: contract.id, amount: 4000, method: 'SBP', status: 'PAID', paidAt: at } });
+    const expense = await p.expense.create({ data: { amount: 100, category: 'FEED', cashboxType: 'BOARDING', paymentMethod: 'CASH', description: 'Feed', date: at, createdById: actor.id } });
+    const lesson = await p.lesson.create({ data: { trainerId: trainer.id, serviceId: service.id, startTime: at, endTime: new Date(+at + 3600000), status: 'CANCELLED' } });
+    const statement = await p.trainerPayout.create({ data: { trainerId: trainer.id, type: 'FINAL_SALARY', month: '2026-11',
+      periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'), status: 'APPROVED', lessonsCount: 0,
+      nominalBase: 0, accrued: 300, advanceDeducted: 0, totalAmount: 300, lessonBreakdown: [], createdById: actor.id, createdAt: at } });
+    const payroll = await p.payrollCalculation.create({ data: { staffId: staff.id, periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'),
+      shiftsCount: 1, shiftsTotal: 200, lessonsCount: 0, lessonsTotal: 0, totalAmount: 200, createdById: actor.id, createdAt: at } });
+    await p.ledgerTransaction.create({ data: { clientId: client.id, boardingContractId: contract.id, billingMonth: '2026-11', transactionType: 'boarding_charge', amount: -8000 } });
+    const deposit = await p.membership.create({ data: { clientId: client.id, type: 'deposit', title: 'Legacy deposit', initialUnits: 500, remainingUnits: 500,
+      createdAt: at, validTo: new Date('2099-12-31') } });
+    await p.ledgerTransaction.create({ data: { clientId: client.id, membershipId: deposit.id, transactionType: 'purchase', amount: 500, createdAt: at } });
+    const arena = await p.arena.create({ data: { name: 'Closing arena' } });
+    const debtBooking = await p.booking.create({ data: { clientId: client.id, trainerId: trainer.id, horseId: horse.id, arenaId: arena.id, serviceType: 'dressage', startTime: at,
+      endTime: new Date(+at + 3600000), status: 'completed', costAmount: 100 } });
+    const receiptsBefore = await p.payment.count();
+    const monthly = new MonthlyClosingService(p), periods = new PeriodClosingService(p, monthly);
+    const report = await monthly.close({ year: 2026, month: 11 }, actor.id);
+    await t.test('four cash channels carry exact closing balances without creating receipts', async () => {
+      const box = (cashbox, method) => report.ledgerSnapshot.cashboxes.find(r => r.cashbox === cashbox && r.method === method);
+      assert.equal(box('MAIN', 'CASH').opening, '40.00');
+      assert.equal(box('MAIN', 'CASH').income, '1000.00');
+      assert.equal(box('MAIN', 'CASH').closing, '1040.00');
+      assert.equal(box('MAIN', 'BANK').closing, '2000.00');
+      assert.equal(box('BOARDING', 'CASH').closing, '2900.00');
+      assert.equal(box('BOARDING', 'BANK').closing, '4000.00');
+      assert.equal(report.cashBalanceCarriedOver.toFixed(2), '9940.00');
+      const next = await p.openingBalance.findUniqueOrThrow({ where: { year_month: { year: 2026, month: 12 } } });
+      for (const channel of next.ledgerSnapshot.cashboxes) {
+        assert.equal(channel.opening, box(channel.cashbox, channel.method).closing);
+        assert.equal(channel.income, '0.00'); assert.equal(channel.expense, '0.00');
+      }
+      assert.deepEqual(next.ledgerSnapshot.clientBalances, report.ledgerSnapshot.clientBalances);
+      assert.deepEqual(next.ledgerSnapshot.unpaidPayroll, report.ledgerSnapshot.unpaidPayroll);
+      assert.equal(report.ledgerSnapshot.unpaidPayroll[0].totalAmount, '200.00');
+      assert.equal(report.ledgerSnapshot.unpaidTrainers[0].totalAmount, '300.00');
+      assert.equal(report.ledgerSnapshot.clientBalances.find(r => r.account === 'BOARDING').balance, '-1000.00');
+      assert.equal(report.recognizedRevenue.toFixed(2), '8100.00');
+      assert.equal(report.deferredRevenueCarriedOver.toFixed(2), '500.00');
+      assert.equal(next.incomingAdvanceBalance.toFixed(2), '500.00');
+      assert.equal(next.ledgerSnapshot.depositAdvances[0].balance, '500.00');
+      assert.equal(await p.payment.count(), receiptsBefore);
+      const { isAccrualPeriodClosed } = require('../dist/payments/payroll-period');
+      await p.$executeRaw`SET TIME ZONE 'UTC'`;
+      assert.equal(await p.$transaction(tx => isAccrualPeriodClosed(tx, new Date('2026-11-30T21:00:00Z'), new Date('2026-11-30T21:00:00Z'))), false);
+    });
+    await t.test('new-month receipt settles an old booking without editing the frozen service', async () => {
+      const before = await p.booking.findUniqueOrThrow({ where: { id: debtBooking.id } });
+      const cash = new CashDeskService(p);
+      const dto = { clientId: client.id, bookingId: debtBooking.id, amount: 100, method: 'CASH', requestId: randomUUID() };
+      const paid = await cash.pay(dto, actor.id);
+      assert.ok(paid.paidAt >= new Date('2026-11-30T21:00:00Z'));
+      assert.deepEqual(await p.booking.findUniqueOrThrow({ where: { id: debtBooking.id } }), before);
+      await assert.rejects(() => cash.pay({ ...dto, requestId: randomUUID() }, actor.id), { status: 409 });
+      assert.deepEqual((await monthly.status({ year: 2026, month: 11 })).ledgerSnapshot, report.ledgerSnapshot);
+    });
+    const denied = async work => assert.rejects(work, error => {
+      assert.equal(closedPeriodMessage(error), 'Период Ноябрь 2026 закрыт. Изменение операций запрещено');
+      return true;
+    });
+    await t.test('create, edit, move and delete payments and lessons; cancel/refund expense; adjust and delete payroll are denied', async () => {
+      await denied(() => p.payment.create({ data: { clientId: client.id, amount: 1, method: 'CASH', status: 'PAID', paidAt: at } }));
+      await denied(() => p.payment.update({ where: { id: receipt.id }, data: { amount: 99 } }));
+      await denied(() => p.payment.update({ where: { id: receipt.id }, data: { paidAt: new Date() } }));
+      await denied(() => p.payment.delete({ where: { id: receipt.id } }));
+      await assert.rejects(() => p.payment.update({ where: { id: prior.id }, data: { amount: 1 } }), error => closedPeriodMessage(error)?.includes('Октябрь 2026'));
+      await denied(() => p.expense.update({ where: { id: expense.id }, data: { cancelledAt: new Date() } }));
+      await denied(() => p.expense.create({ data: { amount: 1000, category: 'OTHER', paymentMethod: 'CASH', description: 'Refund', refundPaymentId: receipt.id, createdById: actor.id } }));
+      await denied(() => p.lesson.create({ data: { trainerId: trainer.id, serviceId: service.id, startTime: at, endTime: at } }));
+      await denied(() => p.lesson.update({ where: { id: lesson.id }, data: { startTime: new Date() } }));
+      await denied(() => p.lesson.delete({ where: { id: lesson.id } }));
+      await denied(() => p.payrollCalculation.update({ where: { id: payroll.id }, data: { bonuses: 1, totalAmount: 201 } }));
+      await denied(() => p.payrollCalculation.delete({ where: { id: payroll.id } }));
+      await denied(() => p.trainerPayout.update({ where: { id: statement.id }, data: { accrued: 301, totalAmount: 301 } }));
+      await denied(() => p.trainerPayout.delete({ where: { id: statement.id } }));
+      await denied(() => p.trainerPayout.update({ where: { id: statement.id }, data: { status: 'PAID', paidAt: at, expenseId: expense.id } }));
+      await denied(() => p.payrollCalculation.create({ data: { staffId: staff.id, periodStart: new Date('2026-11-05'), periodEnd: new Date('2026-11-10'),
+        shiftsCount: 0, shiftsTotal: 0, lessonsCount: 0, lessonsTotal: 0, totalAmount: 0, createdById: actor.id } }));
+      await denied(() => p.boardingDailyLog.create({ data: { horseId: horse.id, clientId: client.id, serviceType: 'FEED', cost: 50, performedAt: at, requestId: randomUUID() } }));
+      await denied(() => p.ledgerTransaction.create({ data: { clientId: client.id, boardingContractId: contract.id, transactionType: 'boarding_charge', amount: -500, billingMonth: '2026-11' } }));
+    });
+    await t.test('settle frozen unpaid salary in new month without changing the report', async () => {
+      await p.trainer.update({ where: { id: trainer.id }, data: { commissionPercent: 99 } });
+      await p.staffProfile.update({ where: { id: staff.id }, data: { shiftRate: 999 } });
+      const trainerPaid = await new TrainerPayoutService(p).transition(statement.id, true, actor);
+      const staffPaid = await new StaffService(p).payout({ calculationId: payroll.id, paymentMethod: 'CASH', expectedTotal: 200 }, actor);
+      assert.equal(trainerPaid.totalAmount.toFixed(2), '300.00');
+      assert.equal(staffPaid.totalAmount.toFixed(2), '200.00');
+      await denied(() => p.trainerPayout.delete({ where: { id: statement.id } }));
+      const saved = await monthly.status({ year: 2026, month: 11 });
+      assert.deepEqual(saved.ledgerSnapshot, report.ledgerSnapshot);
+      assert.deepEqual((await periods.preview({ type: 'MONTH', month: '2026-11' })).ledgerSnapshot, report.ledgerSnapshot);
+      await assert.rejects(monthly.close({ year: 2026, month: 11 }, actor.id), { status: 409 });
+      assert.equal(await p.openingBalance.count(), 1);
+    });
+  } finally { await p.$disconnect(); }
+});

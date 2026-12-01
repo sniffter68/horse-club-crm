@@ -7,6 +7,7 @@ import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { tmaRequest } from '../../tma/api'
 import { isUuid } from '../../uuid'
 import { entryDrawerTheme } from '../../components/entryDrawerTheme'
+import { useFinancialPeriods } from '../../financialPeriods'
 
 interface Details {
   id: string; startTime: string; endTime: string; trainerId: string; serviceName: string; status: string
@@ -20,6 +21,7 @@ const zone = 'Europe/Moscow'
 export function LessonActionsDrawer({ lessonId, tmaToken, onClose, onSaved }: {
   lessonId: string; tmaToken?: string; onClose: () => void; onSaved: () => void
 }) {
+  const financial = useFinancialPeriods()
   const { message } = App.useApp()
   const [details, setDetails] = useState<Details>()
   const [step, setStep] = useState<'details' | 'move' | 'cancel'>('details')
@@ -81,14 +83,15 @@ export function LessonActionsDrawer({ lessonId, tmaToken, onClose, onSaved }: {
     styles={{ body: { maxHeight: '72dvh', overflowY: 'auto' } }} onClose={() => { if (!lock.current) onClose() }} maskClosable={!busy} keyboard={!busy}
     afterOpenChange={open => { if (!open) trigger.current?.focus() }}
     footer={step !== 'details' && <Space wrap><Button disabled={busy} onClick={() => setStep('details')}>Назад</Button><Button type="primary" danger={step === 'cancel'} loading={busy}
-      disabled={busy || (step === 'move' ? !time || !slots : !reason.trim())} onClick={() => void save()}>{step === 'move' ? 'Подтвердить перенос' : 'Подтвердить отмену'}</Button></Space>}>
+      title={details && financial.reason(details.startTime)} disabled={busy || !!details && financial.isClosed(details.startTime) || (step === 'move' ? !time || !slots || financial.isClosed(date) : !reason.trim())} onClick={() => void save()}>{step === 'move' ? 'Подтвердить перенос' : 'Подтвердить отмену'}</Button></Space>}>
     <div className="lesson-actions-content">
       {error && <Alert type="error" showIcon message={error} action={<Button disabled={busy} onClick={() => { setError(''); setRetry(value => value + 1) }}>Повторить</Button>} />}
       {!details ? !error && <Spin aria-label="Загрузка занятия" /> : <>
         <strong>{details.serviceName}</strong>
         <p>{DateTime.fromISO(details.startTime, { zone }).toFormat('dd.MM.yyyy HH:mm')}–{DateTime.fromISO(details.endTime, { zone }).toFormat('HH:mm')} · Москва</p>
         {details.bookings.map(row => <div key={row.id}><strong>{row.clientName}</strong>{row.phone && <p><a style={{ color: 'inherit', textDecoration: 'underline' }} href={`tel:${row.phone}`}>{row.phone}</a></p>}<p>{row.horseName || 'Лошадь не назначена'} · <Tag>{row.payment}</Tag></p></div>)}
-        {step === 'details' && details.status === 'SCHEDULED' && <Space wrap><Button type="primary" onClick={() => setStep('move')}>Перенести</Button><Button danger onClick={() => setStep('cancel')}>Отменить</Button></Space>}
+        {financial.reason(details.startTime) && <Alert type="warning" message={financial.reason(details.startTime)} />}
+        {step === 'details' && details.status === 'SCHEDULED' && <Space wrap><Button type="primary" title={financial.reason(details.startTime)} disabled={financial.isClosed(details.startTime)} onClick={() => setStep('move')}>Перенести</Button><Button danger title={financial.reason(details.startTime)} disabled={financial.isClosed(details.startTime)} onClick={() => setStep('cancel')}>Отменить</Button></Space>}
         {step === 'move' && <>
           <label htmlFor="lesson-move-date">Новая дата</label>
           <Space wrap><Button disabled={busy} onClick={() => setDate(DateTime.now().setZone(zone).toISODate()!)}>Сегодня</Button><Button disabled={busy} onClick={() => setDate(DateTime.now().setZone(zone).plus({ days: 1 }).toISODate()!)}>Завтра</Button></Space>

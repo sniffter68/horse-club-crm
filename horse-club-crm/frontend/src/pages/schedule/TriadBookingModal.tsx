@@ -1,3 +1,4 @@
+import { useFinancialPeriods } from '../../financialPeriods'
 import { disciplineDirection, horseServiceWarning } from '../horses/serviceAvailability'
 import { trainerServiceWarning } from '../staff/specialization'
 import { SearchSelect } from '../../components/SearchSelect'
@@ -42,6 +43,7 @@ export function TriadBookingModal({ initial, booking, clients, horses, trainers,
   const direction = disciplineDirection(serviceType)
   const horseId = Form.useWatch('horseId', form) as string | undefined
   const arenaId = Form.useWatch('arenaId', form) as string | undefined
+  const financial = useFinancialPeriods()
   const startTime = Form.useWatch('startTime', form) as string | undefined
   const endTime = Form.useWatch('endTime', form) as string | undefined
   const [membershipState, setMembershipState] = useState<{ clientId?: string; rows: MembershipSummary[]; loading: boolean; error?: string }>({ rows: [], loading: false })
@@ -170,7 +172,7 @@ export function TriadBookingModal({ initial, booking, clients, horses, trainers,
         <Select onInputKeyDown={stopPopupEscape} id="triad_membershipId" aria-label="Абонемент / депозит" allowClear showSearch optionFilterProp="label" disabled={!clientId || busy} loading={membershipState.loading} placeholder="Без абонемента"
           options={suitableMemberships.map(m => ({ value: m.id, label: `${m.isShared ? `Семейный (${m.ownerName})` : m.title || m.pricingPlan?.name || 'Абонемент'} · ${membershipBalance(m).label}` }))} />
       </Form.Item>
-      <Space wrap className="triad-actions"><Button type="primary" htmlType="submit" loading={busy} aria-busy={busy} disabled={overweight || horseBusy || trainerFull || conflicts.loading || availability.loading || Boolean(availability.error)}>{booking ? 'Сохранить бронирование' : 'Создать бронирование'}</Button>
+      <Space wrap className="triad-actions"><Button type="primary" htmlType="submit" loading={busy} aria-busy={busy} disabled={!!startTime && financial.isClosed(startTime) || !!booking && financial.isClosed(booking.startTime) || overweight || horseBusy || trainerFull || conflicts.loading || availability.loading || Boolean(availability.error)}>{booking ? 'Сохранить бронирование' : 'Создать бронирование'}</Button>
         <Button disabled={busy} onClick={close}>Отмена</Button></Space>
     </Form>
   </Modal>

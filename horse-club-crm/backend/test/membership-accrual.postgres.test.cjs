@@ -91,13 +91,14 @@ test('PostgreSQL accrual: cash receipt, completed lesson, rollover, closed-perio
     // A later-month consumption must not reduce September's deferred snapshot.
     const later = await createLesson('2026-10-15T08:00:00Z');
     await lessons.updateLessonStatus(later.id, 'COMPLETED', {}, actor);
-    await t.test('reconciliation carries the 6 currently unused active lessons', async () => {
+    await t.test('reconciliation reconstructs 7 unused lessons at September boundary despite October consumption', async () => {
       const report = await closing.status({ year: 2026, month: 9 });
       assert.equal(report.cashFlowIncome.toString(), '8000');
       assert.equal(report.recognizedRevenue.toString(), '2500');
-      assert.equal(report.deferredRevenueCarriedOver.toString(), '6000');
+      assert.equal(report.deferredRevenueCarriedOver.toString(), '7000');
     });
     await t.test('closing extends active membership, preserves cash and rejects parallel duplicate', async () => {
+      await p.lesson.updateMany({ where: { status: 'SCHEDULED', startTime: { lt: new Date('2026-09-30T21:00:00Z') } }, data: { status: 'CANCELLED' } });
       // Keep the fixture active even when this historical-period test runs later.
       await p.membership.update({ where: { id: membership.id }, data: { validUntil: new Date(Date.now() + 86400000) } });
       const results = await Promise.allSettled([closing.close({ year: 2026, month: 9 }, actor.id), closing.close({ year: 2026, month: 9 }, actor.id)]);
@@ -106,9 +107,9 @@ test('PostgreSQL accrual: cash receipt, completed lesson, rollover, closed-perio
       assert.equal(successes.length, 1); assert.equal(failures.length, 1);
       assert.equal(failures[0].reason.status, 409);
       const a = successes[0].value;
-      assert.equal(a.deferredRevenueCarriedOver.toString(), '6000');
+      assert.equal(a.deferredRevenueCarriedOver.toString(), '7000');
       const incoming = await p.openingBalance.findUniqueOrThrow({ where: { year_month: { year: 2026, month: 10 } } });
-      assert.equal(incoming.incomingAdvanceBalance.toString(), '6000');
+      assert.equal(incoming.incomingAdvanceBalance.toString(), '7000');
       assert.equal(incoming.incomingCashBalance.toString(), a.cashBalanceCarriedOver.toString());
       assert.equal(incoming.closingId, a.id);
       const active = await p.membership.findUniqueOrThrow({ where: { id: membership.id } });

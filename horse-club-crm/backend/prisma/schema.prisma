@@ -1167,6 +1167,7 @@ model RevenueRecognition {
 }
 
 model MonthlyFinancialClosing {
+  ledgerSnapshot Json @default("{}")
   id String @id @default(uuid()) @db.Uuid
   year Int
   month Int
@@ -1186,6 +1187,7 @@ model MonthlyFinancialClosing {
 }
 
 model OpeningBalance {
+  ledgerSnapshot Json @default("{}")
   id String @id @default(uuid()) @db.Uuid
   year Int
   month Int

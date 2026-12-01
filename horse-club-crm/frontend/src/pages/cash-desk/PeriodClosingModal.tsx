@@ -6,7 +6,7 @@ import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { usePermissions } from '../../modulePermissions'
 
-type Closing = { isClosed: boolean; cashboxes: Array<{ cashbox: 'MAIN' | 'BOARDING'; opening: string; income: string; expense: string; closing: string; oneOff: string; memberships: string; other: string }>;
+type Closing = { isClosed: boolean; closedAt?: string; closedById?: string; cashboxes: Array<{ cashbox: 'MAIN' | 'BOARDING'; opening: string; income: string; expense: string; closing: string; oneOff: string; memberships: string; other: string }>;
   memberships: { recognizedRevenue: string; remainingLessons: number; deferred: string }; warnings: string[]; pendingLessons: number }
 const money = (value: string) => `${Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} руб.`
 
@@ -50,7 +50,7 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
       dialog.update({ cancelButtonProps: { disabled: true }, keyboard: false })
       try {
         const response = await httpClient.post<Closing>(`${API_URL}/finance/close-period`, params)
-        setData(response.data); window.dispatchEvent(new Event('cash-desk-paid')); void message.success('Период закрыт')
+        setData(response.data); window.dispatchEvent(new Event('cash-desk-paid')); void message.success(`Период ${DateTime.fromISO(date).setLocale('ru').toFormat(type === 'MONTH' ? 'LLLL yyyy' : 'dd LLLL yyyy')} закрыт`)
       } catch (cause) { setError(toHttpError(cause).message); dialog.update({ content: <Alert role="alert" type="error" message={toHttpError(cause).message} /> }); throw cause }
       finally { lock.current = false; setBusy(false); dialog.update({ cancelButtonProps: { disabled: false }, keyboard: true }) }
     },
@@ -58,6 +58,10 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
   }
   return <Modal open={open} afterClose={afterClose} title="Закрытие смены / месяца" width={860} onCancel={onClose} closable={!busy} maskClosable={!busy} keyboard={!busy}
     styles={{ body: { maxHeight: '65dvh', overflowY: 'auto' } }} footer={<Space wrap><Button disabled={busy} onClick={onClose}>Отмена</Button>
+      {data?.isClosed && <Button onClick={() => {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }))
+        const link = document.createElement('a'); link.href = url; link.download = `closing-${type}-${date}.json`; link.click(); URL.revokeObjectURL(url)
+      }}>Выгрузить отчет</Button>}
       <Button type="primary" loading={busy} disabled={!canWrite('CASHBOX') || loading || busy || !data || data.isClosed || data.pendingLessons > 0} onClick={close}>Подтвердить закрытие периода</Button></Space>}>
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Space wrap><Select virtual={false} aria-label="Тип закрытия" value={type} disabled={busy} style={{ minWidth: 230 }} options={[{ value: 'SHIFT', label: 'Закрыть смену (день)' }, { value: 'MONTH', label: 'Закрыть месяц' }]} onChange={setType} />
@@ -66,7 +70,7 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
       {error && <Alert type="error" role="alert" showIcon message={error} action={<Button disabled={busy} onClick={() => refresh(value => value + 1)}>Повторить</Button>} />}
       {loading && <Spin aria-label="Загрузка сверки касс" />}
       {data && <>
-        {data.isClosed && <Alert type="success" showIcon message="Период закрыт. Редактирование заблокировано." />}
+        {data.isClosed && <Alert type="success" showIcon message="Период закрыт. Редактирование заблокировано." description={`Дата: ${data.closedAt ? DateTime.fromISO(data.closedAt).setZone('Europe/Moscow').toFormat('dd.MM.yyyy HH:mm') : '—'}. Кто закрыл: ${data.closedById ?? '—'}`} />}
         <Row gutter={[12, 12]}>{data.cashboxes.map(box => <Col xs={24} md={12} key={box.cashbox}><Card size="small" title={box.cashbox === 'MAIN' ? 'Основная касса' : 'Касса постоя'}>
           <Descriptions column={1} size="small" className="tabular-nums" items={[
             { key: 'opening', label: 'Остаток на начало', children: money(box.opening) },

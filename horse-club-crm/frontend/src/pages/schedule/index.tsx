@@ -1,3 +1,4 @@
+import { useFinancialPeriods } from '../../financialPeriods'
 import { clubHoursForDate, clubWeekDays } from './clubHours'
 import { ClubClosedNotice } from './ClubClosedNotice'
 import { QuickSlotBooking } from './QuickSlotBooking'
@@ -45,6 +46,7 @@ import { BookingLifecycleActions } from './BookingLifecycleActions'
 import { catalog } from '../catalogs/loadCatalog'
 
 export function SchedulePage() {
+  const financial = useFinancialPeriods()
   const screens = Grid.useBreakpoint()
   const compactLayout = !screens.md
   const { canManage, role } = useCatalogPermissions('schedule')
@@ -363,9 +365,9 @@ export function SchedulePage() {
         { key: 'time', label: 'Интервал', children: `${formatTime(triadDetail.startTime)} — ${formatTime(triadDetail.endTime)}` }, { key: 'discipline', label: 'Дисциплина', children: disciplines[triadDetail.serviceType] },
       ]} />{triadDetail.status === 'scheduled' && new Date(triadDetail.startTime) > new Date() && <ReplaceHorseAction
         bookingId={triadDetail.id} trainerId={triadDetail.trainerId} horseId={triadDetail.horseId} startTime={triadDetail.startTime} endTime={triadDetail.endTime} horses={horses}
-        disabled={triadLifecycleBusy || !ready} report={report} onBusyChange={setTriadLifecycleBusy}
+        disabled={financial.isClosed(triadDetail.startTime) || triadLifecycleBusy || !ready} report={report} onBusyChange={setTriadLifecycleBusy}
         onSaved={() => { setTriadDetail(undefined); setRevision(value => value + 1) }} />}
-      {canManage && <BookingLifecycleActions disabled={triadLifecycleBusy} key={triadDetail.id} booking={triadDetail} report={report} onBusyChange={setTriadLifecycleBusy} onSaved={() => { setTriadDetail(undefined); setTriadLifecycleBusy(false); setRevision(r => r + 1) }} />}{canManage && <Button disabled={triadLifecycleBusy || triadDetail.status !== 'scheduled' || !ready} onClick={() => openTriad({ clientId: triadDetail.clientId, horseId: triadDetail.horseId, trainerId: triadDetail.trainerId,
+      {canManage && <BookingLifecycleActions disabled={financial.isClosed(triadDetail.startTime) || triadLifecycleBusy} key={triadDetail.id} booking={triadDetail} report={report} onBusyChange={setTriadLifecycleBusy} onSaved={() => { setTriadDetail(undefined); setTriadLifecycleBusy(false); setRevision(r => r + 1) }} />}{canManage && <Button disabled={financial.isClosed(triadDetail.startTime) || triadLifecycleBusy || triadDetail.status !== 'scheduled' || !ready} onClick={() => openTriad({ clientId: triadDetail.clientId, horseId: triadDetail.horseId, trainerId: triadDetail.trainerId,
         arenaId: triadDetail.arenaId, membershipId: triadDetail.membershipId ?? undefined, startTime: toLocalInput(new Date(triadDetail.startTime)), endTime: toLocalInput(new Date(triadDetail.endTime)), serviceType: triadDetail.serviceType, costAmount: Number(triadDetail.costAmount) }, triadDetail)}>Редактировать бронирование</Button>}</Space>}
     </Modal>
     <EntryOverlay variant="drawer" title="Перенос занятия" open={bookingOpen} onCancel={() => { if (!saving) setBookingOpen(false) }} footer={null} forceRender width={720} keyboard={!saving} maskClosable={!saving} closable={!saving}>
@@ -389,7 +391,7 @@ export function SchedulePage() {
       {failure}
       {detail && <Space direction="vertical" style={{ width: '100%' }}>
         <LessonGroupBadge lesson={detail} /><LessonGroupSummary lesson={detail} /><LessonPaymentBadge lesson={detail} />
-        <LessonTrainerField lesson={detail} disabled={saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
+        <LessonTrainerField lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
         <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
         <Tag className={`crm-tag crm-tag--${statuses[detail.status].badge}`} bordered={false}>{statuses[detail.status].label}</Tag>
         <Descriptions column={1} items={[
@@ -404,17 +406,17 @@ export function SchedulePage() {
             <HorseWorkloadBadge date={toLocalInput(new Date(detail.startTime)).slice(0, 10)} workload={dayWorkloads.byDate[toLocalInput(new Date(detail.startTime)).slice(0, 10)]?.find(row => row.horseId === booking.horse?.id)} />
             {detail.trainer && detail.status === 'SCHEDULED' && new Date(detail.startTime) > new Date() && <ReplaceHorseAction
               bookingId={booking.id} trainerId={detail.trainer.id} horseId={booking.horse?.id} startTime={detail.startTime} endTime={detail.endTime} horses={horses}
-              disabled={saving || trainerBusy || !ready} report={report} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }}
+              disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready} report={report} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }}
               onSaved={() => { setDetail(undefined); setRevision(value => value + 1) }} />}
             {booking.membership && <Tag color="green">Абонемент: {booking.membership.remainedLessons} / {booking.membership.totalLessons}</Tag>}
           </Space>)}</Space> : 'Нет участников' },
         ]} />
         {canManage && <Space wrap>
-          <Button disabled={saving || trainerBusy || !ready || detail.status !== 'SCHEDULED'} onClick={() => openReschedule(detail)}>Перенести занятие</Button>
-          <Button disabled={saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'COMPLETED'} onClick={() => { setCompleting(detail); setDetail(undefined) }}>Отметить присутствие</Button>
-          <Button disabled={saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'NO_SHOW'} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>
-          <ServiceCancellationAction resource="lessons" id={detail.id} label="Отменить занятие" disabled={saving || trainerBusy || detail.status === 'CANCELLED'} onChanged={() => setDetail(undefined)} />
-          <DeleteLessonAction key={detail.id} lesson={detail} disabled={saving || trainerBusy} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }} onDeleted={() => setDetail(undefined)} />
+          <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready || detail.status !== 'SCHEDULED'} onClick={() => openReschedule(detail)}>Перенести занятие</Button>
+          <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'COMPLETED'} onClick={() => { setCompleting(detail); setDetail(undefined) }}>Отметить присутствие</Button>
+          <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'NO_SHOW'} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>
+          <ServiceCancellationAction resource="lessons" id={detail.id} label="Отменить занятие" disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED'} onChanged={() => setDetail(undefined)} />
+          <DeleteLessonAction key={detail.id} lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }} onDeleted={() => setDetail(undefined)} />
         </Space>}
       </Space>}
     </Modal>

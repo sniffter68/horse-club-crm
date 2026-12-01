@@ -75,7 +75,7 @@ test('expense and its audit commit together; audit failure rolls back, retries n
 });
 
 test('closed shifts block backdated expenses and cancellation even for admin', async () => {
-  const service = new FinanceService({ $transaction: async work => work({ cashShift: { findFirst: async () => ({ id: 'closed' }) },
+  const service = new FinanceService({ $transaction: async work => work({ $queryRaw: async () => [], cashShift: { findFirst: async () => ({ id: 'closed' }) },
     expense: { findUnique: async () => ({ id: 'e', shiftId: 'closed' }), create: async () => assert.fail('must not write'), update: async () => assert.fail('must not write') } }) });
   await assert.rejects(service.create({ amount: 1, description: 'x' }, actor.id), error => error.status === 409);
   await assert.rejects(service.cancel('e', { ...actor, role: 'ADMIN' }), error => error.status === 409);
@@ -110,7 +110,7 @@ test('opening and closing shift record audit events in serializable transactions
 
 test('pending charge deletion records actor and snapshot before delete; audit failure prevents deletion', async () => {
   let removed = false, failAudit = true, saved;
-  const service = new PaymentsService({ $transaction: async work => work({ payment: {
+  const service = new PaymentsService({ $transaction: async work => work({ $queryRaw: async () => [], payment: {
     findUnique: async () => ({ id: 'p', clientId: 'c', amount: new Prisma.Decimal('123.45'), status: 'PENDING', method: 'CASH' }),
     delete: async () => { removed = true; return { id: 'p' }; },
   }, cashAuditLog: { create: async ({ data }) => { if (failAudit) throw new Error('audit failed'); saved = data; } } }) });
@@ -121,7 +121,7 @@ test('pending charge deletion records actor and snapshot before delete; audit fa
 });
 
 test('generic payment API cannot bypass lesson/membership settlement or revive cancelled charges', async () => {
-  const service = new PaymentsService({ $transaction: async work => work({ payment: { findUnique: async () => ({ status: 'CANCELLED' }) } }) });
+  const service = new PaymentsService({ $transaction: async work => work({ $queryRaw: async () => [], payment: { findUnique: async () => ({ status: 'CANCELLED' }) } }) });
   for (const link of [{ bookingId: randomUUID() }, { membershipId: randomUUID() }]) {
     await assert.rejects(service.create({ ...link, clientId: randomUUID(), amount: 100, method: 'CASH', status: 'PAID', requestId: randomUUID() }, actor), error => error.status === 409);
   }

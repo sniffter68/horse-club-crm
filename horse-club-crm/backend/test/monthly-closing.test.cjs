@@ -9,6 +9,13 @@ const { MonthlyClosingService } = require('../dist/payments/monthly-closing.serv
 const { MonthlyClosingDto, ConfirmMonthlyClosingDto } = require('../dist/payments/dto/monthly-closing.dto');
 const decimal = value => new Prisma.Decimal(value);
 
+test('historical lesson count includes late membership transfers and unlink reversals', () => {
+  const { recognizedLessonDelta } = require('../dist/payments/recognized-lessons');
+  assert.equal(['REVENUE_RECOGNITION', 'UNLINK_MEMBERSHIP_REVERSAL', 'UNLINK_MEMBERSHIP_CANCEL_REVERSAL'].reduce((n, type) => n + recognizedLessonDelta(type), 0), 1);
+  assert.equal(['MEMBERSHIP_REVENUE_RECOGNITION', 'MEMBERSHIP_REVENUE_REVERSAL'].reduce((n, type) => n + recognizedLessonDelta(type), 0), 0);
+  assert.equal(recognizedLessonDelta('ONE_OFF_REVENUE_TRANSFER'), 0);
+});
+
 test('discounted sale price and deferred money use Decimal arithmetic', () => {
   assert.equal(membershipLessonPrice('9500.25', 8).toFixed(2), '1187.53');
   assert.equal(membershipLessonPrice('100', 3).toFixed(2), '33.33');
@@ -35,7 +42,7 @@ test('monthly query transforms numbers and rejects fractional/out-of-range perio
 function fixture({ missingPrice = false, fail = false, failOpening = false, zero = false } = {}) {
   let saved, extended, openings = [], calls = 0;
   const queries = [];
-  const memberships = zero ? [] : [{ id: 'membership', clientId: 'client', client: { name: 'Анна Орлова' }, title: '8 занятий', remainedLessons: 3, totalLessons: 8, totalPrice: missingPrice ? null : decimal(8000), pricePerLesson: decimal(1000) }];
+  const memberships = zero ? [] : [{ id: 'membership', clientId: 'client', client: { name: 'Анна Орлова' }, title: '8 занятий', remainedLessons: 3, totalLessons: 8, revenueRecognitions: Array.from({ length: 5 }, () => ({ type: 'REVENUE_RECOGNITION', amount: decimal(1000) })), totalPrice: missingPrice ? null : decimal(8000), pricePerLesson: decimal(1000) }];
   const tx = {
     $queryRaw: async (sql, ...values) => { queries.push({ sql: sql.join(''), values }); return []; },
     monthlyFinancialClosing: {
@@ -60,6 +67,11 @@ function fixture({ missingPrice = false, fail = false, failOpening = false, zero
     expense: { aggregate: async () => ({ _sum: { amount: zero ? null : decimal(500) } }),
       groupBy: async query => { queries.push(query); return zero ? [] : [{ paymentMethod: 'CASH', _sum: { amount: decimal(500) } }]; } },
     revenueRecognition: { aggregate: async () => ({ _sum: { amount: zero ? null : decimal(5000) } }) },
+    lesson: { count: async () => 0 },
+    user: { findUnique: async () => ({ email: 'admin@test' }) },
+    ledgerTransaction: { groupBy: async () => [] },
+    payrollCalculation: { findMany: async () => [] },
+    trainerPayout: { findMany: async () => [] },
     booking: { count: async () => 0 },
     membership: { findMany: async query => { queries.push(query); return memberships; }, updateMany: async query => { extended = query; return { count: 1 }; } },
   };
@@ -95,13 +107,11 @@ test('preview calculates cash, revenue, expenses and per-client advances; confir
   assert.equal(cashQuery.where.OR[0].paidAt.gte.toISOString(), '2026-08-31T21:00:00.000Z');
   assert.equal(cashQuery.where.OR[0].paidAt.lt.toISOString(), '2026-09-30T21:00:00.000Z');
   const balanceQuery = h.state().queries.find(q => q.by?.includes('method'));
-  assert.ok(Math.abs(balanceQuery.where.OR[0].paidAt.lt.getTime() - Date.now()) < 5000);
+  assert.equal(balanceQuery.where.OR[0].paidAt.lt.toISOString(), '2026-09-30T21:00:00.000Z');
   assert.equal(balanceQuery.where.OR[0].paidAt.gte, undefined);
   const membershipQuery = h.state().queries.find(q => q.where?.type === 'fixed_lessons');
-  assert.equal(membershipQuery.where.status, 'active');
-  assert.deepEqual(membershipQuery.where.remainedLessons, { gt: 0 });
-  assert.equal(membershipQuery.where.cancelledAt, null);
-  assert.equal(membershipQuery.where.deletedAt, null);
+  assert.equal(membershipQuery.where.createdAt.lt.toISOString(), '2026-09-30T21:00:00.000Z');
+  assert.ok(membershipQuery.include.revenueRecognitions.where.recognizedAt.lt);
   const incoming = (await h.service.status({ year: 2026, month: 10 })).openingBalance;
   assert.equal(incoming.incomingCashBalance.toString(), '10500');
   assert.equal(incoming.incomingAdvanceBalance.toString(), '3000');
@@ -139,7 +149,9 @@ test('advance sums exact decimal lesson prices across memberships and closed pre
   const h = fixture();
   h.memberships[0].pricePerLesson = decimal('33.33');
   h.memberships[0].remainedLessons = 3;
-  h.memberships.push({ ...h.memberships[0], id: 'second', pricePerLesson: decimal('10.25'), remainedLessons: 2 });
+  h.memberships[0].totalPrice = decimal('266.64');
+  h.memberships[0].revenueRecognitions = Array.from({ length: 5 }, () => ({ type: 'REVENUE_RECOGNITION', amount: decimal('33.33') }));
+  h.memberships.push({ ...h.memberships[0], id: 'second', pricePerLesson: decimal('10.25'), totalPrice: decimal(82), remainedLessons: 2, revenueRecognitions: Array.from({ length: 6 }, () => ({ type: 'REVENUE_RECOGNITION', amount: decimal('10.25') })) });
   const period = { year: 2026, month: 9 };
   const preview = await h.service.status(period);
   assert.equal(preview.membershipsAdvanceSummary.totalAdvance.toString(), '120.49');
@@ -172,22 +184,11 @@ test('concurrent unique conflict retries a fresh snapshot and reports already cl
 });
 
 
-test('current Moscow month previews, closes early and returns its immutable report', async () => {
+test('current Moscow month can preview but cannot close before its end', async () => {
   const now = require('luxon').DateTime.now().setZone('Europe/Moscow');
-  const period = { year: now.year, month: now.month };
   const h = fixture();
-  const preview = await h.service.status(period);
-  assert.equal(preview.isClosed, false);
-  assert.equal(h.state().saved, undefined);
-  const closed = await h.service.close(period, 'admin');
-  assert.equal(closed.status, 'CLOSED');
-  assert.equal(closed.recognizedRevenue.toString(), preview.recognizedRevenue.toString());
-  const next = now.plus({ months: 1 });
-  assert.equal(h.state().openings[0].year, next.year);
-  assert.equal(h.state().openings[0].month, next.month);
-  h.memberships[0].remainedLessons = 1;
-  const report = await h.service.status(period);
-  assert.equal(report.isClosed, true);
-  assert.equal(report.membershipsAdvanceSummary.rows[0].remainingLessons, 3);
-  await assert.rejects(h.service.close(period, 'admin'), { status: 409 });
+  const period = { year: now.year, month: now.month };
+  assert.equal((await h.service.status(period)).isClosed, false);
+  await assert.rejects(h.service.close(period, 'admin'), { status: 400 });
+  assert.equal(h.state().openings.length, 0);
 });

@@ -14,6 +14,7 @@
     "start:dev": "concurrently --kill-others --names types,server \"tsc --watch --preserveWatchOutput\" \"node --env-file=.env --watch dist/main.js\"",
     "test": "tsc --noCheck && node --test test/*.test.cjs",
     "test:unit": "npm run test",
+    "test:finance:postgres": "npm run build && node test/run-financial-month-postgres.cjs",
     "test:memberships:postgres": "npm run build && node test/run-membership-sale-postgres.cjs",
     "test:staff:postgres": "npm run build && node test/run-staff-postgres.cjs",
     "test:reset:postgres": "npm run build && node test/run-operational-reset-postgres.cjs",

@@ -21,6 +21,10 @@ import { FinanceService } from './finance.service';
 @Roles(Role.ADMIN, Role.MANAGER)
 export class FinanceController {
   constructor(private readonly service: FinanceService, private readonly monthlyClosing: MonthlyClosingService, private readonly periods: PeriodClosingService) {}
+  @Get('closed-periods')
+  @RequireModule('SCHEDULE')
+  @Roles(...Object.values(Role))
+  closedPeriods() { return this.monthlyClosing.closedPeriods(); }
   @Get('closing-preview')
   periodPreview(@Query() dto: PeriodClosingDto) { return this.periods.preview(dto); }
   @Post('close-period')

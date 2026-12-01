@@ -13,6 +13,7 @@ export const test = base.extend<{ modulePolicy: void }>({
     } }))
     await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { mainBalance: 0, boardingBalance: 0, mainOperationsCount: 0, boardingOperationsCount: 0 } }))
     await page.route('**/api/finance/journal?*', route => route.fulfill({ json: { data: [], total: 0 } }))
+    await page.route('**/api/finance/closed-periods', route => route.fulfill({ json: [] }))
     await page.route('**/api/payments/shifts', route => route.fulfill({ json: [] }))
     await page.route('**/api/settings/access/me*', async route => {
       const role = await page.evaluate(() => localStorage.getItem('horsecrm.role')).catch(() => null)

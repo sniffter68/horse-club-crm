@@ -1,3 +1,4 @@
+import { useFinancialPeriods } from '../../financialPeriods'
 import { useRef, useState } from 'react'
 import { Alert, App, Button, Form, Select, Space, Typography } from 'antd'
 import { ClientSelectWithCreate } from '../../components/ClientSelectWithCreate'
@@ -13,6 +14,7 @@ export function QuickSlotBooking({ initial, horses, trainers, arenas, onAdvanced
   initial: Partial<TriadValues>; horses: Horse[]; trainers: Trainer[]; arenas: Arena[];
   onAdvanced: (values: Partial<TriadValues>) => void; onSaved: () => void; report: (cause: unknown) => void;
 }) {
+  const financial = useFinancialPeriods()
   const [form] = Form.useForm<TriadValues>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string>()
@@ -53,7 +55,7 @@ export function QuickSlotBooking({ initial, horses, trainers, arenas, onAdvanced
       <Form.Item name="arenaId" label="Манеж" rules={[{ required: true, message: 'Выберите манеж' }]}><Select aria-label="Манеж" options={arenas.filter(a => !a.isUnavailable && a.isActive !== false).map(a => ({ value: a.id, label: a.name }))} disabled={busy || Boolean(initial.arenaId)} /></Form.Item>
       <Form.Item name="serviceType" hidden><Select /></Form.Item><Form.Item name="costAmount" hidden><Select /></Form.Item>
       <Typography.Paragraph type="secondary">Выездка · без оплаты. Услуга, стоимость и абонемент — в расширенных параметрах.</Typography.Paragraph>
-      <Space wrap><Button type="primary" htmlType="submit" loading={busy} disabled={unavailable}>Записать</Button><Button type="link" disabled={busy} onClick={() => onAdvanced({ ...initial, ...form.getFieldsValue() })}>Расширенные параметры</Button></Space>
+      <Space wrap><Button type="primary" htmlType="submit" loading={busy} title={financial.reason(initial.startTime!)} disabled={unavailable || financial.isClosed(initial.startTime!)}>Записать</Button><Button type="link" disabled={busy} onClick={() => onAdvanced({ ...initial, ...form.getFieldsValue() })}>Расширенные параметры</Button></Space>
     </Form>
   </div>
 }

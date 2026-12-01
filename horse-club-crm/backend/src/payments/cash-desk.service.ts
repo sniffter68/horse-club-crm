@@ -9,6 +9,7 @@ import { paymentTurnover } from './payment-turnover';
 import { defaultModuleAccess } from '../settings/module-access.service';
 import { money, paymentStatus } from '../lessons/lesson-finance';
 import { rethrowFinancialPeriod } from './financial-period-error';
+import { isAccrualPeriodClosed } from './payroll-period';
 
 const include = {
   client: { select: { id: true, name: true, firstName: true, lastName: true, phone: true } },
@@ -57,10 +58,15 @@ export class CashDeskService {
       if (!await tx.client.findUnique({ where: { id: dto.clientId } })) throw new NotFoundException('Клиент не найден');
       if (dto.serviceId && !await tx.service.findUnique({ where: { id: dto.serviceId } })) throw new NotFoundException('Услуга не найдена');
       let pendingId: string | undefined;
+      let frozenBooking = false;
       let lessonSettlement: { lessonId: string; outstanding: Prisma.Decimal; finalPaid: Prisma.Decimal } | undefined;
       if (dto.bookingId) {
         const booking = await tx.booking.findUnique({ where: { id: dto.bookingId }, include: { transactions: true, payments: { where: { status: 'PAID' } } } });
         if (!booking || booking.clientId !== dto.clientId) throw new BadRequestException('Занятие не принадлежит клиенту');
+        frozenBooking = await isAccrualPeriodClosed(tx, booking.startTime, booking.startTime);
+        if (frozenBooking && dto.lessonCost != null) {
+          await tx.$queryRaw`SELECT assert_financial_period_open(${booking.startTime}::timestamptz)::text`;
+        }
         if (dto.lessonCost != null && !booking.lessonId) throw new BadRequestException('Изменение стоимости доступно только для занятия расписания');
         if (booking.isPaid || (!booking.lessonId && await tx.payment.count({ where: { bookingId: booking.id, status: 'PAID' } }))) throw new ConflictException('Занятие уже оплачено');
         if (booking.lessonId) {
@@ -117,7 +123,7 @@ export class CashDeskService {
         notes: dto.notes?.trim() || null, description: dto.notes?.trim() || null, requestId,
         status: 'PAID' as const, paidAt: new Date(),
       };
-      const payment = pendingId && !lessonSettlement
+      const payment = pendingId && !lessonSettlement && !frozenBooking
         ? await tx.payment.update({ where: { id: pendingId }, data, include })
         : await tx.payment.create({ data, include });
       await tx.ledgerTransaction.create({ data: {
@@ -125,7 +131,9 @@ export class CashDeskService {
         cashDeskPaymentId: payment.id, transactionType: 'purchase', amount: data.amount,
         description: dto.notes?.trim() || 'Приём оплаты в кассе',
       } });
-      if (dto.bookingId) {
+      // The new receipt settles the carried debt. Historical service and invoice
+      // fields stay frozen; paid receipts remain the source of the live balance.
+      if (dto.bookingId && !frozenBooking) {
         await tx.booking.update({ where: { id: dto.bookingId }, data: { isPaid: !lessonSettlement || lessonSettlement.outstanding.isZero(),
           ...(lessonSettlement ? { finalPaymentAmount: lessonSettlement.finalPaid, finalPaymentMethod: dto.method } : {}) } });
         await tx.payment.updateMany({ where: { bookingId: dto.bookingId, status: 'PENDING' }, data: lessonSettlement?.outstanding.gt(0)

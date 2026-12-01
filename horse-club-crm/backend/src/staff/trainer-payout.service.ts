@@ -1,3 +1,4 @@
+import { isAccrualPeriodClosed } from '../payments/payroll-period';
 import { CLUB_TRAINER_PERCENT, lessonPay, type TrainerPay } from './trainer-pay';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, TrainerPayoutType } from '@prisma/client';
@@ -101,8 +102,9 @@ export class TrainerPayoutService {
       if (pay && row.status !== 'APPROVED') throw new ConflictException('Сначала утвердите ведомость');
       if (!row.trainerId) throw new ConflictException('Историческая ведомость требует привязки тренера');
       const rate: TrainerPay = { payScheme: row.payScheme, fixedPay: row.fixedPay };
-      const amounts = await this.compute(tx, row.trainerId, { month: row.month, type: row.type as TrainerPayoutType, periodStart: row.periodStart.toISOString().slice(0, 10), periodEnd: row.periodEnd.toISOString().slice(0, 10) }, row.commissionPercent ?? 30, rate);
-      if (!row.totalAmount.equals(amounts.totalAmount) || !row.accrued.equals(amounts.accrued) || !row.advanceDeducted.equals(amounts.advanceDeducted) || !isDeepStrictEqual(Array.isArray(row.lessonBreakdown) ? row.lessonBreakdown.map(item => item && typeof item === 'object' && !Array.isArray(item) ? { commissionPercent: Number(row.commissionPercent ?? 30), ...item } : item) : row.lessonBreakdown, amounts.lessonBreakdown)) throw new ConflictException('Начисления изменились. Сформируйте ведомость заново');
+      const frozen = pay && await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd);
+      const amounts = frozen ? row : await this.compute(tx, row.trainerId, { month: row.month, type: row.type as TrainerPayoutType, periodStart: row.periodStart.toISOString().slice(0, 10), periodEnd: row.periodEnd.toISOString().slice(0, 10) }, row.commissionPercent ?? 30, rate);
+      if (!frozen && (!row.totalAmount.equals(amounts.totalAmount) || !row.accrued.equals(amounts.accrued) || !row.advanceDeducted.equals(amounts.advanceDeducted) || !isDeepStrictEqual(Array.isArray(row.lessonBreakdown) ? row.lessonBreakdown.map(item => item && typeof item === 'object' && !Array.isArray(item) ? { commissionPercent: Number(row.commissionPercent ?? 30), ...item } : item) : row.lessonBreakdown, amounts.lessonBreakdown))) throw new ConflictException('Начисления изменились. Сформируйте ведомость заново');
       const paidAt = new Date();
       const expense = pay && row.totalAmount.gt(0) ? await tx.expense.create({ data: { amount: row.totalAmount, category: 'SALARY', paymentMethod: 'CASH', date: paidAt, createdById: actor.id,
         description: `${row.type === 'ADVANCE' ? 'Аванс' : 'Зарплата'}: ${row.trainer?.name || row.trainer?.fullName || row.staff?.fullName}, ${row.month}` } }) : null;

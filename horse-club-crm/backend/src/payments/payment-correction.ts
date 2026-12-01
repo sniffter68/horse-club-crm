@@ -7,6 +7,7 @@ import { paymentStatus } from '../lessons/lesson-finance';
 
 export async function correctPayment(tx: Prisma.TransactionClient, current: Payment, dto: UpdatePaymentDto, actor?: { id: string; email: string }) {
   if (!actor) throw new BadRequestException('Для исправления оплаты нужен автор');
+  await tx.$queryRaw`SELECT assert_financial_period_open(${current.paidAt ?? current.createdAt}::timestamptz)::text`;
   for (const key of ['clientId', 'bookingId', 'membershipId', 'boardingContractId', 'status', 'requestId'] as const) {
     if (dto[key] !== undefined && dto[key] !== current[key]) throw new BadRequestException('Можно изменить только способ, сумму, дату и комментарий оплаты');
   }

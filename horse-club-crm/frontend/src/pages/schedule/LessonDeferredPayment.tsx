@@ -8,8 +8,11 @@ import { CashDeskPaymentModal } from '../cash-desk/CashDeskPaymentModal'
 import { MembershipCreate } from '../memberships/create'
 import type { ClientWithMemberships, Lesson, MembershipSummary } from './types'
 import { lessonBalance } from './lessonPaymentSummary'
+import { useFinancialPeriods } from '../../financialPeriods'
 
 export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled = false }: { lesson: Lesson; disabled?: boolean; onSaved: (lesson: Lesson) => void; onBusyChange: (busy: boolean) => void }) {
+  const financial = useFinancialPeriods()
+  const frozen = financial.isClosed(lesson.startTime)
   const access = usePermissions()
   const { message } = App.useApp()
   const [cashOpen, setCashOpen] = useState(false)
@@ -25,7 +28,7 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
   useEffect(() => () => onBusyChange(false), [onBusyChange])
   const booking = lesson.bookings[0]
   const eligible = lesson.paymentStatus === 'UNPAID' && lesson.bookings.length === 1 && lesson.service.allowMembership && lesson.pricePerPerson == null
-  const canRevisePrice = lesson.bookings.length === 1 && !booking?.membership && lesson.paymentStatus === 'UNPAID' && Number(lesson.prepaymentAmount ?? 0) === 0 && Number(lesson.finalPaymentAmount ?? 0) === 0 && !booking?.payments?.some(payment => payment.status === 'PAID')
+  const canRevisePrice = !frozen && lesson.bookings.length === 1 && !booking?.membership && lesson.paymentStatus === 'UNPAID' && Number(lesson.prepaymentAmount ?? 0) === 0 && Number(lesson.finalPaymentAmount ?? 0) === 0 && !booking?.payments?.some(payment => payment.status === 'PAID')
   const oneOffPrice = canRevisePrice ? Number(lesson.cost) > 0 ? Number(lesson.cost) : Number(lesson.service.price ?? 0) : undefined
   const canSell = !access.isEnabled('CASHBOX') || access.canWrite('CASHBOX')
   const selectedMembership = memberships.find(membership => membership.id === selected)
@@ -85,8 +88,8 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
       }} />
     <Space wrap>
       {access.canWrite('CASHBOX') && <Button disabled={busy || disabled} onClick={() => setCashOpen(true)}>Принять оплату в кассу</Button>}
-      {eligible && <Button loading={busy} disabled={disabled} onClick={() => void chooseMembership()}>Списать с абонемента</Button>}
-      {eligible && canSell && <Button disabled={busy || disabled} onClick={() => setSaleOpen(true)}>Продать абонемент и привязать</Button>}
+      {eligible && <Button title={financial.reason(lesson.startTime)} loading={busy} disabled={disabled || frozen} onClick={() => void chooseMembership()}>Списать с абонемента</Button>}
+      {eligible && canSell && <Button title={financial.reason(lesson.startTime)} disabled={busy || disabled || frozen} onClick={() => setSaleOpen(true)}>Продать абонемент и привязать</Button>}
     </Space>
     {choosing && <Space direction="vertical" style={{ width: '100%' }}>
       {!busy && !memberships.length && !error && <Typography.Text type="secondary">У клиента нет активных абонементов с доступными занятиями.</Typography.Text>}

@@ -14,6 +14,7 @@ import { isUuid } from '../../uuid'
 import { ClientSelectWithCreate } from '../../components/ClientSelectWithCreate'
 import { BookingDateTimePicker } from '../../components/BookingDateTimePicker'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
+import { useFinancialPeriods } from '../../financialPeriods'
 import { StableEntryModal } from '../stable/shared'
 import { useLeadLessonCatalogs } from '../dashboard/useLeadLessonCatalogs'
 import { useTriadAvailability } from './useTriadAvailability'
@@ -37,6 +38,7 @@ export interface LessonDrawerProps {
 }
 
 export function LessonDrawer({ initialDateTime, initialTrainerId, initialArenaId, initialHorseId, initialDurationMinutes = 60, onClose, onSaved }: LessonDrawerProps) {
+  const financial = useFinancialPeriods()
   const access = useRoleAccess()
   const isTrainer = access.role === 'TRAINER'
   const ownTrainerId = access.snapshot?.trainerId ?? undefined
@@ -128,7 +130,7 @@ export function LessonDrawer({ initialDateTime, initialTrainerId, initialArenaId
   }
   const unavailable = !canCreate || access.loading || (isTrainer && (ownOnly && !isUuid(ownTrainerId ?? '') || membershipsLoading)) || catalogs.loading || catalogs.error || availability.loading || availability.error || !availability.data || !from || (horseId && blockedHorse(horseId)) || horseConflict || conflicts.loading || trainerFull
   const required = [{ required: true, message: 'Заполните поле' }]
-  return <StableEntryModal variant="drawer" title="Записать на тренировку" form={form} submitLabel="Записать на тренировку" submitDisabled={Boolean(unavailable)}
+  return <StableEntryModal variant="drawer" title="Записать на тренировку" form={form} submitLabel="Записать на тренировку" submitDisabled={Boolean(unavailable) || !!start && financial.isClosed(start.format('YYYY-MM-DD'))}
     initialValues={{ startTime: dayjs(initialDateTime ? DateTime.fromISO(initialDateTime, { zone: CLUB_TIME_ZONE }).setZone(CLUB_TIME_ZONE).toFormat("yyyy-MM-dd'T'HH:mm") : DateTime.now().setZone(CLUB_TIME_ZONE).startOf('hour').plus({ hours: 1 }).toFormat("yyyy-MM-dd'T'HH:mm")), trainerId: initialTrainerId, arenaId: initialArenaId, horseId: initialHorseId, durationMinutes: initialDurationMinutes }}
     resources={['schedule', 'lessons', 'bookings', 'horses', 'dashboard-stats', 'today-lessons']} successMessage="Тренировка назначена" onClose={onClose}
     onSaved={() => {

@@ -155,6 +155,7 @@ export class PaymentsService {
     try {
       return await archiveTransaction(this.prisma, async tx => {
         const current = await tx.payment.findUnique({ where: { id }, include: { refundExpense: { select: { id: true } } } });
+        if (current) await tx.$queryRaw`SELECT assert_financial_period_open(${current.paidAt ?? current.createdAt}::timestamptz)::text`;
         if (current?.archivedAt || current?.cashierId || current?.refundExpense || current?.status === 'PAID' || current?.status === 'REFUNDED') throw new ConflictException('Проведённый кассовый платёж нельзя удалить');
         if (!current) throw new NotFoundException('Платёж не найден');
         if (!actor) throw new BadRequestException('Для удаления начисления нужен автор');

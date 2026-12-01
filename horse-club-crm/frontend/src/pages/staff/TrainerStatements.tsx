@@ -4,6 +4,7 @@ import dayjs from 'dayjs'
 import { DateTime } from 'luxon'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
+import { useFinancialPeriods } from '../../financialPeriods'
 import { isUuid } from '../../uuid'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { usePermissions } from '../../modulePermissions'
@@ -17,6 +18,7 @@ const statuses = { DRAFT: 'Черновик', APPROVED: 'Утверждено', 
 const trainerName = (row: Statement) => row.trainer?.name || row.trainer?.fullName || row.staff?.fullName || 'Требуется привязка тренера'
 
 export function TrainerStatements() {
+  const financial = useFinancialPeriods()
   const modules = usePermissions()
   const writable = modules.canWrite('STAFF_PAYROLL')
   const { message } = App.useApp()
@@ -67,7 +69,7 @@ export function TrainerStatements() {
         <Select virtual={false} aria-label="Тип ведомости" value={type} disabled={busy} style={{ minWidth: 150 }} onChange={value => { setType(value); setRange(undefined) }} options={[{ value: 'ADVANCE', label: 'Аванс' }, { value: 'FINAL_SALARY', label: 'Зарплата' }]} />
         <DatePicker aria-label="Месяц ведомости" picker="month" locale={ruDatePicker} value={dayjs(`${month}-01`)} allowClear={false} disabled={busy} onChange={value => { if (value) { setMonth(value.format('YYYY-MM')); setRange(undefined) } }} />
         <DatePicker.RangePicker aria-label="Период ведомости" locale={ruDatePicker} format="DD.MM.YYYY" allowClear={false} value={[dayjs(from), dayjs(to)]} disabled={busy || type === 'FINAL_SALARY'} onChange={values => { if (values?.[0] && values[1]) setRange([values[0].format('YYYY-MM-DD'), values[1].format('YYYY-MM-DD')]) }} />
-        {writable && <Button type="primary" loading={busy} disabled={loading || busy} onClick={() => { void run(() => httpClient.post(`${API_URL}/payroll/statements/generate`, { month, type, periodStart: from, periodEnd: to })).catch(() => {}) }}>Сформировать ведомость</Button>}
+        {writable && <Button type="primary" loading={busy} title={financial.reason(from)} disabled={loading || busy || financial.isClosed(from) || financial.isClosed(to)} onClick={() => { void run(() => httpClient.post(`${API_URL}/payroll/statements/generate`, { month, type, periodStart: from, periodEnd: to })).catch(() => {}) }}>Сформировать ведомость</Button>}
         <Button disabled={busy || loading} onClick={() => refresh(value => value + 1)}>Обновить</Button>
       </Space>
       {error && <Alert role="alert" type="error" showIcon message={error} action={<Button onClick={() => refresh(value => value + 1)}>Повторить</Button>} />}
@@ -79,7 +81,7 @@ export function TrainerStatements() {
           ...(['nominalBase', 'accrued', 'advanceDeducted', 'totalAmount'] as const).map((key, index) => ({ key, title: ['База по номиналу, руб.', 'Начислено, руб.', 'Удержано аванса, руб.', 'К выплате, руб.'][index], render: (_: unknown, row: Statement) => <span className="tabular-nums">{money(row[key])}</span> })),
           { title: 'Статус', render: (_, row) => <Tag color={row.status === 'PAID' ? 'success' : row.status === 'APPROVED' ? 'processing' : 'default'}>{statuses[row.status]}</Tag> },
           { title: 'Занятия', render: (_, row) => <Collapse ghost size="small" items={[{ key: row.id, label: 'Детализация', children: <Space direction="vertical">{row.lessonBreakdown.map(lesson => <div key={lesson.id}>{DateTime.fromISO(lesson.startTime).setZone('Europe/Moscow').toFormat('dd.MM HH:mm')} · {lesson.serviceName}<br /><span className="tabular-nums">{lesson.payScheme === 'FIXED' ? 'Фикс за занятие' : `${money(lesson.nominalPrice)} × ${Number(lesson.commissionPercent ?? row.commissionPercent ?? 30)}%`} → {money(lesson.trainerPayout)}</span></div>)}</Space> }]} /> },
-          { key: 'actions', title: 'Действия', render: (_, row) => writable && row.status !== 'PAID' && <Button disabled={busy || (row.status === 'APPROVED' && !modules.canWrite('CASHBOX'))} onClick={() => transition(row, row.status === 'APPROVED')}>{row.status === 'DRAFT' ? 'Утвердить' : 'Выплатить из основной кассы'}</Button> },
+          { key: 'actions', title: 'Действия', render: (_, row) => writable && row.status !== 'PAID' && <Button title={financial.reason(row.periodStart)} disabled={(row.status === 'DRAFT' ? financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd) : financial.isClosed(DateTime.now().setZone('Europe/Moscow').toISODate()!)) || busy || (row.status === 'APPROVED' && !modules.canWrite('CASHBOX'))} onClick={() => transition(row, row.status === 'APPROVED')}>{row.status === 'DRAFT' ? 'Утвердить' : 'Выплатить из основной кассы'}</Button> },
         ]} />
     </Space>
   </Card>

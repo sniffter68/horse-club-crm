@@ -1,3 +1,4 @@
+import { isAccrualPeriodClosed } from '../payments/payroll-period';
 import { lessonPay, type TrainerPay } from './trainer-pay';
 import { hash } from 'bcrypt';
 import { randomUUID } from 'node:crypto';
@@ -329,14 +330,15 @@ export class StaffService {
       }
       await this.unlocked(tx, row.staffId, row.periodStart, row.periodEnd);
       const from = row.periodStart.toISOString().slice(0, 10), to = row.periodEnd.toISOString().slice(0, 10);
-      const { amounts, lessonBreakdown } = await this.compute(tx, row.staff, from, to, row.bonuses, row.penalties);
+      const closed = await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd);
+      const { amounts } = closed ? { amounts: row } : await this.compute(tx, row.staff, from, to, row.bonuses, row.penalties);
       if (!amounts.totalAmount.equals(dto.expectedTotal) || !row.totalAmount.equals(dto.expectedTotal)) throw new ConflictException('Начисления изменились. Обновите и сохраните расчет перед выплатой');
       if (amounts.totalAmount.lte(0)) throw new BadRequestException('Сумма выплаты должна быть положительной');
       const paidAt = new Date();
       const shift = await tx.cashShift.findFirst({ where: { cashierId: user.id, closedAt: null, openedAt: { lte: paidAt } } });
       const expense = await tx.expense.create({ data: { category: 'SALARY', amount: amounts.totalAmount, paymentMethod: dto.paymentMethod, description: `Выплата зарплаты: ${row.staff.fullName}, период ${from}–${to}`, createdById: user.id, date: paidAt, shiftId: shift?.id } });
       // FinanceService derives balances from Expense in the same database; no duplicate balance cache.
-      return tx.payrollCalculation.update({ where: { id: row.id }, data: { ...amounts, lessonBreakdown, isPaid: true, paidAt, expenseId: expense.id } });
+      return tx.payrollCalculation.update({ where: { id: row.id }, data: { isPaid: true, paidAt, expenseId: expense.id } });
     });
   }
 }

@@ -1,3 +1,4 @@
+import { useFinancialPeriods } from '../../financialPeriods'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Alert, App, Button, Select, Typography } from 'antd'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
@@ -14,6 +15,7 @@ import { catalog } from '../catalogs/loadCatalog'
 export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyChange }: {
   lesson: Lesson; disabled?: boolean; onSaved: (lesson: Lesson) => void; onBusyChange?: (busy: boolean) => void
 }) {
+  const financial = useFinancialPeriods()
   const modules = usePermissions()
   const { message } = App.useApp()
   const access = useRoleAccess()
@@ -49,7 +51,7 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
   return <div style={{ width: '100%' }}>
     <label htmlFor={id}>Тренер</label>
     {editable ? <Select id={id} aria-label="Тренер" showSearch optionFilterProp="label" style={{ width: '100%' }}
-      value={lesson.trainer.id} disabled={disabled || busy} loading={busy} onChange={value => void change(value)}
+      value={lesson.trainer.id} title={financial.reason(lesson.startTime)} disabled={disabled || busy || financial.isClosed(lesson.startTime)} loading={busy} onChange={value => void change(value)}
       options={[lesson.trainer, ...trainers.filter(trainer => trainer.id !== lesson.trainer.id && trainer.isActive !== false)]
         .map(trainer => ({ value: trainer.id, label: trainer.fullName || trainer.name }))} />
       : <Typography.Paragraph>{lesson.trainer.fullName || lesson.trainer.name}</Typography.Paragraph>}

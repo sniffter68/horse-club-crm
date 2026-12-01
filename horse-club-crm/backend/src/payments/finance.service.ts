@@ -103,6 +103,7 @@ export class FinanceService {
     return this.atomic(async tx => {
       const existing = await tx.expense.findUnique({ where: { id } });
       if (!existing) throw new NotFoundException('Расход не найден');
+      await tx.$queryRaw`SELECT assert_financial_period_open(${existing.date}::timestamptz)::text`;
       if (existing.archivedAt || existing.isEncashment || existing.refundPaymentId) throw new ConflictException('Архивные расходы и инкассацию нельзя отменить');
       if (existing.cancelledAt) return existing;
       if (existing.shiftId && await tx.cashShift.findFirst({ where: { id: existing.shiftId, closedAt: { not: null } } })) {
