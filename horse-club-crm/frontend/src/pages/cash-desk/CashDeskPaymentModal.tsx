@@ -21,7 +21,7 @@ export function CashDeskButton() {
   const open = useContext(CashDeskContext)
   const modules = useModules()
   const { data: role } = usePermissions({})
-  return modules.canWrite('CASHBOX') && (role === 'ADMIN' || role === 'MANAGER') ? <Button type="primary" aria-label="Принять платёж" icon={<PlusOutlined />} onClick={open}>Принять платёж</Button> : null
+  return modules.canWrite('CASHBOX') && (role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER') ? <Button type="primary" aria-label="Принять платёж" icon={<PlusOutlined />} onClick={open}>Принять платёж</Button> : null
 }
 export function CashDeskProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)

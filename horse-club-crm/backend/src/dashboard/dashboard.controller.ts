@@ -15,7 +15,7 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Get('summary')
-  @Roles(Role.ADMIN, Role.MANAGER)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   @ApiOkResponse({ description: 'Оперативная сводка за текущий рабочий день.' })
   getSummary(@Req() req: { user: AuthUser }): Promise<DashboardSummary> {
     return this.dashboardService.getSummary(req.user.role);

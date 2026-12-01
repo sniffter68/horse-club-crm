@@ -78,9 +78,9 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
     (item.name !== 'users' || role === 'ADMIN') &&
     (item.name !== 'memberships' || role !== 'TRAINER') &&
     (item.name !== 'pricing-plans' || role !== 'TRAINER') &&
-    (item.name !== 'cash-desk' || role === 'ADMIN' || role === 'MANAGER') &&
+    (item.name !== 'cash-desk' || role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER') &&
     (item.name !== 'payments' || role !== 'TRAINER') &&
-    (item.name !== 'dashboard' || role === 'ADMIN' || role === 'MANAGER') &&
+    (item.name !== 'dashboard' || role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER') &&
     (!['vet', 'horse-health-logs'].includes(item.name) || permissions.healthRead) &&
     (!['stalls', 'stall-map', 'boarding-contracts'].includes(item.name) || permissions.boardingAccess) &&
     (item.name !== 'financial-reports' || permissions.financeRead),

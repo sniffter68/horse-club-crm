@@ -10,7 +10,7 @@ import { TelegramProfileLink } from '../../components/TelegramProfileLink'
 import { VkAdminRecipient } from '../../components/VkProfileLink'
 
 type User = { telegramUserId?: string | null; telegramUsername?: string | null; id: string; email: string; role: Role; createdAt: string; vkId?: string | null; vkUserId?: string | null }
-const roleColor: Record<Role, string> = { ADMIN: 'red', MANAGER: 'blue', TRAINER: 'green', GROOM: 'orange', VET: 'purple', OTHER: 'default', STABLE_WORKER: 'orange' }
+const roleColor: Record<Role, string> = { OWNER: 'gold', ADMIN: 'red', MANAGER: 'blue', TRAINER: 'green', GROOM: 'orange', VET: 'purple', OTHER: 'default', STABLE_WORKER: 'orange' }
 
 export function UserList() {
   const { data: role } = usePermissions<Role>({})

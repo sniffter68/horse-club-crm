@@ -30,7 +30,8 @@ export function StaffPage() {
   const financial = useFinancialPeriods()
   const { data: role, isLoading: roleLoading } = usePermissions<Role>({})
   const modules = useModules()
-  const canManage = modules.canWrite('STAFF_PAYROLL') && (role === 'ADMIN' || role === 'MANAGER')
+  const canManage = modules.canWrite('STAFF_PAYROLL') && (role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER')
+  const canPay = canManage && role === 'OWNER' && modules.canWrite('CASHBOX')
   const { modal, message } = App.useApp()
   const { mutate: authError } = useOnError()
   const screens = Grid.useBreakpoint()
@@ -39,7 +40,7 @@ export function StaffPage() {
   const month = validDate(`${params.get('month') ?? now.toFormat('yyyy-MM')}-01`, now.startOf('month').toISODate()!)
   const from = validDate(params.get('from'), now.startOf('month').toISODate()!)
   const to = validDate(params.get('to'), now.endOf('month').toISODate()!)
-  const canViewTrainers = role === 'ADMIN' || role === 'MANAGER'
+  const canViewTrainers = role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER'
   const rawTab = params.get('tab') ?? 'employees'
   const tab = ['employees', 'shifts', 'payroll', ...(canViewTrainers ? ['trainers'] : []), ...(canManage ? ['rates', 'statements'] : [])].includes(rawTab) ? rawTab : 'shifts'
   const roleFilter = params.get('role') || undefined
@@ -182,7 +183,7 @@ export function StaffPage() {
     <Typography.Title level={2}>Персонал</Typography.Title>
     <Typography.Paragraph type="secondary">График работы, табель и зарплата · время Москвы</Typography.Paragraph>
     <Tabs activeKey={tab} onChange={key => update({ tab: key, page: '1' })} items={[{ key: 'employees', label: 'Сотрудники' }, { key: 'shifts', label: 'График смен' }, { key: 'payroll', label: 'Табель и расчет зарплаты' }, ...(canViewTrainers ? [{ key: 'trainers', label: 'Выплаты тренерам' }] : []), ...(canManage ? [{ key: 'rates', label: 'Настройки ставок' }, { key: 'statements', label: 'Сформированные ведомости' }] : [])]} />
-    {tab === 'trainers' ? <TrainerStatements /> : <Card>
+    {tab === 'trainers' ? <TrainerStatements canPay={canPay} /> : <Card>
       {(tab !== 'employees' || loading || !total) && toolbar}
       {error && <Alert className="staff-feedback" showIcon type="error" message="Не удалось выполнить операцию" description={error} />}
       {tab === 'shifts' && !screens.md && <Space wrap className="staff-toolbar"><Typography.Text>Компактный график</Typography.Text><DatePicker aria-label="День графика" placeholder="Все дни месяца" locale={ruDatePicker} format="DD.MM.YYYY" value={mobileDay ? dayjs(mobileDay) : null} disabledDate={date => date.format('YYYY-MM') !== month.slice(0, 7)} onChange={date => update({ day: date?.format('YYYY-MM-DD') ?? '' })} /></Space>}
@@ -227,7 +228,7 @@ export function StaffPage() {
             <div>Оплачено клиентом: {currency(lesson.clientPaid)}</div>
             <div>Начислено тренеру {lesson.payScheme === 'FIXED' ? '(фикс)' : `${lesson.commissionPercent ?? 30}%`}: {currency(lesson.trainerPayout)}</div>
           </div>)}</Space> },
-          ...(canManage ? [{ key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_: unknown, row: Payroll) => !row.isPaid && !row.blocked && <Space wrap><Button title={financial.reason(from)} disabled={busy || financial.isClosed(from) || financial.isClosed(to)} onClick={() => setAdjustment(row)}>Премии / Штрафы</Button><Button type="primary" disabled={busy || Number(row.totalAmount) <= 0} onClick={() => preparePayout(row)}>Выплатить</Button></Space> }] : []),
+          ...(canManage ? [{ key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_: unknown, row: Payroll) => !row.isPaid && !row.blocked && <Space wrap><Button title={financial.reason(from)} disabled={busy || financial.isClosed(from) || financial.isClosed(to)} onClick={() => setAdjustment(row)}>Премии / Штрафы</Button>{canPay && <Button type="primary" disabled={busy || Number(row.totalAmount) <= 0} onClick={() => preparePayout(row)}>Выплатить</Button>}</Space> }] : []),
         ]} />}
         {tab === 'statements' && <ConfigurableTable<PayrollStatement> storageKey="horse_crm_staff_statements_columns_v1" defaultHiddenColumns={[]} rowKey="id" dataSource={statements} pagination={false} columns={[
           { key: 'staff', width: 180, fixed: 'left' as const, title: 'Сотрудник', render: (_, row) => row.staff.fullName },
@@ -246,6 +247,6 @@ export function StaffPage() {
     {profileModal && <ProfileModal staff={profileModal === 'new' ? undefined : profileModal} onClose={() => setProfileModal(undefined)} onSaved={changed} onTelegramChanged={() => refresh(value => value + 1)} />}
     {shiftModal && <ShiftModal variant="drawer" staff={staff} shift={shiftModal === 'new' ? undefined : shiftModal} selectedDate={month.slice(0, 7) === now.toFormat('yyyy-MM') ? now.toISODate()! : month} onClose={() => setShiftModal(undefined)} onSaved={changed} onDelete={role === 'ADMIN' ? remove : undefined} />}
     {adjustment && <AdjustmentModal row={adjustment} from={from} to={to} onClose={() => setAdjustment(undefined)} onSaved={changed} />}
-    {payout && <PayoutModal row={payout} from={from} to={to} onClose={() => setPayout(undefined)} onSaved={changed} />}
+    {canPay && payout && <PayoutModal row={payout} from={from} to={to} onClose={() => setPayout(undefined)} onSaved={changed} />}
   </div>
 }

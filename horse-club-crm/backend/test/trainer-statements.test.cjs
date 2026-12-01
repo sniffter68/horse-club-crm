@@ -5,7 +5,7 @@ const { Prisma } = require('@prisma/client');
 const { statementPeriod, TrainerPayoutService } = require('../dist/staff/trainer-payout.service');
 const { closingRange, PeriodClosingService } = require('../dist/payments/period-closing.service');
 const d = value => new Prisma.Decimal(value);
-const actor = { id: 'actor', email: 'admin@test' };
+const actor = { id: 'actor', email: 'owner@test', role: 'OWNER' };
 
 test('Moscow defaults: advance 1–15, final full month, invalid and cross-month ranges rejected', () => {
   const advance = statementPeriod({ type: 'ADVANCE', month: '2026-10' });

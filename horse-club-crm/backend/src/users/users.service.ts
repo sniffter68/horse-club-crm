@@ -1,5 +1,5 @@
 import { VkIdentityService } from '../vk-bot/vk-identity.service';
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { hash } from 'bcrypt';
 import type { RefineQueryDto } from '../common/dto/refine-query.dto';
@@ -49,6 +49,7 @@ export class UsersService {
 
   async create(dto: CreateUserDto): Promise<PublicUser> {
     if (Buffer.byteLength(dto.password, 'utf8') > 72) throw new BadRequestException('Пароль не должен превышать 72 байта UTF-8');
+    if (dto.role === Role.OWNER) throw new ForbiddenException('Роль владельца назначается при развёртывании');
     try {
       return await this.prisma.user.create({
         data: { email: dto.email.trim().toLowerCase(), passwordHash: await hash(dto.password, BCRYPT_ROUNDS), role: dto.role },

@@ -1,11 +1,16 @@
 import { Transform, Type } from 'class-transformer';
 import { ExpenseCategory, ExpensePaymentMethod } from '@prisma/client';
-import { IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 
 const empty = ({ value }: { value: unknown }) => typeof value === 'string' && !value.trim() ? undefined : value;
 const trimmed = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 
+export class UpdateExpenseDto {
+  @IsBoolean() isPriorPeriodExpense!: boolean;
+}
+
 export class CreateExpenseDto {
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() isPriorPeriodExpense?: boolean;
   @Transform(empty) @IsOptional() @IsIn(['MAIN', 'BOARDING']) cashboxType?: 'MAIN' | 'BOARDING';
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99) amount!: number;
   @IsEnum(ExpensePaymentMethod) paymentMethod!: ExpensePaymentMethod;
@@ -13,7 +18,7 @@ export class CreateExpenseDto {
   @Transform(trimmed) @IsString() @MinLength(1) @MaxLength(500) description!: string;
   @Transform(empty) @IsOptional() @IsDateString() date?: string;
   @Transform(empty) @IsOptional() @IsUrl({ protocols: ['http', 'https'], require_protocol: true }) @MaxLength(2048) receiptUrl?: string;
-  @IsOptional() @IsUUID() requestId?: string;
+  @Transform(empty) @IsOptional() @IsUUID() requestId?: string;
 }
 
 export class ExpenseQueryDto {

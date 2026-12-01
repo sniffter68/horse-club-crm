@@ -35,6 +35,7 @@ enum Role {
   GROOM
   VET
   OTHER
+  OWNER
 }
 
 enum SystemModule {
@@ -802,7 +803,8 @@ enum ExpenseCategory {
 model Expense {
   cashboxType String @default("MAIN") @db.VarChar(16)
   @@index([cashboxType, date])
-  trainerPayout TrainerPayout?
+  trainerPayouts TrainerPayout[]
+  isPriorPeriodExpense Boolean @default(false)
   operationType CashOperationType @default(EXPENSE)
   refundPaymentId String? @unique @db.Uuid
   refundPayment Payment? @relation(fields: [refundPaymentId], references: [id], onDelete: Restrict)
@@ -1247,7 +1249,8 @@ model TrainerPayout {
   advanceDeducted Decimal @db.Decimal(14, 2)
   totalAmount Decimal @db.Decimal(14, 2)
   lessonBreakdown Json
-  expenseId String? @unique @db.Uuid
+  isReconciled Boolean @default(false)
+  expenseId String? @db.Uuid
   expense Expense? @relation(fields: [expenseId], references: [id], onDelete: Restrict)
   paidAt DateTime? @db.Timestamptz(6)
   createdById String @db.Uuid
@@ -1255,6 +1258,7 @@ model TrainerPayout {
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
   @@unique([staffId, type, periodStart, periodEnd])
   @@unique([trainerId, type, periodStart, periodEnd])
+  @@index([expenseId])
   @@index([trainerId, month, status])
   @@index([staffId, month, status])
 }

@@ -1,13 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Inject,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { compare, hash } from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -103,6 +104,7 @@ export class AuthService implements OnModuleInit {
     if (Buffer.byteLength(dto.password, 'utf8') > 72) {
       throw new BadRequestException('Пароль не должен превышать 72 байта UTF-8');
     }
+    if (dto.role === Role.OWNER) throw new ForbiddenException('Роль владельца назначается при развёртывании');
     const passwordHash = await hash(dto.password, BCRYPT_ROUNDS);
     try {
       return await this.prisma.user.create({

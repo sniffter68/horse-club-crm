@@ -14,7 +14,7 @@ import { wasApiFailureNotified } from '../../apiFeedback'
 import { useFinancialPeriods } from '../../financialPeriods'
 
 interface JournalRow {
-  id: string; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: string; amount: string; method: string; acquiringFee?: string; netAmount?: string
+  id: string; isPriorPeriodExpense?: boolean; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: string; amount: string; method: string; acquiringFee?: string; netAmount?: string
   clientName: string | null; description: string | null; cashier: string | null
 }
 
@@ -98,7 +98,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
         pagination={{ current: page, pageSize: 20, total: error ? 0 : result?.total ?? 0, showSizeChanger: false, onChange: value => update('page', String(value)), showTotal: total => `Всего: ${total}` }} columns={[
           { key: 'at', title: 'Время', render: (_, row) => cashTime(row.at) },
           { key: 'kind', title: 'Операция', render: (_, row) => <Tag color={row.kind === 'INCOME' ? 'success' : row.kind === 'ENCASHMENT' ? 'processing' : 'error'}>
-            {row.kind === 'INCOME' ? '+ Приход' : row.kind === 'ENCASHMENT' ? 'Передача владельцу' : '− Расход'}
+            {row.kind === 'INCOME' ? '+ Приход' : row.kind === 'ENCASHMENT' ? 'Передача владельцу' : row.isPriorPeriodExpense ? 'Расход закрытого периода' : '− Расход'}
           </Tag> },
           { key: 'client', title: 'Клиент', render: (_, row) => row.clientName || '—' },
           { key: 'description', title: 'Комментарий / основание', dataIndex: 'description' },

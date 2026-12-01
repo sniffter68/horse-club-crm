@@ -41,7 +41,7 @@ export function payrollAmounts(shiftsCount: number, profile: Pick<StaffProfile, 
 @Injectable()
 export class StaffService {
   constructor(private readonly prisma: PrismaService, private readonly identity: VkIdentityService = new VkIdentityService(prisma)) {}
-  private manage(user: AuthUser) { if (![Role.ADMIN, Role.MANAGER].includes(user.role as 'ADMIN' | 'MANAGER')) throw new ForbiddenException('Доступно администратору и менеджеру'); }
+  private manage(user: AuthUser) { if (user.role !== Role.ADMIN && user.role !== Role.MANAGER && user.role !== Role.OWNER) throw new ForbiddenException('Доступно администратору и менеджеру'); }
   private async atomic<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try { return await this.prisma.$transaction(work, { isolationLevel: 'Serializable' }); }
@@ -56,7 +56,7 @@ export class StaffService {
     }
   }
   private async scope(tx: Prisma.TransactionClient, user: AuthUser, staffId?: string) {
-    if (user.role === Role.ADMIN || user.role === Role.MANAGER) return staffId;
+    if (user.role === Role.OWNER || user.role === Role.ADMIN || user.role === Role.MANAGER) return staffId;
     const own = await tx.staffProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
     if (staffId && staffId !== own?.id) throw new ForbiddenException('Чужие начисления и график недоступны');
     return own?.id ?? '00000000-0000-0000-0000-000000000000';
@@ -73,12 +73,13 @@ export class StaffService {
   }
   candidates(user: AuthUser) {
     this.manage(user);
-    return this.prisma.user.findMany({ where: { staffProfile: null, ...(user.role !== Role.ADMIN ? { role: { not: Role.ADMIN } } : {}) }, select: { id: true, role: true, email: true, crmAccess: true, vkId: true, trainer: { select: { id: true, fullName: true, name: true, phone: true, isPublic: true, imageUrl: true, description: true, payScheme: true, fixedPay: true, commissionPercent: true, allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true } } }, orderBy: { email: 'asc' }, take: 500 });
+    return this.prisma.user.findMany({ where: { staffProfile: null, role: { notIn: user.role === Role.ADMIN ? [Role.OWNER] : [Role.ADMIN, Role.OWNER] } }, select: { id: true, role: true, email: true, crmAccess: true, vkId: true, trainer: { select: { id: true, fullName: true, name: true, phone: true, isPublic: true, imageUrl: true, description: true, payScheme: true, fixedPay: true, commissionPercent: true, allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true } } }, orderBy: { email: 'asc' }, take: 500 });
   }
   async saveProfile(dto: StaffProfileDto | UpdateStaffProfileDto, user: AuthUser, id?: string) {
     this.manage(user);
     if (id && dto.userId !== undefined) throw new BadRequestException('Привязку учетной записи изменить нельзя');
     if (['fullName', 'roleTitle', 'position', 'role', 'email', 'isActive', 'createCrmAccess', 'hasCrmAccess', 'isPublic', 'payScheme', 'commissionPercent', 'fixedPay', 'allowIndividual', 'allowGroup', 'allowWalk', 'allowSpecial'].some(key => (dto as Record<string, unknown>)[key] === null)) throw new BadRequestException('Обязательные поля не могут быть null');
+    if (dto.role === Role.OWNER) throw new ForbiddenException('Роль владельца назначается при развёртывании');
     if (dto.role === Role.ADMIN && user.role !== Role.ADMIN) throw new ForbiddenException('Назначать администратора может только администратор');
     const { hasCrmAccess, isPublic, imageUrl, description, payScheme, commissionPercent, fixedPay, vkId, vkScreenName, email, role, position, createCrmAccess: legacyAccess, temporaryPassword, trainerId: selectedTrainerId, allowIndividual, allowGroup, allowWalk, allowSpecial, ...profile } = dto;
     if (hasCrmAccess !== undefined && legacyAccess !== undefined && hasCrmAccess !== legacyAccess) throw new BadRequestException('Противоречивые настройки доступа');
@@ -95,6 +96,7 @@ export class StaffService {
       if (id && !previous) throw new NotFoundException('Сотрудник не найден');
       let account = previous || dto.userId ? await tx.user.findUnique({ where: { id: previous?.userId ?? dto.userId } }) : null;
       if ((previous || dto.userId) && !account) throw new BadRequestException('Учетная запись не найдена');
+      if (account?.role === Role.OWNER) throw new ForbiddenException('Учётная запись владельца управляется при развёртывании');
       if (account?.role === Role.ADMIN && user.role !== Role.ADMIN) throw new ForbiddenException('Изменять администратора может только администратор');
       if (account?.id === user.id && (role && role !== account.role || dto.isActive === false || createCrmAccess === false)) throw new BadRequestException('Нельзя отключить собственный доступ');
       if (!account) account = await tx.user.create({ data: { email: email?.trim().toLowerCase() ?? `staff-${randomUUID()}@staff.invalid`, passwordHash: passwordHash ?? await hash(randomUUID(), BCRYPT_ROUNDS), role: role!, crmAccess: access } });
@@ -319,7 +321,7 @@ export class StaffService {
     });
   }
   payout(dto: PayoutDto, user: AuthUser) {
-    this.manage(user);
+    if (user.role !== Role.OWNER) throw new ForbiddenException('Выплата зарплаты доступна только владельцу');
     return this.atomic(async tx => {
       const row = await tx.payrollCalculation.findUnique({ where: { id: dto.calculationId }, include: { staff: { include: person }, expense: true } });
       if (!row) throw new NotFoundException('Ведомость не найдена');

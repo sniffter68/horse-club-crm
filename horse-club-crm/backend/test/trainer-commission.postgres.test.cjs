@@ -13,6 +13,7 @@ test('PostgreSQL: mixed 30/100 commissions, SQL constraints, audit, approved/pai
   const p = new PrismaClient();
   try {
     const actor = await p.user.create({ data: { email: 'commission-admin@test', passwordHash: 'test', role: 'ADMIN' } });
+    const owner = await p.user.create({ data: { email: 'owner-payroll@test.local', passwordHash: 'test', role: 'OWNER' } });
     const trainers = await Promise.all([30, 100].map(commissionPercent => p.trainer.create({ data: { name: `Commission ${commissionPercent}`, commissionPercent } })));
     const service = await p.service.create({ data: { name: 'Lesson', price: '1000.50', durationMinutes: 60 } });
     for (const trainer of trainers) await p.lesson.create({ data: { trainerId: trainer.id, serviceId: service.id, status: 'COMPLETED', startTime: new Date('2026-08-02T07:00Z'), endTime: new Date('2026-08-02T08:00Z') } });
@@ -28,7 +29,7 @@ test('PostgreSQL: mixed 30/100 commissions, SQL constraints, audit, approved/pai
       await new TrainersService(p).update(trainer.id, { commissionPercent: 0 }, actor);
       const [approved] = await payroll.generate({ type: 'ADVANCE', month: '2026-08', trainerId: trainer.id }, actor);
       assert.equal(approved.status, 'APPROVED');
-      const paid = await payroll.transition(row.id, true, actor);
+      const paid = await payroll.transition(row.id, true, owner);
       assert.equal(paid.totalAmount.toFixed(2), expected);
       assert.equal(paid.lessonBreakdown[0].commissionPercent, trainer.commissionPercent.toNumber());
       await p.trainer.update({ where: { id: trainer.id }, data: { commissionPercent: 50 } });
@@ -53,12 +54,12 @@ test('PostgreSQL: mixed 30/100 commissions, SQL constraints, audit, approved/pai
       await p.trainer.update({ where: { id: trainer.id }, data: { commissionPercent } });
       const user = await p.user.create({ data: { email: `commission-${index}@test`, passwordHash: 'test', role: 'TRAINER', trainerId: trainer.id } });
       const staff = await p.staffProfile.create({ data: { userId: user.id, fullName: trainer.name, roleTitle: 'Trainer' } });
-      await p.lesson.create({ data: { trainerId: trainer.id, serviceId: service.id, status: 'COMPLETED', startTime: new Date('2026-07-02T07:00Z'), endTime: new Date('2026-07-02T08:00Z'), bookings: { create: { legacyLessonBinding: true, trainerId: trainer.id, clientId: client.id, costAmount: 100, startTime: new Date('2026-07-02T07:00Z'), endTime: new Date('2026-07-02T08:00Z') } } } });
-      const saved = await staffService.savePayroll({ staffId: staff.id, from: '2026-07-01', to: '2026-07-31' }, actor);
+      await p.lesson.create({ data: { trainerId: trainer.id, serviceId: service.id, status: 'COMPLETED', startTime: new Date('2026-10-02T07:00Z'), endTime: new Date('2026-10-02T08:00Z'), bookings: { create: { legacyLessonBinding: true, trainerId: trainer.id, clientId: client.id, costAmount: 100, startTime: new Date('2026-10-02T07:00Z'), endTime: new Date('2026-10-02T08:00Z') } } } });
+      const saved = await staffService.savePayroll({ staffId: staff.id, from: '2026-10-01', to: '2026-10-31' }, actor);
       assert.equal(saved.totalAmount.toFixed(2), commissionPercent === 100 ? '1001.00' : '300.00');
-      const paid = await staffService.payout({ calculationId: saved.id, expectedTotal: saved.totalAmount.toNumber(), paymentMethod: 'CASH' }, actor);
+      const paid = await staffService.payout({ calculationId: saved.id, expectedTotal: saved.totalAmount.toNumber(), paymentMethod: 'CASH' }, owner);
       await p.trainer.update({ where: { id: trainer.id }, data: { commissionPercent: 0 } });
-      const result = await staffService.calculate({ staffId: staff.id, from: '2026-07-01', to: '2026-07-31' }, actor);
+      const result = await staffService.calculate({ staffId: staff.id, from: '2026-10-01', to: '2026-10-31' }, actor);
       assert.deepEqual(result.data[0].lessonBreakdown, paid.lessonBreakdown);
       assert.equal(result.data[0].lessonBreakdown[0].commissionPercent, commissionPercent);
       assert.equal(result.data[0].totalAmount.toString(), paid.totalAmount.toString());

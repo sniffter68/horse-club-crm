@@ -10,6 +10,7 @@ export function BankBalanceDetails({ bank, balance, children }: {
     <div>Остаток на начало месяца {currency(bank.opening)}</div>
     <div>Чистый оборот {currency(bank.net)}</div>
     <div>Передано владельцу −{currency(bank.transfers)}</div>
+    {Number(bank.priorExpenses) > 0 && <div>Расходы закрытого периода −{currency(bank.priorExpenses)}</div>}
     {balance !== undefined && <div>Текущий остаток {currency(balance)}</div>}
   </>}>
     <button type="button" className="cash-bank-details" aria-description="Расшифровка остатка">{children}</button>

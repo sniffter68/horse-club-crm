@@ -25,6 +25,7 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
   const p = new PrismaClient();
   try {
     const actor = await p.user.create({ data: { email: `${randomUUID()}@closing.test`, passwordHash: 'test', role: 'ADMIN' } });
+    const owner = await p.user.create({ data: { email: 'owner-payroll@test.local', passwordHash: 'test', role: 'OWNER' } });
     const client = await p.client.create({ data: { name: 'Closing client' } });
     const trainer = await p.trainer.create({ data: { name: 'Closing trainer' } });
     const service = await p.service.create({ data: { name: 'Closing lesson', durationMinutes: 60, price: 100 } });
@@ -62,6 +63,13 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       const pending = await p.payment.create({ data: { clientId: client.id, bookingId: booking.id, amount: 2000, method: 'UNSPECIFIED', status: 'PENDING', createdAt: at } });
       bookedInNovember.push({ mode, upcoming, booking, pending });
     }
+    const reconciliationRows = [];
+    for (const [index, amount] of [100000, 25300].entries()) {
+      const trainer = await p.trainer.create({ data: { name: 'Manual salary trainer ' + index } });
+      reconciliationRows.push(await p.trainerPayout.create({ data: { trainerId: trainer.id, type: 'FINAL_SALARY', month: '2026-11',
+        periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'), status: 'DRAFT', lessonsCount: 0,
+        nominalBase: 0, accrued: amount, advanceDeducted: 0, totalAmount: amount, lessonBreakdown: [], createdById: actor.id, createdAt: at } }));
+    }
     const receiptsBefore = await p.payment.count();
     const monthly = new MonthlyClosingService(p), periods = new PeriodClosingService(p, monthly);
     const report = await monthly.close({ year: 2026, month: 11 }, actor.id);
@@ -82,7 +90,7 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       assert.deepEqual(next.ledgerSnapshot.clientBalances, report.ledgerSnapshot.clientBalances);
       assert.deepEqual(next.ledgerSnapshot.unpaidPayroll, report.ledgerSnapshot.unpaidPayroll);
       assert.equal(report.ledgerSnapshot.unpaidPayroll[0].totalAmount, '200.00');
-      assert.equal(report.ledgerSnapshot.unpaidTrainers[0].totalAmount, '300.00');
+      assert.equal(report.ledgerSnapshot.unpaidTrainers.find(row => row.id === statement.id).totalAmount, '300.00');
       assert.equal(report.ledgerSnapshot.clientBalances.find(r => r.account === 'BOARDING').balance, '-1000.00');
       assert.equal(report.recognizedRevenue.toFixed(2), '8100.00');
       assert.equal(report.deferredRevenueCarriedOver.toFixed(2), '500.00');
@@ -131,8 +139,8 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
     await t.test('settle frozen unpaid salary in new month without changing the report', async () => {
       await p.trainer.update({ where: { id: trainer.id }, data: { commissionPercent: 99 } });
       await p.staffProfile.update({ where: { id: staff.id }, data: { shiftRate: 999 } });
-      const trainerPaid = await new TrainerPayoutService(p).transition(statement.id, true, actor);
-      const staffPaid = await new StaffService(p).payout({ calculationId: payroll.id, paymentMethod: 'CASH', expectedTotal: 200 }, actor);
+      const trainerPaid = await new TrainerPayoutService(p).transition(statement.id, true, owner);
+      const staffPaid = await new StaffService(p).payout({ calculationId: payroll.id, paymentMethod: 'CASH', expectedTotal: 200 }, owner);
       assert.equal(trainerPaid.totalAmount.toFixed(2), '300.00');
       assert.equal(staffPaid.totalAmount.toFixed(2), '200.00');
       await denied(() => p.trainerPayout.delete({ where: { id: statement.id } }));
@@ -214,6 +222,38 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       assert.equal(expense.paymentMethod, 'BANK_ACCOUNT');
       assert.equal(expense.amount.toFixed(2), '2000.00');
       assert.equal((await finance.summary(range)).balanceBankAccount.toFixed(2), '464.00');
+      assert.deepEqual((await monthly.status({ year: 2026, month: 11 })).ledgerSnapshot, report.ledgerSnapshot);
+    });
+    await t.test('reclassify an actual December expense and reconcile two frozen statements against a shared payment', async () => {
+      const finance = new FinanceService(p);
+      const header = new CashboxService(p);
+      const before = await header.summary();
+      const december = { year: 2026, month: 12 };
+      const beforeReport = await monthly.status(december);
+      const manual = await finance.create({ category: 'OTHER', paymentMethod: 'CASH', amount: 125300,
+        description: 'November trainer payroll', date: '2026-12-01T10:00:00+03:00' }, actor.id, actor.role);
+      const afterPosting = await header.summary();
+      assert.equal(Number(before.balanceCash) - Number(afterPosting.balanceCash), 125300);
+      assert.equal(afterPosting.monthlyActivity.main.operationsCount, before.monthlyActivity.main.operationsCount + 1);
+      await finance.update(manual.id, { isPriorPeriodExpense: true }, actor);
+      const afterClassification = await header.summary();
+      assert.equal(afterClassification.balanceCash, afterPosting.balanceCash);
+      assert.deepEqual(afterClassification.monthlyActivity.main, before.monthlyActivity.main);
+      const afterReport = await monthly.status(december);
+      assert.equal(afterReport.cashFlowExpense.toFixed(2), beforeReport.cashFlowExpense.toFixed(2));
+      assert.equal(Number(afterReport.priorPeriodExpenses) - Number(beforeReport.priorPeriodExpenses), 125300);
+      assert.equal((await finance.journal({ from: '2026-12-01', to: '2026-12-01', page: 1, pageSize: 20 })).data
+        .find(row => row.id === 'expense:' + manual.id).isPriorPeriodExpense, true);
+
+      const statements = new TrainerPayoutService(p);
+      const dto = { statementIds: reconciliationRows.map(row => row.id), expenseId: manual.id };
+      const count = await p.expense.count();
+      await assert.rejects(() => statements.reconcile({ ...dto, statementIds: [dto.statementIds[0]] }, owner), { status: 409 });
+      const results = await Promise.all([statements.reconcile(dto, owner), statements.reconcile(dto, owner)]);
+      for (const rows of results) assert.ok(rows.every(row => row.isPaid && row.expenseId === manual.id && +row.paidAt === +manual.date));
+      assert.equal(await p.expense.count(), count);
+      assert.equal(await p.cashAuditLog.count({ where: { action: 'TRAINER_STATEMENTS_RECONCILED' } }), 1);
+      await assert.rejects(() => finance.cancel(manual.id, actor), { status: 409 });
       assert.deepEqual((await monthly.status({ year: 2026, month: 11 })).ledgerSnapshot, report.ledgerSnapshot);
     });
   } finally { await p.$disconnect(); }

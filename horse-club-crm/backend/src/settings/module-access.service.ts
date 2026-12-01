@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 export const systemModules = Object.values(SystemModule);
 export function defaultModuleAccess(role: Role, module: SystemModule): AccessLevel {
-  if (role === Role.ADMIN || role === Role.MANAGER) return AccessLevel.FULL;
+  if (role === Role.OWNER || role === Role.ADMIN || role === Role.MANAGER) return AccessLevel.FULL;
   if (role === Role.TRAINER && module === SystemModule.SCHEDULE) return AccessLevel.FULL;
   if ((role === Role.TRAINER || role === Role.STABLE_WORKER) &&
     (module === SystemModule.STABLES || module === SystemModule.VETERINARY)) return AccessLevel.READ_ONLY;
@@ -21,7 +21,7 @@ export class ModuleAccessService {
     ]);
     return systemModules.map(module => ({ module,
       isEnabled: settings.find(row => row.module === module)?.isEnabled ?? true,
-      accessLevel: role === Role.ADMIN ? AccessLevel.FULL :
+      accessLevel: role === Role.OWNER || role === Role.ADMIN ? AccessLevel.FULL :
         permissions.find(row => row.module === module)?.accessLevel ?? defaultModuleAccess(role, module),
     }));
   }
@@ -32,7 +32,7 @@ export class ModuleAccessService {
     return {
       modules: systemModules.map(module => ({ module, isEnabled: settings.find(row => row.module === module)?.isEnabled ?? true })),
       permissions: Object.values(Role).flatMap(role => systemModules.map(module => ({ role, module,
-        accessLevel: role === Role.ADMIN ? AccessLevel.FULL : saved.find(row => row.role === role && row.module === module)?.accessLevel ?? defaultModuleAccess(role, module),
+        accessLevel: role === Role.OWNER || role === Role.ADMIN ? AccessLevel.FULL : saved.find(row => row.role === role && row.module === module)?.accessLevel ?? defaultModuleAccess(role, module),
       }))),
     };
   }
@@ -40,7 +40,7 @@ export class ModuleAccessService {
     return this.prisma.clubModuleSettings.upsert({ where: { module }, create: { module, isEnabled }, update: { isEnabled } });
   }
   async updatePermissions(permissions: Array<{ role: Role; module: SystemModule; accessLevel: AccessLevel }>) {
-    if (permissions.some(row => row.role === Role.ADMIN && row.accessLevel !== AccessLevel.FULL))
+    if (permissions.some(row => (row.role === Role.ADMIN || row.role === Role.OWNER) && row.accessLevel !== AccessLevel.FULL))
       throw new BadRequestException('Администратор всегда имеет полный доступ');
     const keys = permissions.map(row => `${row.role}:${row.module}`);
     if (new Set(keys).size !== keys.length) throw new BadRequestException('Повторяющиеся права роли и модуля');

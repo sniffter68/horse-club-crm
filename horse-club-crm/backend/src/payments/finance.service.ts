@@ -3,7 +3,7 @@ import { Prisma, Role } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { PrismaService } from '../prisma/prisma.service';
 import { isSerializationFailure } from '../common/serialization-failure';
-import { CreateExpenseDto, ExpenseQueryDto } from './dto/expense.dto';
+import { CreateExpenseDto, ExpenseQueryDto, UpdateExpenseDto } from './dto/expense.dto';
 import { CashJournalQueryDto, CashSummaryQueryDto } from './dto/cash-desk.dto';
 import { cashJournal } from './cash-journal';
 import { randomUUID } from 'node:crypto';
@@ -56,7 +56,8 @@ export class FinanceService {
       catch (error) { if (isSerializationFailure(error) && attempt < 4) continue; rethrowFinancialPeriod(error); }
     }
   }
-  create(dto: CreateExpenseDto, createdById: string) {
+  create(dto: CreateExpenseDto, createdById: string, role?: Role) {
+    if (dto.category === 'SALARY' && role !== Role.OWNER) throw new ForbiddenException('Выплата зарплаты доступна только владельцу');
     const now = DateTime.now().setZone('Europe/Moscow');
     const date = dto.date ? financeDate(dto.date) : now.toJSDate();
     if (date > now.endOf('day').toJSDate()) throw new BadRequestException('Дата расхода не может быть в будущем');
@@ -67,6 +68,7 @@ export class FinanceService {
         if (existing) {
           if (existing.createdById !== createdById || !existing.amount.equals(dto.amount) || existing.paymentMethod !== dto.paymentMethod
             || (existing.cashboxType ?? 'MAIN') !== (dto.cashboxType ?? 'MAIN') || existing.category !== dto.category || existing.description !== dto.description.trim()
+            || Boolean(existing.isPriorPeriodExpense) !== Boolean(dto.isPriorPeriodExpense)
             || existing.receiptUrl !== (dto.receiptUrl ?? null) || (dto.date && existing.date.getTime() !== date.getTime())) {
             throw new ConflictException('Ключ операции уже использован для другого расхода');
           }
@@ -83,8 +85,24 @@ export class FinanceService {
       }
       const expense = await tx.expense.create({ data: { ...dto, date, description: dto.description.trim(), createdById, shiftId: shift?.id }, include: author });
       await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'EXPENSE_CREATED', actorId: createdById,
-        actorName: expense.createdBy?.email ?? createdById, details: { expenseId: expense.id, amount: String(dto.amount), date: date.toISOString() } } });
+        actorName: expense.createdBy?.email ?? createdById, details: { expenseId: expense.id, amount: String(dto.amount), date: date.toISOString(), isPriorPeriodExpense: expense.isPriorPeriodExpense ?? false } } });
       return expense;
+    });
+  }
+  update(id: string, dto: UpdateExpenseDto, user: { id: string; role: Role; email: string }) {
+    return this.atomic(async tx => {
+      const row = await tx.expense.findUnique({ where: { id } });
+      if (!row) throw new NotFoundException('Расход не найден');
+      if (row.archivedAt || row.cancelledAt || row.isEncashment || row.refundPaymentId || row.operationType !== 'EXPENSE')
+        throw new ConflictException('Этот расход нельзя отредактировать');
+      if (row.category === 'SALARY' && user.role !== Role.OWNER)
+        throw new ForbiddenException('Редактирование зарплатного расхода доступно только владельцу');
+      if (row.isPriorPeriodExpense === dto.isPriorPeriodExpense) return row;
+      const updated = await tx.expense.update({ where: { id }, data: { isPriorPeriodExpense: dto.isPriorPeriodExpense } });
+      await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'EXPENSE_PRIOR_PERIOD_CHANGED',
+        actorId: user.id, actorName: user.email,
+        details: { expenseId: id, before: row.isPriorPeriodExpense, after: updated.isPriorPeriodExpense } } });
+      return updated;
     });
   }
   private range(from?: string, to?: string) {
@@ -110,7 +128,8 @@ export class FinanceService {
       if (existing.shiftId && await tx.cashShift.findFirst({ where: { id: existing.shiftId, closedAt: { not: null } } })) {
         throw new ConflictException('Нельзя отменить расход закрытой смены');
       }
-      if (existing.category === 'SALARY' && await tx.payrollCalculation.findUnique({ where: { expenseId: id } })) {
+      if (await tx.payrollCalculation.findUnique({ where: { expenseId: id } })
+        || await tx.trainerPayout.findFirst({ where: { expenseId: id, status: 'PAID' } })) {
         throw new ConflictException('Расход связан с выплаченной ведомостью. Отмена зарплаты через кассу недоступна');
       }
       const expense = await tx.expense.update({ where: { id }, data: { cancelledAt: new Date(), cancelledById: user.id } });
@@ -130,13 +149,14 @@ export class FinanceService {
     });
     return this.prisma.$transaction(async tx => {
       const { operations, ...income } = await paymentTurnover(tx, query, { gte, lt });
-      const expenseGroups = await tx.expense.groupBy({ by: ['paymentMethod'], where: expenseWhere(gte), _sum: { amount: true } });
+      const expenseGroups = await tx.expense.groupBy({ by: ['paymentMethod'], where: { ...expenseWhere(gte), isPriorPeriodExpense: false }, _sum: { amount: true } });
+      const priorExpenses = await tx.expense.groupBy({ by: ['paymentMethod'], where: { ...expenseWhere(gte), isPriorPeriodExpense: true }, _sum: { amount: true } });
       const asOf = new Date();
       const balance = await currentCashBalance(tx, asOf);
       const cashboxes = await cashboxBalances(tx, asOf);
       const monthlyActivity = await monthlyCashActivity(tx, asOf);
       const expenses = expenseTotals(expenseGroups);
-      return { ...income, totalExpensesCash: expenses.cash, totalExpensesCard: expenses.card, totalExpensesBankAccount: expenses.bank, totalExpenses: expenses.total,
+      return { ...income, priorPeriodExpenses: expenseTotals(priorExpenses).total, totalExpensesCash: expenses.cash, totalExpensesCard: expenses.card, totalExpensesBankAccount: expenses.bank, totalExpenses: expenses.total,
         netCash: income.totalCash.minus(expenses.cash), netCard: income.totalCard.minus(expenses.card), netBankAccount: income.totalBankAccount.minus(expenses.bank), netTotal: income.totalRevenue.minus(expenses.total),
         ...balance, cashboxes, monthlyActivity,
         operations, page: query.page, pageSize: query.pageSize };

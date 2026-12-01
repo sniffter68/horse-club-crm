@@ -30,7 +30,7 @@ export class CashController {
   }
 
   @Get('monthly-transfer')
-  @Roles(Role.ADMIN, Role.MANAGER)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   monthlyTransferStatus(@Query() dto: MonthlyClosingDto) {
     return this.service.monthlyTransferStatus(dto);
   }

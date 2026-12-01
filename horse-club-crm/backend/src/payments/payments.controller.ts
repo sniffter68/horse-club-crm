@@ -18,7 +18,7 @@ import { RequirePermission, RoleAccessGuard } from '../auth/role-access.guard';
 @ApiTags('Payments')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, ModuleAccessGuard, RolesGuard, RoleAccessGuard)
-@Roles(Role.ADMIN, Role.MANAGER)
+@Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
 @RequireModule('CASHBOX')
 @Controller('payments')
 export class PaymentsController {
@@ -48,7 +48,7 @@ export class PaymentsController {
   pay(@Body() dto: CashDeskPaymentDto, @Req() req: { user: { id: string } }) { return this.cashDesk.pay(dto, req.user.id); }
 
   @Get('summary')
-  @Roles(Role.ADMIN, Role.MANAGER, Role.TRAINER)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.TRAINER)
   @RequirePermission('financeRead')
   summary(@Query() query: CashSummaryQueryDto) { return this.cashDesk.summary(query); }
 

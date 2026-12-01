@@ -25,7 +25,7 @@ test('cashbox maps SQL decimal/bigint and missing groups into JSON-safe numbers'
   ], payment: { groupBy: async () => [] }, expense: { groupBy: async () => [] } };
   const service = new CashboxService({ $transaction: async (work, options) => { assert.equal(options.isolationLevel, 'RepeatableRead'); return work(tx); } });
   const summary = await service.summary();
-  const zeroBank = { opening: '0.00', net: '0.00', transfers: '0.00' };
+  const zeroBank = { opening: '0.00', net: '0.00', transfers: '0.00', priorExpenses: '0.00' };
   assert.deepEqual(summary, { mainBalance: 1234.56, boardingBalance: -40.25, mainOperationsCount: 12, boardingOperationsCount: 3, balanceCash: '0.00', balanceCard: '0.00', balanceBankAccount: '0.00', balanceTotal: '0.00',
     monthlyActivity: { main: { net: '0.00', operationsCount: 0 }, boarding: { net: '0.00', operationsCount: 0 }, cash: zeroBank, card: zeroBank, bank: zeroBank } });
   assert.doesNotThrow(() => JSON.stringify(summary));

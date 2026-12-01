@@ -23,7 +23,7 @@ export function CashDeskPage() {
   const { data: role, isLoading } = usePermissions({})
   useEffect(() => { document.title = 'Касса — Horse Club OS' }, [])
   if (isLoading) return <Spin />
-  if (role !== 'ADMIN' && role !== 'MANAGER') return <Result status="403" title="Касса доступна администратору и менеджеру" />
+  if (role !== 'OWNER' && role !== 'ADMIN' && role !== 'MANAGER') return <Result status="403" title="У вашей роли нет доступа к кассе" />
   return <CashDeskBook />
 }
 function CashDeskBook() {
@@ -155,8 +155,8 @@ function CashDeskBook() {
     </section>
     <CashJournal {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})}
       inactive={(period === 'shift' && !shift) || (period === 'custom' && (!from || !to))} refresh={refresh} />
-    {!(period === 'shift' && !shift) && !(period === 'custom' && (!from || !to)) && <ExpenseHistory key={`${period}:${from}:${to}`} {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})} refresh={refresh} admin={writable && role === 'ADMIN'} />}
-    <MonthlyClosingPanel canClose={writable && (role === 'ADMIN' || role === 'MANAGER')} refresh={refresh} />
+    {!(period === 'shift' && !shift) && !(period === 'custom' && (!from || !to)) && <ExpenseHistory key={`${period}:${from}:${to}`} {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})} refresh={refresh} writable={writable} admin={writable && role === 'ADMIN'} />}
+    <MonthlyClosingPanel canClose={writable} refresh={refresh} />
     {expenseOpen && <ExpenseModal variant="drawer" onClose={() => setExpenseOpen(false)} />}
     <Modal open={opening} title="Открыть смену" onCancel={() => { if (!shiftBusy) setOpening(false) }} maskClosable={false} okText="Открыть смену" cancelText="Отмена" confirmLoading={shiftBusy} onOk={() => form.submit()}>
       {shiftError && <Alert type="error" message={shiftError} />}

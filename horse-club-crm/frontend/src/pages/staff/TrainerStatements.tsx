@@ -9,6 +9,7 @@ import { wasApiFailureNotified } from '../../apiFeedback'
 import { useFinancialPeriods } from '../../financialPeriods'
 import { isUuid } from '../../uuid'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
+import { ReconcileTrainerPayment } from './ReconcileTrainerPayment'
 import { usePermissions } from '../../modulePermissions'
 
 type PayoutType = 'ADVANCE' | 'FINAL_SALARY'
@@ -21,7 +22,7 @@ const trainerName = (row: Statement) => row.trainer?.name || row.trainer?.fullNa
 const lastDay = (month: string) => dayjs(`${month}-01`).endOf('month').format('YYYY-MM-DD')
 const validDate = (value: string | null) => value && DateTime.fromISO(value).toISODate() === value ? value : undefined
 
-export function TrainerStatements() {
+export function TrainerStatements({ canPay }: { canPay: boolean }) {
   const financial = useFinancialPeriods()
   const modules = usePermissions()
   const writable = modules.canWrite('STAFF_PAYROLL')
@@ -57,6 +58,7 @@ export function TrainerStatements() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
   const [version, refresh] = useState(0)
+  const [reconciling, setReconciling] = useState(false)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -110,6 +112,8 @@ export function TrainerStatements() {
       setConfirmation(undefined)
     } catch (cause) { setConfirmationError(toHttpError(cause).message) }
   }
+  const visible = rows.filter(row => row.type === type)
+  const unpaid = visible.filter(row => row.status !== 'PAID')
   return <><Card title="Зарплата и выплаты тренерам">
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Typography.Paragraph type="secondary">Индивидуальная ставка тренера от номинальной цены услуги за проведённые занятия. Скидки клиента не уменьшают начисления. Из зарплаты вычитаются выплаченные авансы этого месяца.</Typography.Paragraph>
@@ -119,10 +123,11 @@ export function TrainerStatements() {
         <DatePicker aria-label="Месяц ведомости" picker="month" locale={ruDatePicker} value={dayjs(monthStart)} allowClear={false} disabled={busy} onChange={value => { if (value) selectPeriod(value.format('YYYY-MM'), type) }} />
         <DatePicker.RangePicker aria-label="Период ведомости" locale={ruDatePicker} format="DD.MM.YYYY" allowClear={false} value={[dayjs(from), dayjs(to)]} disabled={busy || type === 'FINAL_SALARY'} disabledDate={date => date.format('YYYY-MM') !== month} onChange={values => { if (values?.[0] && values[1]) selectPeriod(month, type, values[0].format('YYYY-MM-DD'), values[1].format('YYYY-MM-DD')) }} />
         {writable && <Button type="primary" loading={busy} disabled={loading || busy} onClick={() => { void generate() }}>Сформировать ведомость</Button>}
+        {canPay && unpaid.length > 0 && <Button disabled={busy || loading} onClick={() => setReconciling(true)}>Зачесть уже проведённую выплату из кассы</Button>}
         <Button disabled={busy || loading} onClick={() => refresh(value => value + 1)}>Обновить</Button>
       </Space>
       {error && <Alert role="alert" type="error" showIcon message={error} action={<Button onClick={() => refresh(value => value + 1)}>Повторить</Button>} />}
-      <ResponsiveTable<Statement> rowKey="id" loading={loading} dataSource={rows.filter(row => row.type === type)} pagination={{ pageSize: 10 }}
+      <ResponsiveTable<Statement> rowKey="id" loading={loading} dataSource={visible} pagination={{ pageSize: 10 }}
         locale={{ emptyText: <Empty description="Ведомостей пока нет. Выберите период и сформируйте расчёт." /> }} columns={[
           { title: 'Тренер', render: (_, row) => <><strong>{trainerName(row)}</strong><div>{dayjs(row.periodStart.slice(0, 10)).format('DD.MM')}–{dayjs(row.periodEnd.slice(0, 10)).format('DD.MM.YYYY')}</div></> },
           { title: 'Ставка', render: (_, row) => <Space wrap>{[...new Set(row.lessonBreakdown.length ? row.lessonBreakdown.map(lesson => lesson.payScheme === 'FIXED' ? `${money(lesson.fixedPay ?? lesson.trainerPayout)} / занятие` : `${Number(lesson.commissionPercent ?? row.commissionPercent ?? 30)}%`) : [`${Number(row.commissionPercent ?? 30)}%`])].map(rate => <Tag key={rate} color="processing">{rate}</Tag>)}</Space> },
@@ -130,10 +135,13 @@ export function TrainerStatements() {
           ...(['nominalBase', 'accrued', 'advanceDeducted', 'totalAmount'] as const).map((key, index) => ({ key, title: ['База по номиналу, руб.', 'Начислено, руб.', 'Удержано аванса, руб.', 'К выплате, руб.'][index], render: (_: unknown, row: Statement) => <span className="tabular-nums">{money(row[key])}</span> })),
           { title: 'Статус', render: (_, row) => <Tag color={row.status === 'PAID' ? 'success' : row.status === 'APPROVED' ? 'processing' : 'default'}>{statuses[row.status]}</Tag> },
           { title: 'Занятия', render: (_, row) => <Collapse ghost size="small" items={[{ key: row.id, label: 'Детализация', children: <Space direction="vertical">{row.lessonBreakdown.map(lesson => <div key={lesson.id}>{DateTime.fromISO(lesson.startTime).setZone('Europe/Moscow').toFormat('dd.MM HH:mm')} · {lesson.serviceName}<br /><span className="tabular-nums">{lesson.payScheme === 'FIXED' ? 'Фикс за занятие' : `${money(lesson.nominalPrice)} × ${Number(lesson.commissionPercent ?? row.commissionPercent ?? 30)}%`} → {money(lesson.trainerPayout)}</span></div>)}</Space> }]} /> },
-          { key: 'actions', title: 'Действия', render: (_, row) => writable && row.status !== 'PAID' && <Button title={financial.reason(row.periodStart)} disabled={(row.status === 'DRAFT' ? financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd) : financial.isClosed(DateTime.now().setZone('Europe/Moscow').toISODate()!)) || busy || (row.status === 'APPROVED' && !modules.canWrite('CASHBOX'))} onClick={() => transition(row, row.status === 'APPROVED')}>{row.status === 'DRAFT' ? 'Утвердить' : 'Выплатить из основной кассы'}</Button> },
+          { key: 'actions', title: 'Действия', render: (_, row) => writable && (row.status === 'DRAFT' || row.status === 'APPROVED' && canPay) && <Button title={financial.reason(row.periodStart)} disabled={(row.status === 'DRAFT' ? financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd) : financial.isClosed(DateTime.now().setZone('Europe/Moscow').toISODate()!)) || busy} onClick={() => transition(row, row.status === 'APPROVED')}>{row.status === 'DRAFT' ? 'Утвердить' : 'Выплатить из основной кассы'}</Button> },
         ]} />
     </Space>
   </Card>
+    {reconciling && canPay && <ReconcileTrainerPayment key={month + type} month={month}
+      statements={unpaid.map(row => ({ id: row.id, name: trainerName(row), amount: row.totalAmount }))}
+      onClose={() => setReconciling(false)} onSaved={() => { setReconciling(false); refresh(value => value + 1) }} />}
     <Modal open={!!confirmation} title={confirmation?.pay ? 'Выплатить из основной кассы?' : 'Утвердить ведомость?'}
       closable={!busy} maskClosable={!busy} keyboard={!busy} onCancel={() => setConfirmation(undefined)}
       afterOpenChange={open => { if (open) cancelRef.current?.focus() }} footer={<Space><Button ref={cancelRef} disabled={busy} onClick={() => setConfirmation(undefined)}>Отмена</Button><Button disabled={busy} aria-label={confirmation?.pay ? 'Выплатить' : 'Утвердить'} type="primary" loading={busy} onClick={() => { void confirm() }}>{confirmation?.pay ? 'Выплатить' : 'Утвердить'}</Button></Space>}>

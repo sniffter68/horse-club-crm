@@ -10,7 +10,7 @@ import { CashboxService } from './cashbox.service';
 @ApiTags('Cashbox')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, ModuleAccessGuard, RolesGuard)
-@Roles(Role.ADMIN, Role.MANAGER)
+@Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
 @RequireModule('CASHBOX')
 @Controller('cashbox')
 export class CashboxController {

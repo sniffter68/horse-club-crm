@@ -5,6 +5,7 @@ import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Select, Spac
 import dayjs, { type Dayjs } from 'dayjs'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
+import { PriorPeriodExpenseCheckbox } from './expenses'
 import { usePermissions } from '../../modulePermissions'
 import { isUuid } from '../../uuid'
 import { StableEntryModal } from '../stable/shared'
@@ -50,7 +51,7 @@ export function BoardingCash() {
 
 function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPENSE'; onClose: () => void; onSaved: () => void }) {
   const financial = useFinancialPeriods()
-  const [form] = Form.useForm<{ method: ReceiptMethod; boardingContractId?: string; category?: string; amount: number; date: Dayjs; description: string }>()
+  const [form] = Form.useForm<{ method: ReceiptMethod; boardingContractId?: string; category?: string; amount: number; date: Dayjs; description: string; isPriorPeriodExpense?: boolean }>()
   const methods = usePaymentMethods()
   const date = Form.useWatch('date', form) as Dayjs | undefined
   const closedReason = date && financial.reason(date.format('YYYY-MM-DD'))
@@ -69,7 +70,7 @@ function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPEN
     submitDisabled={Boolean(error || closedReason)} onClose={onClose} onSaved={onSaved} resources={['payments', 'clients']} save={values => {
       const at = toInstant(values.date.format('YYYY-MM-DDTHH:mm'))
       if (kind === 'EXPENSE') return httpClient.post(`${API_URL}/finance/expenses`, { requestId, cashboxType: 'BOARDING', amount: values.amount,
-        paymentMethod: values.method, date: at, category: values.category, description: values.description })
+        paymentMethod: values.method, date: at, category: values.category, description: values.description, isPriorPeriodExpense: values.isPriorPeriodExpense })
       if (!isUuid(values.boardingContractId || '')) throw new Error('Выберите договор постоя')
       return httpClient.post(`${API_URL}/payments`, { requestId, boardingContractId: values.boardingContractId,
         method: values.method, amount: values.amount, paidAt: at, status: 'PAID', description: values.description })
@@ -83,6 +84,7 @@ function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPEN
       : <Form.Item name="category" label="Категория расхода" rules={[{ required: true, message: 'Выберите категорию' }]}><Select options={categories} /></Form.Item>}
     <Form.Item name="amount" label="Сумма, ₽" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99 }]}><InputNumber min={0.01} precision={2} style={{ width: '100%' }} /></Form.Item>
     <Form.Item name="date" label="Дата и время (Москва)" rules={[{ required: true }]}><DatePicker locale={ruDatePicker} showTime format="DD.MM.YYYY HH:mm" /></Form.Item>
+    {kind === 'EXPENSE' && <Form.Item name="isPriorPeriodExpense" valuePropName="checked"><PriorPeriodExpenseCheckbox /></Form.Item>}
     <Form.Item name="description" label="Комментарий" rules={[{ required: kind === 'EXPENSE', message: 'Укажите назначение расхода' }, { max: 500 }]}><Input.TextArea maxLength={500} autoSize={{ minRows: 3, maxRows: 8 }} style={{ resize: 'none' }} /></Form.Item>
   </StableEntryModal>
 }

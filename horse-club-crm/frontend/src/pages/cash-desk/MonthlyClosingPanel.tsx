@@ -13,7 +13,7 @@ type AdvanceRow = { membershipId: string; clientId: string | null; clientName: s
   remainingLessons: number; pricePerLesson: string; amountToCarryOver: string }
 type Closing = { year: number; month: number; isClosed: boolean; closedAt: string | null;
   cashChannels?: CashboxClosingRow[]; closedById?: string; closedByName?: string; ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
-  cashFlowIncome: string; cashFlowExpense: string; recognizedRevenue: string;
+  cashFlowIncome: string; cashFlowExpense: string; priorPeriodExpenses?: string; recognizedRevenue: string;
   deferredRevenueCarriedOver: string; activeMembershipsCarriedOver: number; currentCashBalance: string;
   membershipsAdvanceSummary: { totalAdvance: string; rows: AdvanceRow[] };
   notes?: string | null;
@@ -120,7 +120,8 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
           { key: 'cash', label: 'Общий остаток по кассам на конец месяца', children: currency(reconciliation.currentCashBalance) },
           { key: 'carry', label: 'Сумма авансов по неоткатанным абонементам', children: currency(reconciliation.membershipsAdvanceSummary.totalAdvance) },
           { key: 'earned', label: 'Фактическая признанная выручка', children: currency(reconciliation.recognizedRevenue) },
-          { key: 'expenses', label: 'Расходы клуба за месяц', children: currency(reconciliation.cashFlowExpense) },
+          { key: 'expenses', label: 'Операционные расходы за месяц', children: currency(reconciliation.cashFlowExpense) },
+          { key: 'priorExpenses', label: 'Расходы закрытых периодов (справочно)', children: currency(reconciliation.priorPeriodExpenses) },
         ]} />
         <Collapse items={[{ key: 'clients', label: 'Кому и сколько занятий переносим', children:
           <ResponsiveTable<AdvanceRow> rowKey="membershipId" size="small" dataSource={reconciliation.membershipsAdvanceSummary.rows}

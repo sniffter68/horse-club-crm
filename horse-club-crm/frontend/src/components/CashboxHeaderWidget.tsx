@@ -16,7 +16,7 @@ interface CashboxSummary {
 export function CashboxHeaderWidget() {
   const permissions = usePermissions()
   const role = getIdentity()?.role
-  const allowed = permissions.canRead('CASHBOX') && (role === 'ADMIN' || role === 'MANAGER')
+  const allowed = permissions.canRead('CASHBOX') && (role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER')
   const [data, setData] = useState<CashboxSummary>()
   const [error, setError] = useState<string>()
   const [revision, retry] = useState(0)

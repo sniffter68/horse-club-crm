@@ -32,6 +32,7 @@ function run(args, cwd = root) {
       const p = new PrismaClient({ datasources: { db: { url: target.href } } });
       try {
         const user = await p.user.create({ data: { email: 'staff-admin@test.local', passwordHash: await bcrypt.hash('staff-test-password', 10), role: 'ADMIN' } });
+        await p.user.create({ data: { email: 'staff-owner@test.local', passwordHash: await bcrypt.hash('staff-test-password', 10), role: 'OWNER' } });
         const reader = await p.user.create({ data: { email: 'staff-trainer@test.local', passwordHash: await bcrypt.hash('staff-test-password', 10), role: 'TRAINER' } });
         await p.staffProfile.create({ data: { userId: user.id, fullName: 'Проверка выплаты', roleTitle: 'Администратор', shiftRate: 1500 } });
         await p.staffProfile.create({ data: { userId: reader.id, fullName: 'Личный график', roleTitle: 'Тренер' } });
@@ -46,7 +47,7 @@ function run(args, cwd = root) {
         await new Promise(resolve => setTimeout(resolve, 250));
       }
       if (!ready) throw new Error('Test backend did not become ready');
-      run(['node_modules/@playwright/test/cli.js', 'test', '--project=live', 'staff.live.spec.ts'], path.join(root, '../frontend'));
+      run(['node_modules/@playwright/test/cli.js', 'test', '--config=playwright.crm.config.ts', '--project=live', 'staff.live.spec.ts'], path.join(root, '../frontend'));
     }
   } finally {
     if (server && server.exitCode === null) { server.kill(); await new Promise(resolve => server.once('exit', resolve)); }

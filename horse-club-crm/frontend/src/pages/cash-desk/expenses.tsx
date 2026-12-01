@@ -2,7 +2,7 @@ import { channelLabel, channelOptions, type CashChannel } from '../payments/meth
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, App, Button, Card, DatePicker, Form, Input, InputNumber, Segmented, Select, Space, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, Checkbox, DatePicker, Form, Input, InputNumber, Segmented, Select, Space, Tag, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { DateTime } from 'luxon'
@@ -10,18 +10,20 @@ import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { cashTime, currency } from './shared'
 import { isUuid } from '../../uuid'
+import { getIdentity } from '../../authStorage'
 import { useFinancialPeriods } from '../../financialPeriods'
 
 const expenseCategories = { FEED: 'Сено и корма', BEDDING: 'Опилки', VET_FARRIER: 'Коваль/Ветврач', AMMUNITION: 'Амуниция', MAINTENANCE: 'Хознужды/Ремонт', SALARY: 'Зарплата', OTHER: 'Прочее' }
 const categoryOptions = Object.entries(expenseCategories).map(([value, label]) => ({ value, label }))
-type Expense = { id: string; operationType?: string; refundPaymentId?: string; isEncashment?: boolean; amount: string; date: string; category: keyof typeof expenseCategories; description: string; paymentMethod: CashChannel; createdBy: { email: string } }
-type Values = { amount: number; paymentMethod: CashChannel; category: keyof typeof expenseCategories; description: string; date: Dayjs }
+type Expense = { id: string; isPriorPeriodExpense?: boolean; operationType?: string; refundPaymentId?: string; isEncashment?: boolean; amount: string; date: string; category: keyof typeof expenseCategories; description: string; paymentMethod: CashChannel; createdBy: { email: string } }
+type Values = { amount: number; paymentMethod: CashChannel; category: keyof typeof expenseCategories; description: string; date: Dayjs; isPriorPeriodExpense: boolean }
 
-export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => void; variant?: 'modal' | 'drawer' }) {
+export function ExpenseModal({ onClose, expense, variant = 'modal' }: { onClose: () => void; expense?: Expense; variant?: 'modal' | 'drawer' }) {
   const [form] = Form.useForm<Values>()
   const periods = useFinancialPeriods()
+  const isOwner = getIdentity()?.role === 'OWNER'
   const date = Form.useWatch('date', form) as Dayjs | undefined
-  const closedReason = date && periods.reason(date.format('YYYY-MM-DD'))
+  const closedReason = expense ? periods.reason(expense.date) : date && periods.reason(date.format('YYYY-MM-DD'))
   const { modal, message } = App.useApp()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -31,11 +33,22 @@ export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => vo
   const [locked, setLocked] = useState(false)
   const close = () => {
     if (pending.current) return
-    if (form.isFieldsTouched()) modal.confirm({ title: 'Закрыть внесение расхода?', content: 'Введённые данные будут потеряны.', okText: 'Закрыть', cancelText: 'Продолжить', autoFocusButton: 'cancel', onOk: onClose })
+    if (form.isFieldsTouched()) modal.confirm({ title: expense ? 'Закрыть редактирование расхода?' : 'Закрыть внесение расхода?', content: 'Введённые данные будут потеряны.', okText: 'Закрыть', cancelText: 'Продолжить', autoFocusButton: 'cancel', onOk: onClose })
     else onClose()
   }
   const save = async (values: Values) => {
     if (pending.current) return
+    if (expense) {
+      if (!isUuid(expense.id)) { setError('Некорректный идентификатор расхода'); return }
+      pending.current = true; setBusy(true); setError(undefined)
+      try {
+        await httpClient.patch(API_URL + '/finance/expenses/' + expense.id, { isPriorPeriodExpense: values.isPriorPeriodExpense })
+        window.dispatchEvent(new Event('cash-desk-paid'))
+        void message.success('Расход обновлён'); onClose()
+      } catch (cause) { setError(toHttpError(cause).message) }
+      finally { pending.current = false; setBusy(false) }
+      return
+    }
     const now = DateTime.now().setZone('Europe/Moscow')
     const date = values.date.format('YYYY-MM-DD') === now.toISODate() ? now : DateTime.fromISO(values.date.format('YYYY-MM-DD'), { zone: 'Europe/Moscow' })
     const payload = submitted.current ?? { ...values, description: values.description.trim(), date: date.toISO(), requestId: requestId.current }
@@ -51,25 +64,34 @@ export function ExpenseModal({ onClose, variant = 'modal' }: { onClose: () => vo
       if (failure.statusCode && failure.statusCode < 500) { submitted.current = null; setLocked(false) }
     } finally { pending.current = false; setBusy(false) }
   }
-  return <EntryOverlay variant={variant} open title="Внесение расхода" onCancel={close} maskClosable={false} okText="Внести расход" cancelText="Отмена" confirmLoading={busy} okButtonProps={{ disabled: !!closedReason, title: closedReason || undefined }} onOk={() => form.submit()}>
+  return <EntryOverlay variant={variant} open title={expense ? 'Редактирование расхода' : 'Внесение расхода'} onCancel={close} maskClosable={false} okText={expense ? 'Сохранить' : 'Внести расход'} cancelText="Отмена" confirmLoading={busy} okButtonProps={{ disabled: !!closedReason, title: closedReason || undefined }} onOk={() => form.submit()}>
     {closedReason && <Alert type="warning" message={closedReason} />}
     {error && <Alert type="error" role="alert" showIcon message={error} description={locked ? 'Повторите отправку: расход с тем же ключом операции будет учтён один раз.' : undefined} />}
-    <Form form={form} layout="vertical" noValidate disabled={busy || locked} initialValues={{ paymentMethod: 'CASH', date: dayjs(DateTime.now().setZone('Europe/Moscow').toISODate()) }} onFinish={save} scrollToFirstError>
-      <Form.Item name="amount" label="Сумма (руб.)" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}><InputNumber aria-label="Сумма (руб.)" autoFocus min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
-      <Form.Item name="paymentMethod" label="Способ оплаты"><Segmented options={[...channelOptions]} /></Form.Item>
-      <Form.Item name="category" label="Статья / Категория" rules={[{ required: true, message: 'Выберите статью расхода' }]}><Select aria-label="Статья / Категория" options={categoryOptions} /></Form.Item>
-      <Form.Item name="description" label="На что потрачено" rules={[{ required: true, whitespace: true, message: 'Опишите, на что потрачены деньги' }]}><Input.TextArea aria-label="На что потрачено" maxLength={500} autoSize={{ minRows: 3, maxRows: 6 }} style={{ resize: 'none' }} /></Form.Item>
-      <Form.Item name="date" label="Дата расхода" rules={[
-        { required: true, message: 'Выберите дату расхода' },
-        { validator: (_, date: Dayjs | null) => date && (!date.isValid() || date.format('YYYY-MM-DD') > DateTime.now().setZone('Europe/Moscow').toISODate()!)
-          ? Promise.reject(new Error('Дата расхода не может быть в будущем')) : Promise.resolve() },
-      ]}><DatePicker aria-label="Дата расхода" locale={ruDatePicker} format="DD.MM.YYYY" disabledDate={date => date.format('YYYY-MM-DD') > DateTime.now().setZone('Europe/Moscow').toISODate()!} /></Form.Item>
+    <Form form={form} layout="vertical" noValidate disabled={busy || locked} initialValues={{ isPriorPeriodExpense: expense?.isPriorPeriodExpense ?? false, paymentMethod: 'CASH', date: dayjs(DateTime.now().setZone('Europe/Moscow').toISODate()) }} onFinish={save} scrollToFirstError>
+      {expense ? <Typography.Paragraph>{expense.description} · {currency(expense.amount)} · {cashTime(expense.date)}</Typography.Paragraph> : <>
+        <Form.Item name="amount" label="Сумма (руб.)" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}><InputNumber aria-label="Сумма (руб.)" autoFocus min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="paymentMethod" label="Способ оплаты"><Segmented options={[...channelOptions]} /></Form.Item>
+        <Form.Item name="category" label="Статья / Категория" rules={[{ required: true, message: 'Выберите статью расхода' }]}><Select aria-label="Статья / Категория" options={categoryOptions.filter(option => option.value !== 'SALARY' || isOwner)} /></Form.Item>
+        <Form.Item name="description" label="На что потрачено" rules={[{ required: true, whitespace: true, message: 'Опишите, на что потрачены деньги' }]}><Input.TextArea aria-label="На что потрачено" maxLength={500} autoSize={{ minRows: 3, maxRows: 6 }} style={{ resize: 'none' }} /></Form.Item>
+        <Form.Item name="date" label="Дата расхода" rules={[
+          { required: true, message: 'Выберите дату расхода' },
+          { validator: (_, date: Dayjs | null) => date && (!date.isValid() || date.format('YYYY-MM-DD') > DateTime.now().setZone('Europe/Moscow').toISODate()!)
+            ? Promise.reject(new Error('Дата расхода не может быть в будущем')) : Promise.resolve() },
+        ]}><DatePicker aria-label="Дата расхода" locale={ruDatePicker} format="DD.MM.YYYY" disabledDate={date => date.format('YYYY-MM-DD') > DateTime.now().setZone('Europe/Moscow').toISODate()!} /></Form.Item>
+      </>}
+      <Form.Item name="isPriorPeriodExpense" valuePropName="checked"><PriorPeriodExpenseCheckbox /></Form.Item>
     </Form>
   </EntryOverlay>
 }
 
-export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: string | null; to?: string | null; shiftId?: string; refresh: number; admin: boolean }) {
+export function PriorPeriodExpenseCheckbox(props: React.ComponentProps<typeof Checkbox>) {
+  return <Checkbox {...props}>Расход закрытого периода (за прошлый месяц)</Checkbox>
+}
+
+export function ExpenseHistory({ from, to, shiftId, refresh, admin, writable }: { from?: string | null; to?: string | null; shiftId?: string; refresh: number; admin: boolean; writable: boolean }) {
   const periods = useFinancialPeriods()
+  const isOwner = getIdentity()?.role === 'OWNER'
+  const [editing, setEditing] = useState<Expense>()
   const cancelPending = useRef(false)
   const [cancelling, setCancelling] = useState(false)
   const [params, setParams] = useSearchParams()
@@ -120,11 +142,12 @@ export function ExpenseHistory({ from, to, shiftId, refresh, admin }: { from?: s
       pagination={{ current: page, pageSize: 20, total: error ? 0 : result?.total ?? 0, showSizeChanger: false, onChange: value => update('expensePage', String(value)), showTotal: total => `Всего: ${total}` }} columns={[
         { key: 'date', title: 'Дата', render: (_, row) => cashTime(row.date) },
         { key: 'category', title: 'Статья расхода', render: (_, row) => row.operationType === 'REFUND' ? <Tag className="crm-tag crm-tag--warning">Возврат</Tag> : expenseCategories[row.category] },
-        { dataIndex: 'description', title: 'На что', key: 'description' },
+        { title: 'На что', key: 'description', render: (_, row) => <Space wrap>{row.description}{row.isPriorPeriodExpense && <Tag color="gold">Расход закрытого периода</Tag>}</Space> },
         { key: 'method', title: 'Способ оплаты', render: (_, row) => <Tag>{channelLabel(row.paymentMethod)}</Tag> },
         { key: 'amount', title: 'Сумма', render: (_, row) => <Typography.Text type="danger">−{currency(row.amount)}</Typography.Text> },
         { key: 'author', title: 'Автор записи', render: (_, row) => row.createdBy.email },
-        ...(admin ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Button danger title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => cancel(row)}>Удалить расход</Button> }] : []),
+        ...(writable ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Space wrap>{(row.category !== 'SALARY' || isOwner) && <Button title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => setEditing(row)}>Изменить</Button>}{admin && <Button danger title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => cancel(row)}>Удалить расход</Button>}</Space> }] : []),
       ]} />
+    {editing && <ExpenseModal variant="drawer" expense={editing} onClose={() => setEditing(undefined)} />}
   </Card>
 }

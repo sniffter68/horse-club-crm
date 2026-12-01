@@ -31,7 +31,8 @@ test('trainer statement uses URL dates and explains closed and empty periods', a
   await page.goto('/staff?tab=trainers&from=2026-11-01&to=2026-11-30')
   await expect(page.getByRole('textbox', { name: 'Месяц ведомости' })).toHaveValue('2026-11')
   await expect(page.getByText('Анна Иванова', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Выплатить из основной кассы' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Выплатить из основной кассы' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Зачесть уже проведённую выплату из кассы' })).toHaveCount(0)
   const generate = page.getByRole('button', { name: 'Сформировать ведомость', exact: true })
   await generate.click()
   await expect(page.locator('.ant-message')).toContainText(closedMessage)
@@ -55,7 +56,7 @@ for (const width of [1440, 390]) test(`advance, final and closing reconciliation
   await page.setViewportSize({ width, height: 844 })
   await page.addInitScript(() => {
     localStorage.setItem('horsecrm.access_token', 'cookie-session')
-    localStorage.setItem('horsecrm.role', 'ADMIN')
+    localStorage.setItem('horsecrm.role', 'OWNER')
     localStorage.setItem('horsecrm.email', 'admin@test.local')
   })
   type Statement = { id: string; type: string; status: string; totalAmount: string; advanceDeducted: string }
@@ -96,6 +97,7 @@ for (const width of [1440, 390]) test(`advance, final and closing reconciliation
   await page.getByRole('combobox', { name: 'Тип ведомости' }).focus()
   await page.getByRole('combobox', { name: 'Тип ведомости' }).press('ArrowDown')
   await page.getByRole('option', { name: 'Зарплата', exact: true }).click()
+  await expect(page).toHaveURL(/from=2026-11-01&to=2026-11-30&payoutType=FINAL_SALARY/)
   await page.getByRole('button', { name: 'Сформировать ведомость', exact: true }).click()
   await expect(page.getByText('300,00 руб.', { exact: true }).first()).toBeVisible()
   await page.screenshot({ path: info.outputPath(`statements-${width}.png`), fullPage: true })
@@ -125,4 +127,47 @@ for (const width of [1440, 390]) test(`advance, final and closing reconciliation
   await closing.getByRole('button', { name: 'Отмена', exact: true }).click()
   await expect(trigger).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+})
+
+test('owner reconciles multiple November statements against an existing December expense', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00+03:00'))
+  await page.addInitScript(() => {
+    localStorage.setItem('horsecrm.access_token', 'cookie-session')
+    localStorage.setItem('horsecrm.role', 'OWNER')
+    localStorage.setItem('horsecrm.email', 'owner@test.local')
+  })
+  const statementIds = [id, '22222222-2222-4222-8222-222222222222']
+  const expenseId = '33333333-3333-4333-8333-333333333333'
+  const action = 'Зачесть уже проведённую выплату из кассы'
+  let paid = false, reconciliations = 0, cashWrites = 0
+  await page.route('**/api/payroll/statements?*', route => route.fulfill({ json: statementIds.map((statementId, index) => {
+    const amount = index === 0 ? '100000' : '25300'
+    return { id: statementId, type: 'FINAL_SALARY', status: paid ? 'PAID' : 'DRAFT', trainer: { name: index === 0 ? 'Анна Иванова' : 'Елена Петрова' },
+      periodStart: '2026-11-01', periodEnd: '2026-11-30', lessonBreakdown: [], lessonsCount: 0,
+      nominalBase: amount, accrued: amount, advanceDeducted: '0', totalAmount: amount }
+  }) }))
+  await page.route('**/api/payroll/statements/reconciliation-expenses?*', route => {
+    expect(new URL(route.request().url()).searchParams.get('month')).toBe('2026-12')
+    return route.fulfill({ json: [{ id: expenseId, date: '2026-12-01T08:00:00Z', description: 'Выплата за ноябрь', amount: '125300', paymentMethod: 'CASH' }] })
+  })
+  await page.route('**/api/payroll/statements/reconcile', route => {
+    expect(route.request().postDataJSON()).toEqual({ statementIds, expenseId })
+    paid = true
+    reconciliations++
+    return route.fulfill({ json: [] })
+  })
+  await page.route('**/api/finance/expenses', route => { cashWrites++; return route.fulfill({ status: 500 }) })
+  await page.goto('/staff?tab=trainers&from=2026-11-01&to=2026-11-30')
+  await page.getByRole('button', { name: action }).click()
+  const drawer = page.getByRole('dialog', { name: action })
+  const statements = drawer.getByRole('combobox', { name: 'Ведомости для зачёта' })
+  await statements.click()
+  await page.locator('.ant-select-dropdown:visible').getByText(/Анна Иванова/).click()
+  await page.locator('.ant-select-dropdown:visible').getByText(/Елена Петрова/).click()
+  await drawer.getByRole('combobox', { name: 'Кассовый расход' }).click()
+  await page.locator('.ant-select-dropdown:visible').getByText(/Выплата за ноябрь/).click()
+  await drawer.getByRole('button', { name: 'Зачесть выплату' }).click()
+  await expect(page.getByText('Выплачено', { exact: true })).toHaveCount(2)
+  expect(reconciliations).toBe(1)
+  expect(cashWrites).toBe(0)
 })

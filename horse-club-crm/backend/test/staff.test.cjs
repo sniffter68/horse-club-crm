@@ -91,8 +91,15 @@ test('HTTP RBAC and validation: trainers read only, managers cannot delete, auth
     await request(server).post('/api/staff/shifts').send({ ...shift, createdById: randomUUID() }).expect(400);
     await request(server).delete(`/api/staff/shifts/${randomUUID()}`).expect(403);
     await request(server).get('/api/staff?page=0').expect(400);
+    await request(server).post('/api/payroll/payout').send({ calculationId: randomUUID(), expectedTotal: 1, paymentMethod: 'CASH' }).expect(403);
+    role = 'OWNER';
     await request(server).post('/api/payroll/payout').send({ calculationId: randomUUID(), expectedTotal: 1, paymentMethod: 'TRANSFER' }).expect(400);
-    role = 'ADMIN'; await request(server).delete(`/api/staff/shifts/${randomUUID()}`).expect(200);
+    await request(server).post('/api/payroll/payout').send({ calculationId: randomUUID(), expectedTotal: 1, paymentMethod: 'CASH' }).expect(201);
+    role = 'ADMIN';
+    await request(server).post('/api/payroll/payout').send({ calculationId: randomUUID(), expectedTotal: 1, paymentMethod: 'CASH' }).expect(403);
+    await request(server).patch('/api/payroll/statements/' + randomUUID() + '/pay').expect(403);
+    await request(server).post('/api/payroll/statements/reconcile').send({ statementIds: [randomUUID()] }).expect(403);
+    await request(server).delete(`/api/staff/shifts/${randomUUID()}`).expect(200);
     await request(server).post(`/api/payroll/calculations/${randomUUID()}/reopen`).expect(201);
     await request(server).post('/api/payroll/calculations/invalid/reopen').expect(400);
   } finally { await app.close(); }

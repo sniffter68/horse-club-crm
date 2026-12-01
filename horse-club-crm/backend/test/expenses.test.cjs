@@ -80,7 +80,7 @@ test('summary subtracts CASH/CARD expenses exactly and keeps cumulative balance 
       return [];
     }, cashAuditLog: { create: async () => ({}) },
       payment: { groupBy: async args => { queries.push(args); return [group('CASH', '10000.10'), group('CARD', '5000.20')]; } },
-      expense: { groupBy: async args => { queries.push(args); assert.equal(args.where.cancelledAt, null); return args.where.date.gte ? [expenseGroup('CASH', '1500'), expenseGroup('CARD', '200.10')] : [expenseGroup('CASH', '2500'), expenseGroup('CARD', '400.10')]; } },
+      expense: { groupBy: async args => { queries.push(args); assert.equal(args.where.cancelledAt, null); return args.where.isPriorPeriodExpense ? [] : args.where.date.gte ? [expenseGroup('CASH', '1500'), expenseGroup('CARD', '200.10')] : [expenseGroup('CASH', '2500'), expenseGroup('CARD', '400.10')]; } },
     });
   } });
   const result = await service.summary({ from: '2026-10-18', to: '2026-10-18', page: 2, pageSize: 20 });
@@ -110,7 +110,7 @@ test('create attaches authenticated author, shift and amount in serializable tra
 test('cancel preserves financial record and actor, is idempotent and blocks MANAGER at service boundary', async () => {
   const row = { id: randomUUID(), ...valid, cancelledAt: null };
   let writes = 0;
-  const service = new FinanceService({ $transaction: async work => work({ $queryRaw: async () => [], cashAuditLog: { create: async () => ({}) }, expense: { findUnique: async () => row, update: async ({ data }) => { writes++; return Object.assign(row, data); } } }) });
+  const service = new FinanceService({ $transaction: async work => work({ $queryRaw: async () => [], cashAuditLog: { create: async () => ({}) }, payrollCalculation: { findUnique: async () => null }, trainerPayout: { findFirst: async () => null }, expense: { findUnique: async () => row, update: async ({ data }) => { writes++; return Object.assign(row, data); } } }) });
   assert.throws(() => service.cancel(row.id, { id: 'manager', role: 'MANAGER' }), e => e.status === 403);
   await service.cancel(row.id, { id: 'admin', role: 'ADMIN' });
   assert.equal(row.cancelledById, 'admin'); assert.ok(row.cancelledAt); assert.equal(row.amount, 1500);

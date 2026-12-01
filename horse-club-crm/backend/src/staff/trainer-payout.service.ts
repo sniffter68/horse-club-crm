@@ -1,17 +1,22 @@
 import { isAccrualPeriodClosed } from '../payments/payroll-period';
 import { CLUB_TRAINER_PERCENT, lessonPay, type TrainerPay } from './trainer-pay';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, TrainerPayoutType } from '@prisma/client';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, Role, type TrainerPayout } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service';
 import { isSerializationFailure } from '../common/serialization-failure';
-import { GenerateTrainerStatementDto, TrainerStatementQueryDto } from './trainer-payout.dto';
+import { GenerateTrainerStatementDto, ReconcileTrainerStatementsDto, TrainerStatementQueryDto } from './trainer-payout.dto';
 import { payrollRange } from './staff.service';
 
 const zone = 'Europe/Moscow';
 const include = { trainer: { select: { id: true, name: true, fullName: true, commissionPercent: true } }, staff: { select: { fullName: true } } } satisfies Prisma.TrainerPayoutInclude;
+const statementResult = <T extends { status: TrainerPayout['status'] }>(row: T) => ({ ...row, isPaid: row.status === 'PAID' });
+const eligibleExpense = {
+  operationType: 'EXPENSE', isEncashment: false, refundPaymentId: null, archivedAt: null, cancelledAt: null,
+  trainerPayouts: { none: {} }, payroll: { is: null },
+} satisfies Prisma.ExpenseWhereInput;
 const completedLessons = ({ start, end }: ReturnType<typeof payrollRange>) =>
   ({ deletedAt: null, status: 'COMPLETED', startTime: { gte: start, lt: end } } satisfies Prisma.LessonWhereInput);
 
@@ -40,7 +45,7 @@ export class TrainerPayoutService {
     }
   }
   list(dto: TrainerStatementQueryDto) {
-    return this.prisma.trainerPayout.findMany({ where: { month: dto.month }, include, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] });
+    return this.prisma.trainerPayout.findMany({ where: { month: dto.month }, include, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }).then(rows => rows.map(statementResult));
   }
   private async compute(tx: Prisma.TransactionClient, trainerId: string, dto: GenerateTrainerStatementDto, commissionPercent: Prisma.Decimal.Value = 30, rate: TrainerPay = {}) {
     const effectivePercent = rate.payScheme === 'CLUB' ? CLUB_TRAINER_PERCENT : commissionPercent;
@@ -109,29 +114,74 @@ export class TrainerPayoutService {
         rows.push(await tx.trainerPayout.upsert({ where: { trainerId_type_periodStart_periodEnd: key }, create: { ...key, month: dto.month, ...amounts, createdById: actor.id }, update: { ...amounts, status: 'DRAFT' }, include }));
       }
       await this.audit(tx, 'TRAINER_STATEMENTS_GENERATED', actor, { month: dto.month, type: dto.type });
-      return rows;
+      return rows.map(statementResult);
     });
   }
-  transition(id: string, pay: boolean, actor: { id: string; email: string }) {
+  transition(id: string, pay: boolean, actor: { id: string; email: string; role: Role }) {
+    if (pay) this.requireOwner(actor);
     return this.atomic(async tx => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(6842026)::text`;
       const row = await tx.trainerPayout.findUnique({ where: { id }, include });
       if (!row) throw new NotFoundException('Ведомость не найдена');
-      if (row.status === 'PAID' || (!pay && row.status === 'APPROVED')) return row;
+      if (row.status === 'PAID' || (!pay && row.status === 'APPROVED')) return statementResult(row);
       if (pay && row.status !== 'APPROVED') throw new ConflictException('Сначала утвердите ведомость');
-      if (!row.trainerId) throw new ConflictException('Историческая ведомость требует привязки тренера');
-      const rate: TrainerPay = { payScheme: row.payScheme, fixedPay: row.fixedPay };
-      const frozen = pay && await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd);
-      const amounts = frozen ? row : await this.compute(tx, row.trainerId, { month: row.month, type: row.type as TrainerPayoutType, periodStart: row.periodStart.toISOString().slice(0, 10), periodEnd: row.periodEnd.toISOString().slice(0, 10) }, row.commissionPercent ?? 30, rate);
-      if (!frozen && (!row.totalAmount.equals(amounts.totalAmount) || !row.accrued.equals(amounts.accrued) || !row.advanceDeducted.equals(amounts.advanceDeducted) || !isDeepStrictEqual(Array.isArray(row.lessonBreakdown) ? row.lessonBreakdown.map(item => item && typeof item === 'object' && !Array.isArray(item) ? { commissionPercent: Number(row.commissionPercent ?? 30), ...item } : item) : row.lessonBreakdown, amounts.lessonBreakdown))) throw new ConflictException('Начисления изменились. Сформируйте ведомость заново');
+      await this.assertAccruals(tx, row, pay);
       const paidAt = new Date();
       const expense = pay && row.totalAmount.gt(0) ? await tx.expense.create({ data: { amount: row.totalAmount, category: 'SALARY', paymentMethod: 'CASH', date: paidAt, createdById: actor.id,
         description: `${row.type === 'ADVANCE' ? 'Аванс' : 'Зарплата'}: ${row.trainer?.name || row.trainer?.fullName || row.staff?.fullName}, ${row.month}` } }) : null;
       const result = await tx.trainerPayout.update({ where: { id }, data: { status: pay ? 'PAID' : 'APPROVED', ...(pay ? { paidAt, expenseId: expense?.id } : {}) }, include });
       await this.audit(tx, pay ? 'TRAINER_STATEMENT_PAID' : 'TRAINER_STATEMENT_APPROVED', actor, { statementId: id, amount: row.totalAmount.toFixed(2), cashbox: 'MAIN', expenseId: expense?.id ?? null });
-      return result;
+      return statementResult(result);
     });
   }
+  private requireOwner(actor: { role: Role }) {
+    if (actor.role !== Role.OWNER) throw new ForbiddenException('Выплата зарплаты доступна только владельцу');
+  }
+
+  eligibleExpenses(dto: TrainerStatementQueryDto, actor: { role: Role }) {
+    this.requireOwner(actor);
+    const start = DateTime.fromISO(dto.month + '-01', { zone });
+    return this.prisma.expense.findMany({ where: { ...eligibleExpense, date: { gte: start.toJSDate(), lt: start.plus({ months: 1 }).toJSDate(), lte: new Date() } },
+      select: { id: true, description: true, amount: true, date: true, paymentMethod: true }, orderBy: [{ date: 'desc' }, { id: 'asc' }] });
+  }
+
+  reconcile(dto: ReconcileTrainerStatementsDto, actor: { id: string; email: string; role: Role }) {
+    this.requireOwner(actor);
+    const expenseId = dto.expenseId ?? null;
+    return this.atomic(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(6842026)::text`;
+      if (expenseId) await tx.$queryRaw`SELECT id FROM "Expense" WHERE id = ${expenseId}::uuid FOR UPDATE`;
+      const rows = await tx.trainerPayout.findMany({ where: { id: { in: dto.statementIds } }, include, orderBy: { id: 'asc' } });
+      if (rows.length !== dto.statementIds.length) throw new NotFoundException('Ведомость не найдена');
+      if (rows.every(row => row.status === 'PAID' && row.isReconciled && row.expenseId === expenseId)) return rows.map(statementResult);
+      if (rows.some(row => row.status === 'PAID')) throw new ConflictException('Одна из ведомостей уже выплачена');
+      if (new Set(rows.map(row => row.month + ':' + row.type)).size !== 1)
+        throw new ConflictException('Выберите ведомости одного месяца и типа');
+      const amount = rows.reduce((total, row) => total.plus(row.totalAmount), new Prisma.Decimal(0));
+      const now = new Date();
+      const expense = expenseId ? await tx.expense.findFirst({ where: { ...eligibleExpense, id: expenseId, date: { lte: now } } }) : null;
+      if (expenseId && (!expense || !expense.amount.eq(amount)))
+        throw new ConflictException('Выберите свободный расход на общую сумму ведомостей');
+      const paidAt = expense?.date ?? now;
+      const results = [];
+      for (const row of rows) {
+        await this.assertAccruals(tx, row, true);
+        results.push(await tx.trainerPayout.update({ where: { id: row.id },
+          data: { status: 'PAID', isReconciled: true, paidAt, expenseId }, include }));
+      }
+      await this.audit(tx, 'TRAINER_STATEMENTS_RECONCILED', actor, { statementIds: rows.map(row => row.id), amount: amount.toFixed(2), expenseId, paidAt: paidAt.toISOString() });
+      return results.map(statementResult);
+    });
+  }
+
+  private async assertAccruals(tx: Prisma.TransactionClient, row: TrainerPayout, settle: boolean) {
+    if (!row.trainerId) throw new ConflictException('Историческая ведомость требует привязки тренера');
+    const rate: TrainerPay = { payScheme: row.payScheme, fixedPay: row.fixedPay };
+    const frozen = settle && await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd);
+    const amounts = frozen ? row : await this.compute(tx, row.trainerId, { month: row.month, type: row.type, periodStart: row.periodStart.toISOString().slice(0, 10), periodEnd: row.periodEnd.toISOString().slice(0, 10) }, row.commissionPercent ?? 30, rate);
+    if (!frozen && (!row.totalAmount.equals(amounts.totalAmount) || !row.accrued.equals(amounts.accrued) || !row.advanceDeducted.equals(amounts.advanceDeducted) || !isDeepStrictEqual(Array.isArray(row.lessonBreakdown) ? row.lessonBreakdown.map(item => item && typeof item === 'object' && !Array.isArray(item) ? { commissionPercent: Number(row.commissionPercent ?? 30), ...item } : item) : row.lessonBreakdown, amounts.lessonBreakdown))) throw new ConflictException('Начисления изменились. Сформируйте ведомость заново');
+  }
+
   private audit(tx: Prisma.TransactionClient, action: string, actor: { id: string; email: string }, details: Prisma.InputJsonObject) {
     return tx.cashAuditLog.create({ data: { requestId: randomUUID(), action, actorId: actor.id, actorName: actor.email, details } });
   }

@@ -9,9 +9,9 @@ async function login(page: Page, email: string) {
   await expect(page).not.toHaveURL(/\/login/)
 }
 
-test('admin plans and completes a shift, adjusts payroll, pays CASH and sees salary expense and lower balance', async ({ page }) => {
+test('owner plans and completes a shift, adjusts payroll, pays CASH and sees salary expense and lower balance', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 950 })
-  await login(page, 'staff-admin@test.local')
+  await login(page, 'staff-owner@test.local')
   await page.goto('/staff?tab=shifts')
   await page.getByRole('button', { name: 'Запланировать смену', exact: true }).click()
   const shiftDialog = page.getByRole('dialog', { name: 'Запланировать смену', exact: true })

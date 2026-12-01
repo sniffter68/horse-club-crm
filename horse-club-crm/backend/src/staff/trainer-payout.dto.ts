@@ -1,6 +1,15 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsUUID, Matches } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsOptional, IsUUID, Matches } from 'class-validator';
 import { TrainerPayoutType } from '@prisma/client';
+
+export class ReconcileTrainerStatementsDto {
+  @IsArray() @ArrayNotEmpty() @ArrayMaxSize(100) @ArrayUnique() @IsUUID(undefined, { each: true })
+  statementIds!: string[];
+
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @IsOptional() @IsUUID()
+  expenseId?: string;
+}
 
 export class TrainerStatementQueryDto {
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/)

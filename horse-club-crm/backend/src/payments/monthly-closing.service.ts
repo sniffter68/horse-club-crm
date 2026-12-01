@@ -35,11 +35,12 @@ export class MonthlyClosingService {
 
   private async calculate(tx: Prisma.TransactionClient, dto: MonthlyClosingDto, ledger?: Awaited<ReturnType<typeof monthlyLedgerSnapshot>>) {
     const { start, end } = this.period(dto);
-    const [income, expenses, revenue, unvaluedCompleted, memberships, cash, ledgerSnapshot] = await Promise.all([
+    const [income, expenses, priorExpenses, revenue, unvaluedCompleted, memberships, cash, ledgerSnapshot] = await Promise.all([
       tx.payment.aggregate({ where: { archivedAt: null, status: 'PAID', operationType: 'INCOME', OR: [
         { paidAt: { gte: start, lt: end } }, { paidAt: null, createdAt: { gte: start, lt: end } },
       ] }, _sum: { amount: true, acquiringFee: true } }),
-      tx.expense.aggregate({ where: { archivedAt: null, cancelledAt: null, isEncashment: false, date: { gte: start, lt: end } }, _sum: { amount: true } }),
+      tx.expense.aggregate({ where: { archivedAt: null, cancelledAt: null, isEncashment: false, isPriorPeriodExpense: false, date: { gte: start, lt: end } }, _sum: { amount: true } }),
+      tx.expense.aggregate({ where: { archivedAt: null, cancelledAt: null, isPriorPeriodExpense: true, date: { gte: start, lt: end } }, _sum: { amount: true } }),
       tx.revenueRecognition.aggregate({ where: { recognizedAt: { gte: start, lt: end } }, _sum: { amount: true } }),
       tx.booking.count({ where: { membership: { type: 'fixed_lessons', OR: [{ totalPrice: null }, { pricePerLesson: null }] }, OR: [
         { lesson: { status: 'COMPLETED', startTime: { gte: start, lt: end } } },
@@ -72,12 +73,15 @@ export class MonthlyClosingService {
     return { values: { year: dto.year, month: dto.month, cashFlowIncome: new Prisma.Decimal(income._sum.amount ?? 0).minus(income._sum.acquiringFee ?? 0),
       cashFlowExpense: expenses._sum.amount ?? new Prisma.Decimal(0), recognizedRevenue: (revenue._sum.amount ?? new Prisma.Decimal(0)).plus(ledgerSnapshot.boardingRecognizedRevenue),
       deferredRevenueCarriedOver: deferred, cashBalanceCarriedOver: cash.balanceTotal,
-      ledgerSnapshot, membershipsAdvanceRows: rows, activeMembershipsCarriedOver: rows.length }, carrying };
+      ledgerSnapshot: { ...ledgerSnapshot, priorPeriodExpenses: (priorExpenses._sum.amount ?? new Prisma.Decimal(0)).toFixed(2) }, membershipsAdvanceRows: rows, activeMembershipsCarriedOver: rows.length }, carrying };
   }
 
-  private report<T extends { cashBalanceCarriedOver: Prisma.Decimal; cashFlowExpense: Prisma.Decimal;
+  private report<T extends { cashBalanceCarriedOver: Prisma.Decimal; cashFlowExpense: Prisma.Decimal; ledgerSnapshot: Prisma.JsonValue;
     deferredRevenueCarriedOver: Prisma.Decimal; membershipsAdvanceRows: Prisma.JsonValue | Prisma.InputJsonValue }>(values: T) {
-    return { ...values, currentCashBalance: values.cashBalanceCarriedOver, expenses: values.cashFlowExpense,
+    const ledger = values.ledgerSnapshot;
+    const priorPeriodExpenses = ledger && typeof ledger === 'object' && !Array.isArray(ledger) &&
+      typeof ledger.priorPeriodExpenses === 'string' ? ledger.priorPeriodExpenses : '0.00';
+    return { ...values, priorPeriodExpenses, currentCashBalance: values.cashBalanceCarriedOver, expenses: values.cashFlowExpense,
       membershipsAdvanceSummary: { totalAdvance: values.deferredRevenueCarriedOver, rows: values.membershipsAdvanceRows } };
   }
 
@@ -142,7 +146,7 @@ export class MonthlyClosingService {
       data: { validUntil, validTo: validUntil, status: 'active' } });
     const result = await tx.monthlyFinancialClosing.create({ data: { ...values, closedById, status: 'CLOSED', notes: dto.notes?.trim() } });
     const next = DateTime.fromJSDate(end, { zone });
-    const incomingLedger = { ...values.ledgerSnapshot, boardingRecognizedRevenue: '0.00',
+    const incomingLedger = { ...values.ledgerSnapshot, boardingRecognizedRevenue: '0.00', priorPeriodExpenses: '0.00',
       cashboxes: values.ledgerSnapshot.cashboxes.map(row => ({ ...row, opening: row.closing, income: '0.00', expense: '0.00' })) };
     const balances = { ledgerSnapshot: incomingLedger, incomingCashBalance: values.cashBalanceCarriedOver,
       incomingAdvanceBalance: values.deferredRevenueCarriedOver, closingId: result.id };

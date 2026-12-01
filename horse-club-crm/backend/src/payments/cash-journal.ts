@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import type { CashJournalQueryDto } from './dto/cash-desk.dto';
 
 export interface CashJournalRow {
-  id: string; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: Date; amount: string; method: string; acquiringFee: string; netAmount: string;
+  id: string; isPriorPeriodExpense: boolean; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: Date; amount: string; method: string; acquiringFee: string; netAmount: string;
   clientName: string | null; description: string | null; cashier: string | null;
 }
 
@@ -15,14 +15,14 @@ export async function cashJournal(tx: Prisma.TransactionClient, query: CashJourn
       COALESCE(p."netAmount", p.amount)::text AS "netAmount", p."shiftId", p."cashierId" AS actor,
       CASE WHEN p."boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END AS cashbox, p."membershipId",
       COALESCE(NULLIF(c.name, ''), concat_ws(' ', c."lastName", c."firstName")) AS "clientName",
-      COALESCE(p.notes, p.description, p."serviceType", s.title, 'Оплата услуги') AS description, u.email AS cashier
+      COALESCE(p.notes, p.description, p."serviceType", s.title, 'Оплата услуги') AS description, u.email AS cashier, false AS "isPriorPeriodExpense"
     FROM "Payment" p JOIN "Client" c ON c.id = p."clientId"
     LEFT JOIN "User" u ON u.id = p."cashierId" LEFT JOIN "Service" s ON s.id = p."serviceId"
     WHERE p.status = 'PAID' AND p."archivedAt" IS NULL
     UNION ALL
     SELECT 'expense:' || e.id, CASE WHEN e."isEncashment" THEN 'ENCASHMENT' ELSE 'EXPENSE' END, e.date, e.amount::text, e."paymentMethod"::text, '0.00', e.amount::text, e."shiftId", e."createdById",
       CASE WHEN p."boardingContractId" IS NOT NULL THEN 'BOARDING' ELSE e."cashboxType" END, NULL AS "membershipId",
-      COALESCE(NULLIF(c.name, ''), concat_ws(' ', c."lastName", c."firstName")), e.description, u.email
+      COALESCE(NULLIF(c.name, ''), concat_ws(' ', c."lastName", c."firstName")), e.description, u.email, e."isPriorPeriodExpense"
     FROM "Expense" e JOIN "User" u ON u.id = e."createdById"
     LEFT JOIN "Payment" p ON p.id = e."refundPaymentId" LEFT JOIN "Client" c ON c.id = p."clientId"
     WHERE e."archivedAt" IS NULL AND e."cancelledAt" IS NULL
@@ -36,7 +36,7 @@ export async function cashJournal(tx: Prisma.TransactionClient, query: CashJourn
       : query.paymentMethod ? Prisma.sql`AND ${paymentChannelSql(Prisma.sql`method`)} = ${query.paymentMethod}` : Prisma.empty}
     ${search ? Prisma.sql`AND ("clientName" ILIKE ${search} OR description ILIKE ${search})` : Prisma.empty})`;
   const [rows, counts] = await Promise.all([
-    tx.$queryRaw<CashJournalRow[]>(Prisma.sql`${ledger} SELECT id, kind, at, amount, method, "acquiringFee", "netAmount", "clientName", description, cashier FROM filtered ORDER BY at DESC, id DESC LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`),
+    tx.$queryRaw<CashJournalRow[]>(Prisma.sql`${ledger} SELECT id, kind, at, amount, method, "acquiringFee", "netAmount", "clientName", description, cashier, "isPriorPeriodExpense" FROM filtered ORDER BY at DESC, id DESC LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`),
     tx.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`${ledger} SELECT COUNT(*) AS count FROM filtered`),
   ]);
   return { data: rows, total: Number(counts[0]?.count ?? 0), page: query.page, pageSize: query.pageSize };

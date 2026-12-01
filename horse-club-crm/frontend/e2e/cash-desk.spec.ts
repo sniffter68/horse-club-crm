@@ -944,3 +944,40 @@ test('payment settings preserve at least one enabled method and save terminal ac
   await expect(terminal).toBeChecked()
   await expect(percent).toHaveValue('1,80')
 })
+
+test('cash expense can be marked as a prior-period expense at creation and editing', async ({ page }) => {
+  await setup(page)
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00+03:00'))
+  const id = '33333333-3333-4333-8333-333333333333'
+  const row = { id, amount: '108000', category: 'OTHER', paymentMethod: 'CASH', date: '2026-12-01T08:00:00Z',
+    description: 'Забытый расход за ноябрь', createdBy: { email: 'admin@test.local' }, isPriorPeriodExpense: false }
+  await page.route('**/api/finance/expenses?*', route => route.fulfill({ json: { data: [row], total: 1 } }))
+  await page.route('**/api/finance/expenses', route => {
+    expect(route.request().postDataJSON()).toMatchObject({ isPriorPeriodExpense: true, amount: 108000 })
+    return route.fulfill({ json: row })
+  })
+  await page.route('**/api/finance/expenses/' + id, route => {
+    expect(route.request().method()).toBe('PATCH')
+    expect(route.request().postDataJSON()).toEqual({ isPriorPeriodExpense: true })
+    row.isPriorPeriodExpense = true
+    return route.fulfill({ json: row })
+  })
+  await page.goto('/cash-desk')
+  await page.getByRole('button', { name: 'Внести расход', exact: true }).click()
+  const create = page.getByRole('dialog', { name: 'Внесение расхода' })
+  const prior = 'Расход закрытого периода (за прошлый месяц)'
+  await create.getByRole('spinbutton', { name: 'Сумма (руб.)' }).fill('108000')
+  await create.getByRole('combobox', { name: 'Статья / Категория' }).click()
+  await page.locator('.ant-select-dropdown:visible').getByText('Прочее', { exact: true }).click()
+  await create.getByRole('textbox', { name: 'На что потрачено' }).fill(row.description)
+  await create.getByRole('checkbox', { name: prior }).check()
+  await create.getByRole('button', { name: 'Внести расход', exact: true }).click()
+  await expect(create).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Изменить', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: 'Редактирование расхода' })
+  await expect(edit.getByRole('checkbox', { name: prior })).not.toBeChecked()
+  await edit.getByRole('checkbox', { name: prior }).check()
+  await edit.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(page.getByText('Расход закрытого периода', { exact: true })).toBeVisible()
+})

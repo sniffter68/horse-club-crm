@@ -10,7 +10,7 @@ export interface RolePermissions {
 export const defaultRolePermissions = (role: Role): RolePermissions => ({
   lessonCreateOwn: role !== 'STABLE_WORKER', lessonCreateAny: role !== 'STABLE_WORKER',
   horseReplaceOwn: role !== 'STABLE_WORKER', horseReplaceAny: (role === 'ADMIN' || role === 'MANAGER'), healthRead: true,
-  healthWrite: (role === 'ADMIN' || role === 'MANAGER'), financeRead: (role === 'ADMIN' || role === 'MANAGER'), boardingAccess: true,
+  healthWrite: (role === 'ADMIN' || role === 'MANAGER'), financeRead: (role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER'), boardingAccess: true,
 });
 export function assertHorseReplacement(user: AuthUser, trainerId: string, permissions: RolePermissions) {
   if (!user) throw new ForbiddenException('Недостаточно прав для замены лошади');

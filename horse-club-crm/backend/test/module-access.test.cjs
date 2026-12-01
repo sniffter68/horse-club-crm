@@ -46,10 +46,10 @@ after(async () => { await app?.close(); });
 beforeEach(() => { settings = []; saved = []; });
 const api = () => request(app.getHttpServer());
 
-test('default matrix contains all seven roles and five enabled modules', async () => {
+test('default matrix contains all eight roles and five enabled modules', async () => {
   const result = await api().get('/settings/modules').set('x-role', 'ADMIN').expect(200);
   assert.equal(result.body.modules.length, 5); assert.ok(result.body.modules.every(r => r.isEnabled));
-  assert.equal(result.body.permissions.length, 35);
+  assert.equal(result.body.permissions.length, 40);
   for (const row of result.body.permissions) assert.equal(row.accessLevel, defaultModuleAccess(row.role, row.module));
   const worker = await api().get('/settings/my-permissions').set('x-role', 'STABLE_WORKER').expect(200);
   assert.equal(worker.body.modules.filter(r => r.accessLevel === 'READ_ONLY').length, 2);
