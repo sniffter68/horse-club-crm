@@ -20,6 +20,7 @@ import { queueTelegram, queueTelegramAdmins } from '../modules/telegram-bot/tele
 import { defaultModuleAccess } from '../settings/module-access.service';
 import { RoleAccessService } from '../auth/role-access.service';
 import { assertHorseReplacement } from '../auth/role-access';
+import { requiredHorseAnimalType } from '../services/pony-service';
 import {
   BadRequestException,
   ConflictException,
@@ -223,7 +224,7 @@ export class LessonsService {
     const lesson = await this.findOne(id);
     await this.assertLessonManagement(actor, lesson.trainerId);
     const [horses, trainers] = await Promise.all([
-      this.prisma.horse.findMany({ where: { deletedAt: null, status: 'active', healthStatus: 'HEALTHY', isUnavailable: false }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      this.prisma.horse.findMany({ where: { deletedAt: null, status: 'active', healthStatus: 'HEALTHY', isUnavailable: false, animalType: requiredHorseAnimalType(lesson.service) }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
       this.prisma.trainer.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
     const policy = await new RoleAccessService(this.prisma).permissions(actor.role);
@@ -287,7 +288,12 @@ export class LessonsService {
       if (booking.membership && (booking.membership.deletedAt || booking.membership.cancelledAt || !booking.isPaid && booking.membership.remainedLessons <= 0 || booking.membership.validFrom > start || booking.membership.validUntil < end))
         throw new ConflictException('Абонемент участника недоступен на новое время занятия');
     }
-    const participants = lesson.bookings.filter(b => b.status === 'scheduled').map(b => ({ clientId: b.clientId, horseId: horseId ?? b.horseId }));
+    const requiredAnimalType = requiredHorseAnimalType(lesson.service);
+    const participants = lesson.bookings.filter(b => b.status === 'scheduled').map(b => ({
+      clientId: b.clientId,
+      horseId: horseId ?? b.horseId,
+      ...(requiredAnimalType && horseId && horseId !== b.horseId ? { requiredAnimalType } : {}),
+    }));
     await this.bookingRules.validate(tx, { trainerId: trainerId ?? lesson.trainerId, arenaId: arenaId ?? lesson.arenaId,
       participants, start, end, excludeLessonId: lesson.id, lockResources }).catch((error: unknown) => {
         if (error instanceof BadRequestException) throw new ConflictException(error.message);
@@ -455,7 +461,9 @@ export class LessonsService {
       this.assertClubWorkingHours(start, end, schedule);
       // Each create request owns its lesson, participants, status and payments.
       // Group participants are supplied explicitly; never append to another lesson.
-      await this.bookingRules.validate(tx, { trainerId: dto.trainerId, arenaId: dto.arenaId, participants, start, end });
+      const requiredAnimalType = requiredHorseAnimalType(service);
+      await this.bookingRules.validate(tx, { trainerId: dto.trainerId, arenaId: dto.arenaId,
+        participants: requiredAnimalType ? participants.map(participant => ({ ...participant, requiredAnimalType })) : participants, start, end });
       await this.validateNoConflictsWithClient(
         tx,
         dto.trainerId,

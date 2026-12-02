@@ -2,6 +2,7 @@ import { withDeadline } from '../../../tma/src/deadline'
 import { getApiBaseUrl } from '../apiUrl'
 import { apiErrorMessage } from '../httpClient'
 import { notifyApiFailure } from '../apiFeedback'
+import type { HorseAnimalType } from '../pages/catalogs/types'
 
 export type LessonStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'NO_SHOW'
 export interface TrainerLesson {
@@ -11,6 +12,7 @@ export interface TrainerLesson {
   status: LessonStatus
   trainerName?: string
   serviceName: string
+  requiredHorseAnimalType?: HorseAnimalType
   clientName: string
   horseId: string | null
   horseName: string | null
@@ -25,7 +27,7 @@ export interface TrainerSession {
   accessLevel: 'FULL' | 'READ_ONLY'
 }
 export type TrainerAuthResponse = TrainerSession | { authenticated: false; reason: 'NOT_LINKED' }
-export interface TmaHorse { id: string; name: string }
+export interface TmaHorse { id: string; name: string; animalType?: HorseAnimalType }
 
 export class TmaApiError extends Error {
   readonly status: number

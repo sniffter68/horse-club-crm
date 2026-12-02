@@ -2,9 +2,15 @@ import { Transform } from 'class-transformer';
 import { PublicationDto } from '../../common/dto/publication.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsUUID, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
-import { HorseOwnerType, HorseSex, HorseStatus } from '@prisma/client';
+import { HorseAnimalType, HorseOwnerType, HorseSex, HorseStatus } from '@prisma/client';
 
 export class CreateHorseDto extends PublicationDto {
+  @Transform(({ value }) => value == null || value === '' ? undefined : value)
+  @ApiPropertyOptional({ enum: HorseAnimalType, default: HorseAnimalType.HORSE })
+  @IsOptional()
+  @IsEnum(HorseAnimalType)
+  animalType?: HorseAnimalType;
+
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() allowIndividual?: boolean;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() allowGroup?: boolean;
   @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() allowWalk?: boolean;

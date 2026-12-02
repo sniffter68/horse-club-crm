@@ -74,6 +74,11 @@ enum HorseSex {
   GELDING
 }
 
+enum HorseAnimalType {
+  HORSE
+  PONY
+}
+
 enum StallZone {
   MAIN
   SUMMER
@@ -333,6 +338,7 @@ model Trainer {
 }
 
 model Horse {
+  animalType HorseAnimalType @default(HORSE)
   allowIndividual Boolean @default(true)
   allowGroup Boolean @default(true)
   allowWalk Boolean @default(true)

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import type { HorseAnimalType } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { BookingValidationError } from './booking-validation.error';
 
@@ -9,7 +10,7 @@ export interface BookingRuleInput {
   requireRiderWeight?: boolean;
   trainerId: string;
   arenaId?: string | null;
-  participants: readonly { clientId: string; horseId?: string | null }[];
+  participants: readonly { clientId: string; horseId?: string | null; requiredAnimalType?: HorseAnimalType }[];
   start: Date;
   end: Date;
   excludeLessonId?: string;
@@ -67,6 +68,9 @@ export class BookingRulesService {
       if (!participant.horseId) continue;
       const horse = horses.find(h => h.id === participant.horseId);
       if (!horse || horse.deletedAt) throw new BookingValidationError('RESOURCE_NOT_FOUND', 'Лошадь не найдена');
+      if (participant.requiredAnimalType && horse.animalType !== participant.requiredAnimalType) {
+        throw new BookingValidationError('HORSE_TYPE_MISMATCH', 'Для этой услуги выберите пони', { horseId: horse.id });
+      }
       if (horse.healthStatus && horse.healthStatus !== 'HEALTHY') throw new BadRequestException(`Лошадь «${horse.name}» ${horse.healthStatus === 'QUARANTINE' ? 'на карантине' : horse.healthStatus === 'TREATMENT' ? 'на лечении' : 'выбыла'}: назначение на тренировку запрещено`);
       if (horse.status !== 'active' || horse.isUnavailable) throw new BookingValidationError(input.requireRiderWeight ? 'HORSE_NOT_ACTIVE' : 'HORSE_UNAVAILABLE', 'Лошадь недоступна для тренировок', { horseId: horse.id });
       if (input.requireRiderWeight && client.weightKg == null) {

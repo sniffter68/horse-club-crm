@@ -5,7 +5,8 @@ import { CatalogForm, NumberField, TextField } from '../catalogs/shared'
 import type { Horse, HorseValues } from '../catalogs/types'
 import { useParams } from 'react-router-dom'
 import { HorseIssues } from '../schedule/HorseIssues'
-import { Form, InputNumber, Select } from 'antd'
+import { Form, InputNumber, Segmented, Select } from 'antd'
+import { horseAnimalTypeLabels } from './animalType'
 import { HorseSexSelect } from './HorseSexSelect'
 import { ClientSelectWithCreate } from '../../components/ClientSelectWithCreate'
 import { horseStatuses } from '../stable/types'
@@ -15,10 +16,14 @@ export function HorseForm({ action }: { action: 'create' | 'edit' }) {
   const { id } = useParams()
   return <CatalogForm<Horse, HorseValues> resource="horses" action={action}
     title={action === 'create' ? 'Новая лошадь' : 'Редактирование лошади'}
-    defaults={{ allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true, isPublic: true, order: 0, maxRiderWeight: 85, maxDailyMinutes: 240, minRestMinutes: 15, status: 'active', isUnavailable: false, ownerType: 'club' }}
+    defaults={{ animalType: 'HORSE', allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true, isPublic: true, order: 0, maxRiderWeight: 85, maxDailyMinutes: 240, minRestMinutes: 15, status: 'active', isUnavailable: false, ownerType: 'club' }}
     toPayload={({ isUnavailable, ...values }) => ({ ...values, isUnavailable: values.status ? values.status !== 'active' : isUnavailable, ownerId: values.ownerType === 'club' ? null : values.ownerId })}>
     <NumberField name="maxRiderWeight" label="Максимальный вес всадника, кг" min={1} max={1000} />
     <TextField name="name" label="Кличка" required />
+    <Form.Item name="animalType" label="Тип животного" getValueProps={(value: HorseValues['animalType']) => ({ value: value ?? 'HORSE' })}>
+      <Segmented name="animalType" aria-label="Тип животного" shape="round"
+        options={Object.entries(horseAnimalTypeLabels).map(([value, label]) => ({ value, label }))} />
+    </Form.Item>
     <Form.Item name="sex" label="Пол" normalize={value => value ?? null}><HorseSexSelect /></Form.Item>
     <Form.Item name="birthYear" label="Год рождения" normalize={value => value ?? null} rules={[{ type: 'integer', min: 1900, max: 2100, message: 'Укажите год от 1900 до 2100' }]}><InputNumber min={1900} max={2100} precision={0} /></Form.Item>
     <TextField name="breed" label="Порода" />

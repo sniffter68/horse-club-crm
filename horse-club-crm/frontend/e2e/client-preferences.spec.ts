@@ -34,6 +34,34 @@ async function selected(dialog: Locator, label: string, text: string) {
   await expect(dialog.getByRole('combobox', { name: label, exact: true }).locator('xpath=ancestor::div[contains(@class,"ant-select-selector")]')).toContainText(text)
 }
 
+test('switching to a pony service clears a preferred horse and shows only ponies', async ({ page }) => {
+  const services = [
+    { id: id(10), title: 'Обычная тренировка', name: 'Тренировка', durationMinutes: 45, price: 1000 },
+    { id: id(11), title: 'Прогулка на ПОНИ', name: 'Прогулка', durationMinutes: 30, price: 1000 },
+  ]
+  await page.route('**/api/services?*', route => route.fulfill({ json: services, headers: { 'x-total-count': '2' } }))
+  await page.route('**/api/horses?*', route => route.fulfill({
+    json: horses.map((row, index) => ({ ...row, animalType: index === 0 ? 'HORSE' : 'PONY' })),
+    headers: { 'x-total-count': '2' },
+  }))
+  await page.goto('/schedule')
+  await openCalendarLesson(page)
+  const dialog = page.getByRole('dialog', { name: 'Записать на тренировку' })
+  await choose(page, dialog, 'Клиент', 'Клиент 5')
+  await choose(page, dialog, 'Услуга', 'Обычная тренировка')
+  await selected(dialog, 'Лошадь', 'Лошадь 3')
+  await choose(page, dialog, 'Услуга', 'Прогулка на ПОНИ')
+  const input = dialog.getByRole('combobox', { name: 'Лошадь', exact: true })
+  await expect(input.locator('xpath=ancestor::div[contains(@class,"ant-select-selector")]').locator('.ant-select-selection-item')).toHaveCount(0)
+  await input.focus()
+  await input.press('ArrowDown')
+  const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option')
+  await expect(options.filter({ hasText: 'Лошадь 4' })).toBeVisible()
+  await expect(options.filter({ hasText: 'Лошадь 3' })).toHaveCount(0)
+  await options.filter({ hasText: 'Лошадь 4' }).click()
+  await selected(dialog, 'Лошадь', 'Лошадь 4')
+})
+
 for (const width of [1440, 390]) test(`booking defaults follow client and preserve manual changes at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 })
   await page.goto('/schedule')

@@ -1,4 +1,5 @@
 import { horseServiceDirection, horseServiceWarning } from '../horses/serviceAvailability'
+import { isPonyService } from '../horses/animalType'
 import { trainerServiceWarning } from '../staff/specialization'
 import { isMembershipActive } from '../memberships/activity'
 import { useRoleAccess } from '../../access'
@@ -67,10 +68,21 @@ export function LessonDrawer({ initialDateTime, initialTrainerId, initialArenaId
   const [membershipsLoading, setMembershipsLoading] = useState(false)
   const [membershipsError, setMembershipsError] = useState<string>()
   const [loadedClient, setLoadedClient] = useState<ClientWithMemberships>()
-  const preferences = useClientPreferences(form, loadedClient?.id === clientId ? loadedClient : undefined, catalogs.horses, catalogs.trainers, ['horseId'], !loadedClient, isTrainer || Boolean(initialTrainerId))
-  const perPerson = isPerPersonService(catalogs.services.find(row => row.id === serviceId))
-  const allowMembership = !perPerson && catalogs.services.find(row => row.id === serviceId)?.allowMembership
+  const selectedService = catalogs.services.find(row => row.id === serviceId)
+  const ponyOnly = isPonyService(selectedService)
+  const { horses } = catalogs
+  const serviceHorses = ponyOnly ? horses.filter(row => row.animalType === 'PONY') : horses
+  const preferences = useClientPreferences(form, loadedClient?.id === clientId ? loadedClient : undefined, horses,
+    catalogs.trainers, ['horseId'], !loadedClient, isTrainer || Boolean(initialTrainerId), true, ponyOnly ? 'PONY' : undefined)
+  const perPerson = isPerPersonService(selectedService)
+  const allowMembership = !perPerson && selectedService?.allowMembership
   const horseId = Form.useWatch('horseId', form) as string | undefined
+  const mismatchedHorse = ponyOnly && Boolean(horseId) && !serviceHorses.some(row => row.id === horseId)
+  useEffect(() => {
+    if (!catalogs.loading && !catalogs.error && mismatchedHorse && form.getFieldValue('horseId') === horseId) {
+      form.setFieldValue('horseId', undefined)
+    }
+  }, [catalogs.error, catalogs.loading, form, horseId, mismatchedHorse])
   let from: string | undefined, to: string | undefined
   try {
     if (start?.isValid() && duration && duration > 0) {
@@ -103,7 +115,8 @@ export function LessonDrawer({ initialDateTime, initialTrainerId, initialArenaId
     })()
     return () => controller.abort()
   }, [allowMembership, clientId, form, revision, isTrainer, serviceId, from, to])
-  const availability = useTriadAvailability(from, to, revision + resourceRevision, report, undefined, horseServiceDirection(catalogs.services.find(row => row.id === serviceId)), serviceId)
+  const direction = horseServiceDirection(selectedService)
+  const availability = useTriadAvailability(from, to, revision + resourceRevision, report, undefined, direction, serviceId)
   const conflicts = useScheduleConflicts(from, to, undefined, revision + resourceRevision)
   const trainerLimit = catalogs.trainers.find(row => row.id === trainerId)?.maxParallelLessons ?? 4
   const occupiedTrainerPlaces = trainerId ? conflicts.trainerOccupancy(trainerId) : undefined
@@ -117,15 +130,13 @@ export function LessonDrawer({ initialDateTime, initialTrainerId, initialArenaId
       && (!membership.validFrom || +new Date(membership.validFrom) <= at)
       && (!(membership.validTo || membership.validUntil) || +new Date(membership.validTo || membership.validUntil) >= at)
   })
-  const selectedService = catalogs.services.find(row => row.id === serviceId)
-  const direction = horseServiceDirection(selectedService)
   const serviceWarning = horseServiceWarning(catalogs.horses.find(row => row.id === horseId), direction)
   const commissionPercent = Number(catalogs.trainers.find(row => row.id === trainerId)?.commissionPercent ?? 30)
   const nominalPrice = Number(selectedService?.price ?? 0)
   const blockedHorse = (id: string) => {
     const load = availability.data?.horseWorkloads.find(row => row.horseId === id)
-    const horse = catalogs.horses.find(row => row.id === id)
-    return !load || load.status !== 'AVAILABLE' || load.currentWorkloadMinutes + (duration ?? 0) > load.maxDailyWorkloadMinutes
+    const horse = serviceHorses.find(row => row.id === id)
+    return (ponyOnly && !horse) || !load || load.status !== 'AVAILABLE' || load.currentWorkloadMinutes + (duration ?? 0) > load.maxDailyWorkloadMinutes
       || Boolean(horse?.healthStatus && horse.healthStatus !== 'HEALTHY')
   }
   const unavailable = !canCreate || access.loading || (isTrainer && (ownOnly && !isUuid(ownTrainerId ?? '') || membershipsLoading)) || catalogs.loading || catalogs.error || availability.loading || availability.error || !availability.data || !from || (horseId && blockedHorse(horseId)) || horseConflict || conflicts.loading || trainerFull
@@ -176,7 +187,7 @@ export function LessonDrawer({ initialDateTime, initialTrainerId, initialArenaId
     {conflicts.error && <Alert type="warning" showIcon message="Не удалось проверить свободные места тренера" description="При сохранении сервер повторно проверит вместимость."
       action={<Button onClick={() => retry(n => n + 1)}>Повторить</Button>} />}
     <Form.Item name="horseId" label="Лошадь" extra={perPerson ? 'Для экскурсий выбор лошади необязателен' : 'Можно назначить лошадь позже в карточке занятия'}><SearchSelect allowClear placeholder="Назначить позже / Не выбрана" onChange={preferences.horseChanged} onInputKeyDown={stopPopupEscape} aria-label="Лошадь" loading={catalogs.loading || availability.loading} showSearch optionFilterProp="label"
-      options={[{ value: '', label: 'Назначить позже / Не выбрана' }, ...catalogs.horses.map(row => ({ value: row.id, label: `${row.name}${horseServiceWarning(row, direction) ? ' · направление отключено' : ''}`, disabled: !from || availability.loading || blockedHorse(row.id) }))]} /></Form.Item>
+      options={[{ value: '', label: 'Назначить позже / Не выбрана' }, ...serviceHorses.map(row => ({ value: row.id, label: `${row.name}${horseServiceWarning(row, direction) ? ' · направление отключено' : ''}`, disabled: !from || availability.loading || blockedHorse(row.id) }))]} /></Form.Item>
     {horseId && !availability.loading && blockedHorse(horseId) && <Alert type="warning" showIcon message="Лошадь недоступна или превышен дневной лимит. Выберите другую лошадь или время." />}
     {serviceWarning && <Alert type="warning" showIcon role="status" message={serviceWarning} />}
     {horseConflict && <Alert type="error" showIcon message="Лошадь занята в выбранный интервал. Выберите другое время или лошадь." />}

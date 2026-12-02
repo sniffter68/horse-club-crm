@@ -8,6 +8,7 @@ import { CLUB_TIME_ZONE, toInstant } from '../schedule/time'
 import { useTriadAvailability } from '../schedule/useTriadAvailability'
 import { leadConversionPayload, type LeadFormValues } from './leadConversion'
 import { useLeadLessonCatalogs } from './useLeadLessonCatalogs'
+import { isPonyService } from '../horses/animalType'
 
 export interface PendingLead {
   id: string
@@ -57,11 +58,13 @@ export function PendingLeads({ leads, loading, onProcessed }: {
       to = new Date(+new Date(from) + lesson.durationMinutes * 60000).toISOString()
     }
   } catch { /* Form validation owns invalid dates. */ }
-  const availability = useTriadAvailability(from, to, revision, report)
+  const ponyOnly = isPonyService(catalogs.services.find(row => row.id === lesson?.serviceId))
+  const serviceHorses = ponyOnly ? catalogs.horses.filter(row => row.animalType === 'PONY') : catalogs.horses
+  const availability = useTriadAvailability(from, to, revision, report, undefined, undefined, lesson?.serviceId)
   const loads = availability.data?.horseWorkloads ?? []
   const horseBlocked = (horseId: string) => {
     const load = loads.find(row => row.horseId === horseId)
-    return !load || load.status !== 'AVAILABLE' || load.currentWorkloadMinutes + (lesson?.durationMinutes ?? 0) > load.maxDailyWorkloadMinutes
+    return (ponyOnly && !serviceHorses.some(row => row.id === horseId)) || !load || load.status !== 'AVAILABLE' || load.currentWorkloadMinutes + (lesson?.durationMinutes ?? 0) > load.maxDailyWorkloadMinutes
   }
   const schedulingBlocked = Boolean(assignLesson && (catalogs.loading || catalogs.error
     || (from && (availability.loading || availability.error || !availability.data))
@@ -185,7 +188,13 @@ export function PendingLeads({ leads, loading, onProcessed }: {
           <Form.Item name={['lesson', 'serviceId']} label="Услуга" rules={[{ required: true, message: 'Выберите услугу' }]}>
             <Select onKeyDown={stopPopupEscape} showSearch optionFilterProp="label" loading={catalogs.loading} placeholder="Выберите услугу" notFoundContent="Услуг нет"
               options={catalogs.services.map(row => ({ value: row.id, label: row.title || row.name }))}
-              onChange={id => { const service = catalogs.services.find(row => row.id === id); if (service) form.setFieldValue(['lesson', 'durationMinutes'], service.durationMinutes) }} />
+              onChange={id => {
+                const service = catalogs.services.find(row => row.id === id)
+                if (service) form.setFieldValue(['lesson', 'durationMinutes'], service.durationMinutes)
+                if (isPonyService(service) && !catalogs.horses.some(row => row.id === lesson?.horseId && row.animalType === 'PONY')) {
+                  form.setFieldValue(['lesson', 'horseId'], undefined)
+                }
+              }} />
           </Form.Item>
           <Form.Item name={['lesson', 'trainerId']} label="Тренер" rules={[{ required: true, message: 'Выберите тренера' }]}>
             <Select onKeyDown={stopPopupEscape} showSearch optionFilterProp="label" loading={catalogs.loading} placeholder="Выберите тренера" notFoundContent="Активных тренеров нет"
@@ -193,7 +202,7 @@ export function PendingLeads({ leads, loading, onProcessed }: {
           </Form.Item>
           <Form.Item name={['lesson', 'horseId']} label="Лошадь" rules={[{ required: true, message: 'Выберите лошадь' }]}>
             <Select onKeyDown={stopPopupEscape} showSearch optionFilterProp="label" loading={catalogs.loading || availability.loading} placeholder="Выберите лошадь" notFoundContent="Доступных лошадей нет"
-              options={catalogs.horses.map(row => ({ value: row.id, label: row.name, disabled: !from || horseBlocked(row.id) }))} />
+              options={serviceHorses.map(row => ({ value: row.id, label: row.name, disabled: !from || horseBlocked(row.id) }))} />
           </Form.Item>
           {lesson?.horseId && !availability.loading && availability.data && horseBlocked(lesson.horseId) && <Alert type="warning" showIcon message="Лошадь недоступна или будет превышена её дневная нагрузка. Измените время или выберите другую лошадь." />}
           {availability.error && <Alert type="error" showIcon message={availability.error} action={<Button onClick={() => setRevision(value => value + 1)}>Проверить снова</Button>} />}

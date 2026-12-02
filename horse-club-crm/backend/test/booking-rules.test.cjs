@@ -27,6 +27,19 @@ function fixture({ horse = {}, client = {}, arena = {}, trainer = {}, bookings =
 }
 const failure = code => error => error.getStatus() === 409 && error.getResponse().code === code;
 
+test('a pony service accepts only ponies and preserves work restrictions', async () => {
+  for (const animalType of ['HORSE', 'PONY']) {
+    const { tx, input } = fixture({ horse: { animalType } });
+    await rules.validate(tx, input);
+    input.participants[0].requiredAnimalType = 'PONY';
+    if (animalType === 'PONY') await rules.validate(tx, input);
+    else await assert.rejects(rules.validate(tx, input), failure('HORSE_TYPE_MISMATCH'));
+  }
+  const { tx, input } = fixture({ horse: { animalType: 'PONY', healthStatus: 'QUARANTINE' } });
+  input.participants[0].requiredAnimalType = 'PONY';
+  await assert.rejects(rules.validate(tx, input), error => error.getStatus() === 400);
+});
+
 test('shared availability enforces the lower legacy minute limit for standalone reservations too', async () => {
   const f = fixture({ horse: { maxDailyMinutes: 20, maxDailyWorkloadMinutes: 120 } });
   await assert.rejects(rules.validate(f.tx, f.input), error => failure('HORSE_OVERLOADED')(error) && error.getResponse().details.limitMinutes === 20);

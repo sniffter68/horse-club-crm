@@ -17,7 +17,10 @@ export interface Client extends Omit<ClientValues, 'phone' | 'preferences' | 'me
   vkUserId?: string | null;
   id: string; createdAt: string; phone: string | null; preferences: string | null; medicalNotes?: string | null;
 }
+export type HorseAnimalType = 'HORSE' | 'PONY'
+
 export interface HorseValues extends PublicationValues {
+  animalType?: HorseAnimalType;
   allowIndividual?: boolean; allowGroup?: boolean; allowWalk?: boolean; allowSpecial?: boolean;
   status?: 'active' | 'rest' | 'sick' | 'quarantine';
   coat?: string | null; ownerType?: 'club' | 'private'; ownerId?: string | null;

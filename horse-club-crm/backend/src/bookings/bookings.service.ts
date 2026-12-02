@@ -17,6 +17,7 @@ import type { CreateBookingDto } from './dto/create-booking.dto';
 import { queueTrainingConfirmation } from '../vk-bot/vk-training-notifications';
 import type { AuthUser } from '../auth/auth.types';
 import { assertHorseReplacement, defaultRolePermissions } from '../auth/role-access';
+import { requiredHorseAnimalType } from '../services/pony-service';
 import { defaultModuleAccess } from '../settings/module-access.service';
 
 const trainingTypes: Record<BookingServiceType, string> = {
@@ -59,7 +60,7 @@ export class BookingsService {
   }
 
   private async replacementInput(tx: Prisma.TransactionClient, id: string, horseId: string, actor: AuthUser) {
-    const booking = await tx.booking.findUnique({ where: { id }, include: { lesson: { include: { bookings: true } } } });
+    const booking = await tx.booking.findUnique({ where: { id }, include: { lesson: { include: { bookings: true, service: { select: { name: true, title: true } } } } } });
     if (!booking) throw new NotFoundException('Бронирование не найдено');
     const lesson = booking.lesson;
     await this.authorizeReplacement(tx, actor, lesson?.trainerId ?? booking.trainerId);
@@ -71,9 +72,10 @@ export class BookingsService {
     if (lesson?.bookings.some(row => row.id !== id && row.horseId === horseId)) {
       throw new BookingValidationError('HORSE_REST_VIOLATION', 'Лошадь уже назначена другому участнику занятия');
     }
+    const requiredAnimalType = requiredHorseAnimalType(lesson?.service);
     // Validate the changed participant; other riders may also need a replacement.
     return { trainerId: lesson?.trainerId ?? booking.trainerId!, arenaId: lesson ? lesson.arenaId : booking.arenaId,
-      participants: [{ clientId: booking.clientId, horseId }], start, end, excludeBookingId: id,
+      participants: [{ clientId: booking.clientId, horseId, ...(requiredAnimalType ? { requiredAnimalType } : {}) }], start, end, excludeBookingId: id,
       excludeLessonId: lesson?.id, existingRiders: lesson ? lesson.bookings.length - 1 : 0, requireRiderWeight: true };
   }
 
@@ -81,8 +83,8 @@ export class BookingsService {
     return this.prisma.$transaction(async tx => {
       const booking = await tx.booking.findUnique({ where: { id } });
       if (!booking) throw new NotFoundException('Бронирование не найдено');
-      await this.replacementInput(tx, id, booking.horseId ?? '', actor);
-      const horses = await tx.horse.findMany({ where: { deletedAt: null, status: 'active', isUnavailable: false, id: { not: booking.horseId ?? undefined } }, orderBy: { name: 'asc' } });
+      const { participants: [participant] } = await this.replacementInput(tx, id, booking.horseId ?? '', actor);
+      const horses = await tx.horse.findMany({ where: { deletedAt: null, status: 'active', isUnavailable: false, animalType: participant.requiredAnimalType, id: { not: booking.horseId ?? undefined } }, orderBy: { name: 'asc' } });
       const available: typeof horses = [];
       // Check the record even when no active alternatives exist.
       for (const horse of horses) {
@@ -244,7 +246,7 @@ export class BookingsService {
       const service = query.serviceId ? await tx.service.findUnique({ where: { id: query.serviceId } }) : null;
       if (query.serviceId && !service) throw new NotFoundException('Услуга не найдена');
       const direction = service ? resolveServiceDirection(service) : requestedDirection;
-      const horses = await tx.horse.findMany({ where: { deletedAt: null } });
+      const horses = await tx.horse.findMany({ where: { deletedAt: null, animalType: requiredHorseAnimalType(service) } });
       const arenas = await tx.arena.findMany();
       const direct = await tx.booking.findMany({ where: { lessonId: null, status: { in: ['scheduled', 'completed'] }, startTime: { lt: windowEnd }, endTime: { gt: windowStart },
         ...(query.excludeBookingId ? { id: { not: query.excludeBookingId } } : {}) } });

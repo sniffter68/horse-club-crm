@@ -11,6 +11,7 @@ import { entryDrawerTheme } from '../../components/entryDrawerTheme'
 import { useQuickBookingPermissions } from './useQuickBookingPermissions'
 import { bookingZone, defaultQuickService, quickHorseReason, quickOverlaps, quickRequest, quickSlots, type QuickClient, type QuickContext } from './quickTrainerBooking'
 import './quick-trainer-booking.css'
+import { isPonyService } from '../horses/animalType'
 
 const steps = ['Дата', 'Время', 'Клиент', 'Лошадь']
 const failureText = (cause: unknown) => cause instanceof Error ? cause.message : toHttpError(cause).message
@@ -57,7 +58,9 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
   const start = `${date}T${time || '09:00'}:00+03:00`
   const overlaps = context?.entries.filter(row => quickOverlaps(row, start, duration)) ?? []
   const arenaId = context?.arenas.find(arena => !overlaps.some(row => row.arenaId === arena.id))?.id
-  const selectedHorse = context?.horses.find(row => row.id === horseId)
+  const ponyOnly = isPonyService(service)
+  const serviceHorses = context?.horses.filter(horse => !ponyOnly || horse.animalType === 'PONY')
+  const selectedHorse = serviceHorses?.find(row => row.id === horseId)
   const horseReason = horseId ? selectedHorse && context ? quickHorseReason(selectedHorse, context.entries, start, duration) : 'Недоступна' : undefined
 
   useEffect(() => {
@@ -134,7 +137,7 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
       {searching ? <Spin aria-label="Поиск клиентов" /> : !searchError && <div className="quick-booking-cards">{clients.map(row => <Button key={row.id} aria-pressed={client?.id === row.id} onClick={() => { setClient(row); setStep(3) }}><strong>{row.name}</strong><span>{row.phone}</span></Button>)}{!clients.length && <Empty description="Клиенты не найдены. Создайте нового клиента." />}</div>}</>}
     {step === 3 && <><p>{service?.title || service?.name} · {duration} мин. · {context?.arenas.find(row => row.id === arenaId)?.name || 'Манеж назначим позже'}</p><div className="quick-booking-cards">
       <Button aria-pressed={horseChosen && !horseId} type={horseChosen && !horseId ? 'primary' : 'default'} onClick={() => { setHorseId(undefined); setHorseChosen(true) }}>Без лошади (назначить позже)</Button>
-      {context?.horses.map(horse => { const reason = quickHorseReason(horse, context.entries, start, duration)
+      {context && serviceHorses?.map(horse => { const reason = quickHorseReason(horse, context.entries, start, duration)
         return <Button key={horse.id} disabled={Boolean(reason) || loading} aria-pressed={horseId === horse.id} type={horseId === horse.id ? 'primary' : 'default'} onClick={() => { setHorseId(horse.id); setHorseChosen(true) }}><strong>{horse.name}</strong><span>{horse.usedMinutes} / {horse.maxDailyMinutes} мин.</span><Tag className={`crm-tag crm-tag--${reason ? 'warning' : 'success'}`}>{reason || 'Доступна'}</Tag></Button>
       })}</div>{horseReason && <Alert type="warning" message="Лошадь больше недоступна. Выберите другую или назначьте позже." />}</>}
   </Drawer></ConfigProvider>

@@ -1,5 +1,6 @@
 import { getMediaUrl } from '../../apiUrl'
 import { horseServiceSettings } from './serviceAvailability'
+import { horseAnimalTypeLabels } from './animalType'
 import { ProfileHeader, ProfileSection, ProfileFields } from '../cards/ProfileDetails'
 import { Link, useSearchParams } from 'react-router-dom'
 import { isUuid } from '../../uuid'
@@ -53,6 +54,7 @@ export function HorseList() {
         </Space></ProfileSection>
         {horse.deletedAt && <Alert type="info" showIcon message="Лошадь в архиве" description="История занятий, постоя и ветеринарные записи сохранены. Назначение на занятия недоступно." />}
         <ProfileSection title="Основная информация"><ProfileFields items={[
+          { label: 'Тип животного', value: <Tag className="crm-tag">{horseAnimalTypeLabels[horse.animalType ?? 'HORSE']}</Tag> },
           { label: 'Пол', value: horse.sex ? sexes[horse.sex] : 'Не указан' },
           { label: 'Порода', value: horse.breed || 'Не указана' },
           { label: 'Масть', value: horse.coat || 'Не указана' },

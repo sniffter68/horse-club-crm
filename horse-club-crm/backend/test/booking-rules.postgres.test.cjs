@@ -84,6 +84,28 @@ test('PostgreSQL booking rules, rollback, HTTP contract and concurrent triad wri
       const rejected = result.find(r => r.status === 'rejected').reason;
       assert.ok(hasCode('HORSE_BUSY')(rejected));
     });
+    await t.test('pony lessons enforce the stored type on creation, availability, and replacement', async () => {
+      const { clientId, trainerId, horseId, startTime, endTime } = await resources();
+      const pony = await p.horse.create({ data: { name: 'Pony QA', animalType: 'PONY' } });
+      ids.horses.push(pony.id);
+      const ponyService = await p.service.create({ data: { name: 'Прогулка на пони', title: 'Детская прогулка', durationMinutes: 30 } });
+      ids.services.push(ponyService.id);
+      const lessons = new LessonsService(p, {}, rules);
+      const dto = { clientId, trainerId, horseId, startTime, serviceId: ponyService.id };
+      const actor = { id: randomUUID(), role: 'ADMIN' };
+
+      assert.equal((await p.horse.findUniqueOrThrow({ where: { id: horseId } })).animalType, 'HORSE');
+      await assert.rejects(lessons.createLesson(dto), hasCode('HORSE_TYPE_MISMATCH'));
+      const availability = await service.availability({ from: startTime, to: endTime, serviceId: ponyService.id });
+      assert.ok(availability.horseWorkloads.some(row => row.horseId === pony.id));
+      assert.ok(!availability.horseWorkloads.some(row => row.horseId === horseId));
+
+      const lesson = await lessons.createLesson({ ...dto, horseId: pony.id });
+      assert.equal(lesson.bookings[0].horse.animalType, 'PONY');
+      assert.ok(!(await service.availableHorses(lesson.bookings[0].id, actor)).some(row => row.id === horseId));
+      await assert.rejects(service.replaceHorse(lesson.bookings[0].id, horseId, undefined, actor), hasCode('HORSE_TYPE_MISMATCH'));
+      await assert.rejects(lessons.rescheduleLesson(lesson.id, startTime, 30, undefined, undefined, undefined, { horseId }), hasCode('HORSE_TYPE_MISMATCH'));
+    });
     await t.test('legacy reschedule uses real dates, respects new bookings and rolls back conflicts', async () => {
       const dto = await resources();
       const legacyService = await p.service.create({ data: { name: 'Rules QA', durationMinutes: 30, maxCapacity: 1 } }); ids.services.push(legacyService.id);

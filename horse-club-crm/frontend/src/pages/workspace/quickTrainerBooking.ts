@@ -1,13 +1,14 @@
 import { DateTime } from 'luxon'
 import { API_URL, httpClient } from '../../httpClient'
 import { tmaRequest } from '../../tma/api'
+import type { HorseAnimalType } from '../catalogs/types'
 
 export const bookingZone = 'Europe/Moscow'
 export interface QuickClient { id: string; name: string; phone: string | null }
 export interface QuickService { id: string; name: string; title?: string; durationMinutes: number; allowMembership: boolean }
 export interface QuickPermissions { lessonCreateOwn: boolean; lessonCreateAny: boolean }
 export interface QuickEntry { startTime: string; endTime: string; trainerId: string; arenaId: string | null; horseIds: string[] }
-export interface QuickHorse { id: string; name: string; status: string; healthStatus: string; isUnavailable: boolean; maxDailyMinutes: number; usedMinutes: number }
+export interface QuickHorse { id: string; name: string; animalType?: HorseAnimalType; status: string; healthStatus: string; isUnavailable: boolean; maxDailyMinutes: number; usedMinutes: number }
 export interface QuickContext {
   permissions: QuickPermissions
   services: QuickService[]

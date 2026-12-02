@@ -5,6 +5,7 @@ import { JwtService } from '@nestjs/jwt';
 import { DateTime } from 'luxon';
 import type { AuthUser } from '../../auth/auth.types';
 import { BookingsService } from '../../bookings/bookings.service';
+import { requiredHorseAnimalType } from '../../services/pony-service';
 import { LessonsService } from '../../lessons/lessons.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ModuleAccessService } from '../../settings/module-access.service';
@@ -124,6 +125,7 @@ export class TrainerTmaService {
           client: { select: { name: true, firstName: true, lastName: true } }, horse: { select: { id: true, name: true } } } } } });
     return lessons.map(lesson => ({ id: lesson.id, startTime: lesson.startTime, endTime: lesson.endTime, status: lesson.status,
       serviceName: lesson.service.title || lesson.service.name,
+      requiredHorseAnimalType: requiredHorseAnimalType(lesson.service),
       trainerName: lesson.trainer?.name || lesson.trainer?.fullName || '',
       clientName: lesson.bookings.map(b => b.client.name || `${b.client.firstName} ${b.client.lastName}`).join(', '),
       horseId: lesson.bookings.length === 1 ? lesson.bookings[0].horse?.id ?? null : null,
@@ -157,7 +159,7 @@ export class TrainerTmaService {
 
   horses() {
     return this.prisma.horse.findMany({ where: { deletedAt: null, status: 'active', healthStatus: 'HEALTHY', isUnavailable: false },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, name: true } });
+      orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, name: true, animalType: true } });
   }
 
   reschedule(actor: TrainerTmaActor, id: string, dto: import('./trainer-tma.dto').TrainerTmaRescheduleDto) {

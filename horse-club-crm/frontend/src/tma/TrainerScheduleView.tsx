@@ -102,7 +102,10 @@ function TrainerSchedule({ session, onExpired, all = false, date, onDateChange: 
     if (!sheetOpen || sheet?.kind !== 'horse') return
     const controller = new AbortController()
     void tmaRequest<TmaHorse[]>('horses', session.access_token, { signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) setHorses(value) })
+      .then(value => {
+        const required = sheet.lesson.requiredHorseAnimalType
+        if (!controller.signal.aborted) setHorses(required ? value.filter(horse => horse.animalType === required) : value)
+      })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return
         if (failure instanceof TmaApiError && failure.status === 401) onExpired()

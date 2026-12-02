@@ -30,7 +30,7 @@ for (const mode of ['light', 'dark']) for (const width of [390, 1440]) {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     let row = { id, name: 'Валдай', status: 'active', ownerType: 'club', isUnavailable: false,
-      maxDailyMinutes: 120, minRestMinutes: 45, maxRiderWeight: 85, order: 0,
+      maxDailyMinutes: 120, minRestMinutes: 45, maxRiderWeight: 85, order: 0, animalType: 'HORSE',
       allowIndividual: true, allowGroup: false, allowWalk: true, allowSpecial: true,
       boardingContracts: [], healthLogs: [], bookings: [] }
     let fail = true
@@ -41,6 +41,7 @@ for (const mode of ['light', 'dark']) for (const width of [390, 1440]) {
         const body = route.request().postDataJSON() as Record<string, unknown>
         expect(body.allowWalk).toBe(false)
         expect(body.allowGroup).toBe(true)
+        expect(body.animalType).toBe('PONY')
         row = { ...row, ...body }
       }
       return route.fulfill({ json: row })
@@ -52,6 +53,12 @@ for (const mode of ['light', 'dark']) for (const width of [390, 1440]) {
     await expect(card.getByText('Прогулки и выезды', { exact: true })).toBeVisible()
     await card.getByRole('button', { name: 'Редактировать', exact: true }).click()
     const drawer = page.getByRole('dialog', { name: 'Редактирование лошади', exact: true })
+    const horseType = drawer.getByRole('radio', { name: 'Лошадь', exact: true })
+    const ponyType = drawer.getByRole('radio', { name: 'Пони', exact: true })
+    await expect(horseType).toBeChecked()
+    await drawer.getByText('Пони', { exact: true }).click()
+    await expect(ponyType).toBeChecked()
+    await expect(horseType).not.toBeChecked()
     const walk = drawer.getByRole('switch', { name: 'Прогулки и выезды', exact: true })
     const group = drawer.getByRole('switch', { name: 'Групповые занятия', exact: true })
     await expect(walk).toBeChecked()
@@ -74,9 +81,11 @@ for (const mode of ['light', 'dark']) for (const width of [390, 1440]) {
     await page.screenshot({ path: testInfo.outputPath(`toggles-${mode}-${width}.png`), animations: 'disabled' })
     await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
     await expect(drawer).toBeVisible()
+    await expect(ponyType).toBeChecked()
     await expect(walk).not.toBeChecked()
     await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
     await expect(drawer).toBeHidden()
+    await expect(card.getByText('Пони', { exact: true })).toBeVisible()
     await expect(card.getByText('Прогулки и выезды', { exact: true })).toHaveCount(0)
     await expect(card.getByText('Групповые занятия', { exact: true })).toBeVisible()
     expect(errors).toEqual([])

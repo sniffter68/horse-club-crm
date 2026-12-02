@@ -72,12 +72,14 @@ test('horse HTTP create/update/list/detail round trip retains flags and validate
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   await app.init();
   try {
-    await request(app.getHttpServer()).post('/horses').send({ name: 'Test', ...flags }).expect(201);
-    await request(app.getHttpServer()).patch(`/horses/${id}`).send({ allowSpecial: false }).expect(200);
+    await request(app.getHttpServer()).post('/horses').send({ name: 'Test', animalType: 'HORSE', ...flags }).expect(201);
+    await request(app.getHttpServer()).patch(`/horses/${id}`).send({ allowSpecial: false, animalType: 'PONY' }).expect(200);
+    await request(app.getHttpServer()).patch(`/horses/${id}`).send({ animalType: 'UNKNOWN' }).expect(400);
     await request(app.getHttpServer()).patch(`/horses/${id}`).send({ allowGroup: 'false' }).expect(400);
     const list = await request(app.getHttpServer()).get('/horses').expect(200);
     const detail = await request(app.getHttpServer()).get(`/horses/${id}`).expect(200);
     for (const response of [list.body[0], detail.body]) {
+      assert.equal(response.animalType, 'PONY');
       for (const [key, value] of Object.entries({ ...flags, allowSpecial: false })) assert.equal(response[key], value);
     }
   } finally { await app.close(); }
