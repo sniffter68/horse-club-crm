@@ -40,7 +40,7 @@ const legacyStatuses: Record<string, string> = { scheduled: 'Запланиро�
 function DueTag({ record }: { record: VetRecord }) {
   if (!record.nextDueDate) return <span>—</span>
   const { text, color } = dueLabels[record.dueStatus ?? 'current']
-  return <Space direction="vertical" size={0}>
+  return <Space direction="vertical" size={0} className="vet-record-due">
     <Tag className={`crm-tag crm-tag--${color}`}>{dateOnly(record.nextDueDate)} · {text}</Tag>
     {record.reminderAt && record.dueStatus === 'current' && <Typography.Text type="secondary">Напоминание с {dateOnly(record.reminderAt)}</Typography.Text>}
   </Space>
@@ -147,9 +147,10 @@ export function VetRecordsJournal({ horseId, scope = 'horse' }: { horseId?: stri
           </Tag></div>}
         </> },
         { title: 'Процедура / препарат', key: 'title', render: (_, r) => procedure(r) },
-        { title: 'Следующий срок', key: 'due', render: (_, r) => <DueTag record={r} /> }, { title: 'Специалист', dataIndex: 'specialist' },
+        { title: 'Следующий срок', key: 'due', width: 216, render: (_, r) => <DueTag record={r} /> },
+        { title: 'Специалист', dataIndex: 'specialist', width: 180 },
         { title: 'Документ', key: 'document', render: (_, r) => document(r) },
-        { title: 'Действия', key: 'actions', render: (_, r) => actions(r) },
+        { title: 'Действия', key: 'actions', width: 216, render: (_, r) => actions(r) },
       ]} />}
     </StableListState>
     {editor && <VetRecordForm horseId={horseId} record={editor === 'new' ? undefined : editor} onClose={() => setEditor(undefined)}

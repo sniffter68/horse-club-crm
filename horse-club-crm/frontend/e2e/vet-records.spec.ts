@@ -19,6 +19,56 @@ test.beforeEach(async ({ page }) => {
   await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: { horse: { ...horse, vetRecords: [seed], vetEvents: [], healthLogs: [] }, generatedAt: '2026-10-18T09:00Z' } }))
 })
 
+const scheduledRecord = {
+  ...seed,
+  specialist: 'Александрова-Константинопольская Алла Викторовна',
+  nextDueDate: '2027-11-18T09:00Z',
+  dueStatus: 'current',
+}
+
+for (const width of [320, 1024, 1440]) {
+  test(`vet record deadlines and actions fit at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.route('**/api/vet/records?*', route => route.fulfill({ json: { data: [scheduledRecord], total: 1 } }))
+    await page.goto('/vet')
+
+    const journal = page.getByRole('region', { name: 'Ветзаписи' })
+    const deadline = journal.getByText('18.11.2027 · Запланировано', { exact: true })
+    const specialist = journal.getByText(scheduledRecord.specialist, { exact: true })
+    const edit = journal.getByRole('button', { name: 'Редактировать', exact: true })
+    await expect(deadline).toBeVisible()
+    await expect(specialist).toBeVisible()
+
+    for (const value of [deadline, specialist]) {
+      expect(await value.evaluate(element => {
+        const cell = element.closest('td, .responsive-record-value')
+        if (!cell) return false
+        const text = document.createRange()
+        text.selectNodeContents(element)
+        const bounds = cell.getBoundingClientRect()
+        return Array.from(text.getClientRects()).every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1)
+      })).toBe(true)
+    }
+
+    if (width === 320) {
+      await edit.scrollIntoViewIfNeeded()
+    } else {
+      const scroll = journal.locator('.ant-table-content')
+      await scroll.scrollIntoViewIfNeeded()
+      if (width === 1024) {
+        expect(await scroll.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+      }
+      await scroll.evaluate(element => { element.scrollLeft = element.scrollWidth })
+    }
+    for (const name of ['Редактировать', 'Здоровье', 'Удалить']) {
+      await expect(journal.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 })
+    }
+
+    await edit.click()
+    await expect(page.getByRole('dialog', { name: 'Редактировать ветзапись' })).toBeVisible()
+  })
+}
+
 test('create and edit a template, then override its values in a veterinary record', async ({ page }) => {
   const templateId = '90000000-0000-4000-8000-000000000004'
   const title = 'Осмотр после въезда'
