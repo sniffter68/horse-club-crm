@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import { IsArray, ArrayMinSize, ArrayMaxSize, ArrayUnique, IsEnum, IsIn, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, IsUrl, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { PartialType, PickType } from '@nestjs/swagger';
 import { HorseHealthStatus, VetRecordType } from '@prisma/client';
+import { VetProcedureDto } from './vet-template.dto';
 
 const empty = ({ value }: { value: unknown }) => value === '' ? undefined : value;
 export class VetRecordQueryDto {
@@ -14,10 +15,13 @@ export class VetRecordQueryDto {
   @Transform(({ obj, key, value }) => obj[key] === '' ? undefined : value) @Type(() => Number) @IsOptional() @IsInt() @Min(1) @Max(100) limit = 20;
 }
 export class VetSummaryQueryDto extends PickType(VetRecordQueryDto, ['horseId'] as const) {}
-export class CreateVetRecordDto {
+export class CreateVetRecordDto extends VetProcedureDto {
   @IsUUID() horseId!: string;
-  @Transform(empty) @IsEnum(VetRecordType) type!: VetRecordType;
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value) @IsString() @MinLength(1) @MaxLength(250) title!: string;
+  @Transform(empty) @ValidateIf((dto: VetProcedureDto, value: unknown) => !dto.templateId || value !== undefined)
+  @IsEnum(VetRecordType) type?: VetRecordType;
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @ValidateIf((dto: VetProcedureDto, value: unknown) => !dto.templateId || value !== undefined)
+  @IsString() @MinLength(1) @MaxLength(250) title?: string;
   @IsISO8601({ strict: true }) performedAt!: string;
   @IsOptional() @IsISO8601({ strict: true }) nextDueDate?: string | null;
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value) @IsString() @MinLength(1) @MaxLength(200) specialist!: string;

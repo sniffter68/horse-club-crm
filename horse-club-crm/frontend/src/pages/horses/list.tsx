@@ -12,7 +12,7 @@ import { TableCellText } from '../../components/ConfigurableTable'
 import { money } from '../catalogs/format'
 import { CatalogList } from '../catalogs/shared'
 import type { Horse, HorseDetails } from '../catalogs/types'
-import { dateTime, personName } from '../cards/format'
+import { dateOnly, dateTime, personName } from '../cards/format'
 import { CardLink, DetailsModal } from '../cards/shared'
 import { QuickBoardingActions } from '../boarding-contracts/quick'
 import { HorseFeeding } from './feeding'
@@ -24,6 +24,14 @@ import { horseStatuses } from '../stable/types'
 import { HorseIssues } from '../schedule/HorseIssues'
 import { useRoleAccess } from '../../access'
 import { sexes } from '../stalls/mapTypes'
+
+function HorseStatusTag({ horse }: { horse: Horse }) {
+  const quarantine = horse.status === 'quarantine' || horse.healthStatus === 'QUARANTINE'
+  return <Tag className={`crm-tag crm-tag--${quarantine || horse.status === 'sick' ? 'danger' : horse.isUnavailable ? 'warning' : 'success'}`}>
+    {quarantine ? 'Карантин' : horse.status ? horseStatuses[horse.status] : horse.isUnavailable ? 'Недоступна' : 'Доступна'}
+    {quarantine && horse.quarantineUntil && ` до ${dateOnly(horse.quarantineUntil)}`}
+  </Tag>
+}
 
 export function HorseList() {
   const { canManage } = useCatalogPermissions()
@@ -41,11 +49,11 @@ export function HorseList() {
       { key: 'maxDailyMinutes', align: 'right', width: 115, dataIndex: 'maxDailyMinutes', title: 'Лимит нагрузки, мин/день', sorter: true },
       { key: 'minRestMinutes', align: 'right', width: 115, dataIndex: 'minRestMinutes', title: 'Минимальный отдых, мин', sorter: true },
       { key: 'isUnavailable', align: 'center', width: 130, dataIndex: 'isUnavailable', title: 'Статус', sorter: true,
-        render: (value: boolean, horse) => horse.deletedAt ? <Tag>В архиве</Tag> : <Tag color={value ? 'red' : 'green'}>{value ? 'Недоступна' : 'Доступна'}</Tag> },
+        render: (_, horse) => horse.deletedAt ? <Tag>В архиве</Tag> : <HorseStatusTag horse={horse} /> },
     ]} />
     <DetailsModal<HorseDetails> resource="horses" id={selectedId} title="Карточка лошади" onClose={() => setSelectedId(undefined)} width={960}
       header={horse => <ProfileHeader title="Карточка лошади" name={horse.name}
-        badges={horse.deletedAt ? <Tag>Лошадь в архиве</Tag> : <Tag className={`crm-tag crm-tag--${horse.status === 'sick' || horse.status === 'quarantine' ? 'danger' : horse.isUnavailable ? 'warning' : 'success'}`}>{horse.status ? horseStatuses[horse.status] : horse.isUnavailable ? 'Недоступна' : 'Доступна'}</Tag>}
+        badges={horse.deletedAt ? <Tag>Лошадь в архиве</Tag> : <HorseStatusTag horse={horse} />}
         actions={!horse.deletedAt && <><CatalogEditAction resource="horses" id={horse.id}><HorseForm action="edit" /></CatalogEditAction>{canManage && <HorseStatusEditor horse={horse} cardAction />}</>} />} >
       {(horse, ready) => <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <ProfileSection title="Доступность для занятий"><Space wrap>

@@ -1113,6 +1113,19 @@ enum VetRecordType {
   TEETH_FLOATING
 }
 
+model VetProcedureTemplate {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title String @db.VarChar(250)
+  type VetRecordType
+  intervalDays Int?
+  reminderDays Int?
+  autoSchedule Boolean @default(true)
+  quarantineDays Int?
+  archived Boolean @default(false)
+  records VetRecord[]
+  events VetEvent[]
+}
+
 model VetRecord {
   id String @id @default(uuid()) @db.Uuid
   horseId String @db.Uuid
@@ -1121,6 +1134,12 @@ model VetRecord {
   title String
   performedAt DateTime @db.Timestamptz(6)
   nextDueDate DateTime? @db.Timestamptz(6)
+  templateId String? @db.Uuid
+  template VetProcedureTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  intervalDays Int?
+  reminderDays Int?
+  autoSchedule Boolean @default(true)
+  quarantineDays Int?
   specialist String
   medication String?
   notes String?
@@ -1135,6 +1154,7 @@ model VetRecord {
   @@index([type, performedAt])
   @@index([nextDueDate])
   @@index([createdById])
+  @@index([templateId])
 }
 
 enum VetEventType {
@@ -1161,6 +1181,15 @@ model VetEvent {
   type VetEventType
   eventDate DateTime @db.Timestamptz(6)
   nextDueDate DateTime? @db.Timestamptz(6)
+  skipNextDate Boolean @default(false)
+  templateId String? @db.Uuid
+  template VetProcedureTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  procedureTitle String? @db.VarChar(250)
+  intervalDays Int?
+  reminderDays Int?
+  autoSchedule Boolean @default(true)
+  quarantineDays Int?
+  reminderAt DateTime? @db.Timestamptz(6)
   performedBy String?
   notes String?
   status VetEventStatus @default(scheduled)
@@ -1176,6 +1205,8 @@ model VetEvent {
 
   @@index([status, eventDate])
   @@index([horseId, eventDate])
+  @@index([templateId])
+  @@index([reminderAt])
 }
 
 // Monetary revenue journal is separate from the mixed RUB/lesson client ledger.

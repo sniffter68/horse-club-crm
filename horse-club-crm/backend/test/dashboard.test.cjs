@@ -12,7 +12,7 @@ const { RolesGuard } = require('../dist/auth/guards/roles.guard');
 function fixture(overrides = {}) {
   const calls = [];
   const modules = ['SCHEDULE', 'STABLES', 'CASHBOX', 'VETERINARY', 'STAFF_PAYROLL'];
-  const access = { forRole: async role => modules.map(module => ({ module, isEnabled: true, accessLevel: 'FULL', ...overrides[module] })) };
+  const access = { forRole: async () => modules.map(module => ({ module, isEnabled: true, accessLevel: 'FULL', ...overrides[module] })) };
   const record = (model, method, result) => async args => { calls.push({ model, method, args }); return typeof result === 'function' ? result(args) : result; };
   const money = amount => new Prisma.Decimal(amount);
   const prisma = {
@@ -61,7 +61,8 @@ test('Moscow midnight and the full calendar day drive all daily aggregates, rega
     assert.equal(shift.startedAt.lte.toISOString(), instant);
     assert.equal(shift.staff.isActive, true);
     const vet = calls.find(row => row.model === 'vetEvent').args.where;
-    assert.equal(vet.eventDate.lt.toISOString(), end);
+    assert.equal(vet.OR[0].eventDate.lt.toISOString(), end);
+    assert.equal(vet.OR[1].reminderAt.lte.toISOString(), instant);
     assert.deepEqual(vet.status.in, ['scheduled', 'overdue']);
   }
 });

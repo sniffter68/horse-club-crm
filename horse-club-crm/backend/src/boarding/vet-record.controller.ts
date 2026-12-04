@@ -9,6 +9,7 @@ import { RequirePermission, RoleAccessGuard } from '../auth/role-access.guard';
 import { AuthUser } from '../auth/auth.types';
 import { BatchVetRecordDto, CreateVetRecordDto, HorseHealthDto, UpdateVetRecordDto, VetRecordQueryDto, VetSummaryQueryDto } from './vet-record.dto';
 import { VetRecordService } from './vet-record.service';
+import { VetTemplateDto } from './vet-template.dto';
 
 @ApiTags('Veterinary records') @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, ModuleAccessGuard, RolesGuard, RoleAccessGuard) @RequirePermission('healthRead')
@@ -16,6 +17,11 @@ import { VetRecordService } from './vet-record.service';
 @Controller('vet')
 export class VetRecordController {
   constructor(private readonly service: VetRecordService) {}
+  @Get('templates') templates() { return this.service.templates(); }
+  @Post('templates') @Roles(Role.ADMIN, Role.MANAGER) @RequirePermission('healthWrite')
+  createTemplate(@Body() dto: VetTemplateDto) { return this.service.saveTemplate(dto); }
+  @Patch('templates/:id') @Roles(Role.ADMIN, Role.MANAGER) @RequirePermission('healthWrite')
+  updateTemplate(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: VetTemplateDto) { return this.service.saveTemplate(dto, id); }
   @Get('records') list(@Query() query: VetRecordQueryDto) { return this.service.list(query); }
   @Post('records') @Roles(Role.ADMIN, Role.MANAGER) @RequirePermission('healthWrite')
   create(@Body() dto: CreateVetRecordDto, @Req() req: { user: AuthUser }) { return this.service.create(dto, req.user.id); }

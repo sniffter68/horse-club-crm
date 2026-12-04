@@ -9,10 +9,31 @@ const { VetRecordService, nextVetDate, vetDueStatus } = require('../dist/boardin
 const { CreateVetRecordDto, BatchVetRecordDto, VetRecordQueryDto } = require('../dist/boarding/vet-record.dto');
 const { VetRecordController } = require('../dist/boarding/vet-record.controller');
 const { JwtAuthGuard } = require('../dist/auth/guards/jwt-auth.guard');
+const { procedureNextDate, procedureReminderAt, resolveVetProcedure } = require('../dist/boarding/vet-procedure');
+const { VetTemplateDto } = require('../dist/boarding/vet-template.dto');
 const { RolesGuard } = require('../dist/auth/guards/roles.guard');
 const { RoleAccessGuard } = require('../dist/auth/role-access.guard');
 const id = '00000000-0000-4000-8000-000000000001';
 const dto = { horseId: id, type: 'FARRIER', title: 'Плановая расчистка', performedAt: '2026-01-01', specialist: 'Коваль' };
+
+test('template validation, saved defaults, explicit overrides and Moscow reminder date', async () => {
+  const template = { id, title: 'Осмотр', type: 'EXAMINATION', intervalDays: 30, reminderDays: 5, quarantineDays: 3, autoSchedule: true, archived: false };
+  const tx = { vetProcedureTemplate: { findUnique: async () => template } };
+  const selection = { templateId: id, horseId: id, performedAt: dto.performedAt, specialist: dto.specialist };
+  assert.deepEqual(await validate(plainToInstance(CreateVetRecordDto, selection)), []);
+  for (const bad of [{ intervalDays: 0 }, { reminderDays: -1 }, { autoSchedule: null }, { autoSchedule: 'false' }, { archived: 'false' }, { quarantineDays: 1.5 }]) {
+    assert.ok((await validate(plainToInstance(VetTemplateDto, { ...template, ...bad }, { enableImplicitConversion: true }))).length);
+  }
+  const { settings } = await resolveVetProcedure(tx, { templateId: id, reminderDays: 0, quarantineDays: null, autoSchedule: false });
+  assert.deepEqual(settings, { templateId: id, intervalDays: 30, reminderDays: 0, quarantineDays: null, autoSchedule: false });
+  const due = procedureNextDate(new Date('2026-01-01T22:30:00Z'), undefined, settings.intervalDays, null);
+  assert.equal(due.toISOString(), '2026-01-31T22:30:00.000Z');
+  assert.equal(procedureReminderAt(due, 5).toISOString(), '2026-01-26T21:00:00.000Z');
+  assert.equal(procedureNextDate(new Date(), null, 30, null), null);
+  template.archived = true;
+  await assert.rejects(resolveVetProcedure(tx, { templateId: id }), e => e.getStatus() === 404);
+  assert.deepEqual((await resolveVetProcedure(tx, {}, settings)).settings, settings);
+});
 
 test('vet DTO validates every procedure, rejects invalid values and normalizes blank query parameters', async () => {
   for (const type of ['VACCINATION', 'DEWORMING', 'BLOOD_TEST', 'FARRIER', 'EXAMINATION', 'TREATMENT', 'DENTAL', 'CASTRATION', 'TEETH_FLOATING']) {
@@ -102,14 +123,17 @@ test('batch locks all horses before writes and rejects unsupported procedures; h
   const healthy = await service.health(id, { healthStatus: 'HEALTHY' }); assert.equal(healthy.status, 'active'); assert.equal(healthy.quarantineUntil, null);
 });
 test('HTTP RBAC allows trainer reads but prevents trainer writes and manager deletion, even with healthWrite enabled', async () => {
-  const service = { list: async () => ({ data: [], total: 0 }), summary: async () => ({}), passport: async () => ({}), create: async d => d, update: async () => ({}), remove: async () => ({}), health: async () => ({}) };
+  const service = { list: async () => ({ data: [], total: 0 }), summary: async () => ({}), passport: async () => ({}), create: async d => d, update: async () => ({}), remove: async () => ({}), health: async () => ({}), templates: async () => ({ data: [], total: 0 }), saveTemplate: async d => d };
   const module = await Test.createTestingModule({ controllers: [VetRecordController], providers: [RolesGuard, { provide: VetRecordService, useValue: service }] })
     .overrideGuard(require('../dist/auth/module-access.guard').ModuleAccessGuard).useValue({ canActivate: () => true })
     .overrideGuard(JwtAuthGuard).useValue({ canActivate: c => { const req = c.switchToHttp().getRequest(); req.user = { id, role: req.headers['x-role'] }; return true; } })
     .overrideGuard(RoleAccessGuard).useValue({ canActivate: () => true }).compile();
   const app = module.createNestApplication(); app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
   await app.listen(0, '127.0.0.1'); const base = await app.getUrl();
-  const call = (path, method, role, body) => fetch(base + path, { method, headers: { 'x-role': role, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const call = (path, method, role, body) => fetch(base + path, {
+    method, headers: { 'x-role': role, 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
   try {
     assert.equal((await call('/vet/records?limit=&type=', 'GET', 'TRAINER')).status, 200);
     assert.equal((await call('/vet/summary?horseId=', 'GET', 'TRAINER')).status, 200);
@@ -121,5 +145,10 @@ test('HTTP RBAC allows trainer reads but prevents trainer writes and manager del
     assert.equal((await call(`/vet/records/${id}`, 'DELETE', 'ADMIN')).status, 200);
     assert.equal((await call('/vet/records', 'POST', 'MANAGER', dto)).status, 201);
     assert.equal((await call('/vet/records', 'POST', 'ADMIN', { ...dto, createdById: id })).status, 400);
+    const template = { title: 'Осмотр', type: 'EXAMINATION', intervalDays: 30 };
+    assert.equal((await call('/vet/templates', 'GET', 'TRAINER')).status, 200);
+    assert.equal((await call('/vet/templates', 'POST', 'TRAINER', template)).status, 403);
+    assert.equal((await call('/vet/templates', 'POST', 'MANAGER', template)).status, 201);
+    assert.equal((await call('/vet/templates/invalid', 'PATCH', 'ADMIN', template)).status, 400);
   } finally { await app.close(); }
 });

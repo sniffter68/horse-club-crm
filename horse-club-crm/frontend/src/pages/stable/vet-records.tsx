@@ -40,7 +40,10 @@ const legacyStatuses: Record<string, string> = { scheduled: 'Запланиро�
 function DueTag({ record }: { record: VetRecord }) {
   if (!record.nextDueDate) return <span>—</span>
   const { text, color } = dueLabels[record.dueStatus ?? 'current']
-  return <Tag className={`crm-tag crm-tag--${color}`}>{dateOnly(record.nextDueDate)} · {text}</Tag>
+  return <Space direction="vertical" size={0}>
+    <Tag className={`crm-tag crm-tag--${color}`}>{dateOnly(record.nextDueDate)} · {text}</Tag>
+    {record.reminderAt && record.dueStatus === 'current' && <Typography.Text type="secondary">Напоминание с {dateOnly(record.reminderAt)}</Typography.Text>}
+  </Space>
 }
 function VetPassport({ horseId, onClose }: { horseId: string; onClose: () => void }) {
   const { query } = useCustom<Passport>({ url: `${API_URL}/vet/horses/${horseId}/passport`, method: 'get', errorNotification: false, queryOptions: { retry: false } })
@@ -113,7 +116,7 @@ export function VetRecordsJournal({ horseId, scope = 'horse' }: { horseId?: stri
       {summaryQuery.isError && <Alert type="error" message="Не удалось загрузить сводку" action={<Button onClick={() => void summaryQuery.refetch()}>Повторить</Button>} />}
       {summary && <Space direction="vertical" style={{ width: '100%' }}>
         <Space wrap>{([['overdue', 'Просрочено', 'danger'], ['thisMonth', 'В этом месяце', 'warning'], ['next14Days', 'Ближайшие 14 дней', 'warning'], ['next30Days', 'Ближайшие 30 дней', 'success']] as const).map(([key, label, color]) => <Card key={key} size="small"><Button type="text" onClick={() => setBucket(bucket === key ? undefined : key)} aria-pressed={bucket === key}>{label} <Tag className={`crm-tag crm-tag--${color}`}>{(summary.reminders?.[key] ?? summary[key])?.length ?? 0}</Tag></Button></Card>)}</Space>
-        {scope === 'all' && <Space wrap><strong>На карантине / лечении / выбыли:</strong>{summary.restrictedHorses?.length ? summary.restrictedHorses.map(h => <Button key={h.id} size="small" danger onClick={() => setPassport(h.id)}>{h.name} · {healthStatuses[h.healthStatus]}</Button>) : <span>Нет</span>}</Space>}
+        {scope === 'all' && <Space wrap><strong>На карантине / лечении / выбыли:</strong>{summary.restrictedHorses?.length ? summary.restrictedHorses.map(h => <Button key={h.id} size="small" danger onClick={() => setPassport(h.id)}>{h.name} · {healthStatuses[h.healthStatus]}{h.healthStatus === 'QUARANTINE' && h.quarantineUntil && ` до ${dateOnly(h.quarantineUntil)}`}</Button>) : <span>Нет</span>}</Space>}
         {bucket && <List<VetReminder | VetRecord> rowKey="id" dataSource={summary.reminders?.[bucket] ?? summary[bucket] ?? []} locale={{ emptyText: 'Процедур в этом периоде нет' }}
           renderItem={r => <List.Item><Space wrap><Button type="link" onClick={() => setPassport(r.horseId)}>{r.horse.name}</Button>
             <span>{'eventDate' in r ? r.title ?? vetTypes[r.type] : r.title}</span>
@@ -129,7 +132,7 @@ export function VetRecordsJournal({ horseId, scope = 'horse' }: { horseId?: stri
     <Space wrap>
       <Select aria-label="Тип ветзаписи" placeholder="Все типы" allowClear value={type} style={{ minWidth: 180 }} options={Object.entries(recordTypes).map(([value, label]) => ({ value, label }))} onChange={v => { setType(v); setPage(1) }} />
       <Select aria-label="Срок ветзаписи" placeholder="Все сроки" allowClear value={due} style={{ minWidth: 160 }}
-        options={[{ value: 'overdue', label: 'Просрочено' }, { value: 'soon', label: 'Ближайшие 30 дней' }]} onChange={v => { setDue(v); setPage(1) }} />
+        options={[{ value: 'overdue', label: 'Просрочено' }, { value: 'soon', label: 'Активные напоминания' }]} onChange={v => { setDue(v); setPage(1) }} />
       {scope === 'all' && <Select<string> options={selectProps.options} loading={selectProps.loading} aria-label="Лошадь в ветжурнале" placeholder="Все лошади" showSearch optionFilterProp="label" allowClear value={horseFilter} style={{ minWidth: 180 }} onSearch={selectProps.onSearch} onChange={v => { setHorseFilter(v); setPage(1) }} />}
       <DatePicker.RangePicker aria-label="Период проведения" locale={ruDatePicker} format="DD.MM.YYYY" value={range} onChange={r => { setRange(r); setPage(1) }} />
       {manage && <Button type="primary" onClick={() => setEditor('new')}>Добавить ветзапись</Button>}
@@ -138,14 +141,19 @@ export function VetRecordsJournal({ horseId, scope = 'horse' }: { horseId?: stri
     <StableListState {...records} total={records.result?.total || 0} page={page} onPage={setPage} refresh={refresh}>
       {scope === 'horse' ? <Timeline items={records.result?.data.map(r => ({ children: <Space direction="vertical"><strong>{dateOnly(r.performedAt)}</strong>{procedure(r)}<span>Специалист: {r.specialist}</span><span>Следующий срок <DueTag record={r} /></span>{document(r)}{actions(r)}</Space> }))} /> : <ResponsiveTable<VetRecord> rowKey="id" dataSource={records.result?.data} pagination={false} scroll={{ x: 1100 }} columns={[
         { title: 'Дата проведения', key: 'date', render: (_, r) => dateOnly(r.performedAt) },
-        { title: 'Лошадь', key: 'horse', render: (_, r) => <Button type="link" onClick={() => setPassport(r.horseId)}>{r.horse.name}</Button> },
+        { title: 'Лошадь', key: 'horse', render: (_, r) => <><Button type="link" onClick={() => setPassport(r.horseId)}>{r.horse.name}</Button>
+          {r.horse.healthStatus === 'QUARANTINE' && <div><Tag className="crm-tag crm-tag--warning">
+            Карантин{r.horse.quarantineUntil && ` до ${dateOnly(r.horse.quarantineUntil)}`}
+          </Tag></div>}
+        </> },
         { title: 'Процедура / препарат', key: 'title', render: (_, r) => procedure(r) },
         { title: 'Следующий срок', key: 'due', render: (_, r) => <DueTag record={r} /> }, { title: 'Специалист', dataIndex: 'specialist' },
         { title: 'Документ', key: 'document', render: (_, r) => document(r) },
         { title: 'Действия', key: 'actions', render: (_, r) => actions(r) },
       ]} />}
     </StableListState>
-    {editor && <VetRecordForm horseId={horseId} record={editor === 'new' ? undefined : editor} onClose={() => setEditor(undefined)} onSaved={() => { setEditor(undefined); refresh() }} />}
+    {editor && <VetRecordForm horseId={horseId} record={editor === 'new' ? undefined : editor} onClose={() => setEditor(undefined)}
+      onSaved={() => { setEditor(undefined); refresh(); window.dispatchEvent(new Event('horse-status-changed')) }} />}
     {health && <HealthEditor horse={health} onClose={() => setHealth(undefined)} onSaved={() => { setHealth(undefined); refresh() }} />}
     {passport && <VetPassport horseId={passport} onClose={() => setPassport(undefined)} />}
   </section>

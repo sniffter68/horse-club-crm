@@ -3,6 +3,7 @@ import { DateTime } from 'luxon'
 import { CatalogList } from '../catalogs/shared'
 import { CLUB_TIME_ZONE } from '../schedule/time'
 import { dueLabels } from '../stable/vet-record-types'
+import { dateOnly } from '../cards/format'
 import type { HealthLogType, HorseHealthLog } from './types'
 
 const typeLabels: Record<HealthLogType, string> = {
@@ -25,7 +26,11 @@ function formatDate(value: string | null): string {
 
 export function HorseHealthLogList() {
   return <CatalogList<HorseHealthLog> resource="horse-health-logs" title="Журнал здоровья" columns={[
-    { key: 'horse', dataIndex: ['horse', 'name'], title: 'Лошадь' },
+    { key: 'horse', title: 'Лошадь', render: (_, { horse }) => <>{horse.name}
+      {horse.healthStatus === 'QUARANTINE' && <div><Tag className="crm-tag crm-tag--warning">
+        Карантин{horse.quarantineUntil && ` до ${dateOnly(horse.quarantineUntil)}`}
+      </Tag></div>}
+    </> },
     { key: 'type', dataIndex: 'type', title: 'Событие', sorter: true,
       render: (value: HealthLogType) => <Tag color={typeColors[value]}>{typeLabels[value]}</Tag> },
     { key: 'occurredAt', dataIndex: 'occurredAt', title: 'Дата события (Москва)', sorter: true,

@@ -6,6 +6,82 @@ const { PrismaClient } = require('@prisma/client');
 const { VetRecordService } = require('../dist/boarding/vet-record.service');
 const { VetCalendarService } = require('../dist/boarding/vet-calendar.service');
 const { HorseHealthLogsService } = require('../dist/horse-health-logs/horse-health-logs.service');
+const { BookingRulesService } = require('../dist/bookings/booking-rules.service');
+const { DateTime } = require('luxon');
+
+test('template settings reach the calendar and quarantine blocks booking without shortening an existing restriction', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname) && url.pathname.startsWith('/horse_os_triad_check_'));
+  const prisma = new PrismaClient();
+  const records = new VetRecordService(prisma);
+  const calendar = new VetCalendarService(prisma);
+  const author = randomUUID(), horseId = randomUUID();
+  const zone = 'Europe/Moscow';
+  const now = DateTime.now().setZone(zone).minus({ seconds: 2 }).startOf('second');
+  try {
+    assert.ok((await records.templates()).data.some(template => template.title === 'Грипп + столбняк'));
+    await prisma.user.create({ data: { id: author, email: `${author}@vet.test`, passwordHash: 'test', role: 'ADMIN' } });
+    await prisma.horse.create({ data: { id: horseId, name: 'Шаблон тест' } });
+    const settings = { type: 'EXAMINATION', title: 'Осмотр после въезда', intervalDays: 45, reminderDays: 46, quarantineDays: 5 };
+    const template = await records.saveTemplate(settings);
+    const details = { templateId: template.id, horseId, performedAt: now.toISO(), specialist: 'Ветеринар' };
+    await assert.rejects(records.create(details, randomUUID()));
+    assert.equal((await prisma.horse.findUniqueOrThrow({ where: { id: horseId } })).healthStatus, 'HEALTHY');
+    const record = await records.create(details, author);
+    assert.equal(record.nextDueDate.toISOString(), now.plus({ days: 45 }).toUTC().toISO());
+    const lookup = () => prisma.vetEvent.findUniqueOrThrow({ where: { predecessorId: record.id } });
+    const followup = await lookup();
+    assert.equal(followup.reminderAt.toISOString(), now.minus({ days: 1 }).startOf('day').toUTC().toISO());
+    assert.equal((await calendar.list({ horseId, withinDays: 14 }, true)).data[0].id, followup.id);
+    assert.equal((await records.list({ horseId, due: 'soon' })).data[0].dueStatus, 'soon');
+    const quarantined = await prisma.horse.findUniqueOrThrow({ where: { id: horseId } });
+    assert.equal(quarantined.healthStatus, 'QUARANTINE');
+    assert.equal(quarantined.status, 'quarantine');
+    assert.equal(quarantined.isUnavailable, true);
+    assert.equal(quarantined.quarantineUntil.toISOString(), now.plus({ days: 5 }).toUTC().toISO());
+    await assert.rejects(new BookingRulesService().validate({
+      trainer: { findUnique: async () => ({ isActive: true }) },
+      horse: { findMany: async () => [quarantined] },
+      client: { findMany: async () => [{ id: author }] },
+    }, { lockResources: false, trainerId: author, participants: [{ clientId: author, horseId }],
+      start: now.plus({ days: 1 }).toJSDate(), end: now.plus({ days: 1, hours: 1 }).toJSDate() }), /на карантине до/);
+
+    await records.update(record.id, { intervalDays: 30, reminderDays: 10, quarantineDays: 2 });
+    const changed = await lookup();
+    assert.equal(changed.id, followup.id);
+    assert.equal(changed.eventDate.toISOString(), now.plus({ days: 30 }).toUTC().toISO());
+    assert.equal(changed.reminderAt.toISOString(), now.plus({ days: 20 }).startOf('day').toUTC().toISO());
+    assert.deepEqual((await prisma.horse.findUniqueOrThrow({ where: { id: horseId } })).quarantineUntil, quarantined.quarantineUntil);
+    await records.update(record.id, { autoSchedule: false });
+    assert.equal(await prisma.vetEvent.findUnique({ where: { predecessorId: record.id } }), null);
+    assert.equal((await records.list({ horseId })).data[0].dueStatus, 'manual');
+    await records.update(record.id, { autoSchedule: true, reminderDays: null });
+    assert.equal((await lookup()).reminderAt, null);
+
+    const plannedTemplate = await records.saveTemplate({ ...settings, title: 'Повторный осмотр', quarantineDays: 9 });
+    const planned = await calendar.create({ horseId, templateId: plannedTemplate.id, eventDate: now.plus({ days: 7 }).toISO() }, author);
+    assert.deepEqual((await prisma.horse.findUniqueOrThrow({ where: { id: horseId } })).quarantineUntil, quarantined.quarantineUntil);
+    await records.saveTemplate({ ...settings, intervalDays: 60, archived: true }, plannedTemplate.id);
+    await assert.rejects(calendar.create({ horseId, templateId: plannedTemplate.id, eventDate: now.toISO() }, author), e => e.getStatus() === 404);
+    const completed = await calendar.complete(planned.id, { performedBy: 'Ветеринар' }, author);
+    await calendar.complete(planned.id, { quarantineDays: 20 }, author);
+    const performed = await prisma.vetRecord.findUniqueOrThrow({ where: { id: planned.id } });
+    assert.equal(performed.intervalDays, 45);
+    assert.equal(performed.title, 'Повторный осмотр');
+    assert.equal(performed.nextDueDate.toISOString(), DateTime.fromJSDate(completed.eventDate, { zone }).plus({ days: 45 }).toUTC().toISO());
+    assert.equal((await prisma.horse.findUniqueOrThrow({ where: { id: horseId } })).quarantineUntil.toISOString(),
+      DateTime.fromJSDate(completed.eventDate, { zone }).plus({ days: 9 }).toUTC().toISO());
+    assert.equal(await prisma.vetEvent.count({ where: { predecessorId: planned.id } }), 1);
+
+    const skipped = await calendar.create({ horseId, templateId: template.id, eventDate: now.plus({ days: 7 }).toISO(), nextDueDate: null }, author);
+    const done = await calendar.complete(skipped.id, { performedBy: 'Ветеринар' }, author);
+    assert.equal(done.templateId, template.id);
+    assert.equal(done.nextDueDate, null);
+    assert.equal(await prisma.vetEvent.count({ where: { predecessorId: skipped.id } }), 0);
+  } finally {
+    await prisma.$disconnect();
+  }
+});
 
 test('PostgreSQL vet CRUD, superseded reminders, atomic batch, passport and health status', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
   const url = new URL(process.env.DATABASE_URL);

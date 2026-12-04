@@ -6,19 +6,22 @@ import type { CompleteVetEventDto, CreateVetEventDto, VetQueryDto } from './boar
 import { serializable } from './boarding.service';
 import { applyCastration } from './vet-horse-sex';
 import { clubDate, clubDay, nextVetDate, vetStatus, VET_ZONE } from './vet-dates';
+import { applyProcedureQuarantine, procedureNextDate, procedureReminderAt, resolveVetProcedure, vetEventType, vetRecordType } from './vet-procedure';
 
 export { vetStatus } from './vet-dates';
-const source = { title: true, type: true } satisfies Prisma.VetRecordSelect;
+const source = { title: true, templateId: true, intervalDays: true, reminderDays: true, autoSchedule: true, quarantineDays: true } satisfies Prisma.VetRecordSelect;
 const include = {
   horse: { select: { id: true, name: true, status: true, healthStatus: true, quarantineUntil: true } },
   sourceVetRecord: { select: source },
-  predecessor: { select: { sourceVetRecord: { select: source }, sourceHealthLogId: true } },
+  predecessor: { select: { sourceVetRecord: { select: { title: true, type: true } }, sourceHealthLogId: true, procedureTitle: true } },
   followup: { select: { id: true, eventDate: true, status: true } },
 } satisfies Prisma.VetEventInclude;
 
 function calendarEntry(event: Prisma.VetEventGetPayload<{ include: typeof include }>, now: Date) {
   const { sourceVetRecord, predecessor, followup, ...entry } = event;
-  return { ...entry, status: vetStatus(event, now), title: sourceVetRecord?.title ?? predecessor?.sourceVetRecord?.title,
+  return { ...entry, ...sourceVetRecord, status: vetStatus(event, now),
+    reminderActive: event.status !== 'completed' && event.reminderAt != null && event.reminderAt <= now,
+    title: sourceVetRecord?.title ?? predecessor?.sourceVetRecord?.title ?? event.procedureTitle ?? predecessor?.procedureTitle,
     source: sourceVetRecord || predecessor?.sourceVetRecord ? 'record'
       : event.sourceHealthLogId || predecessor?.sourceHealthLogId ? 'healthLog' : 'calendar',
     followup: followup ? { ...followup, status: vetStatus(followup, now) } : null };
@@ -42,7 +45,10 @@ export class VetCalendarService {
       AND: [
         ...(query.status === 'overdue' ? [{ eventDate: { lt: today.toJSDate() } }] : []),
         ...(query.status === 'scheduled' ? [{ eventDate: { gte: today.toJSDate() } }] : []),
-        ...(horizon !== undefined ? [{ eventDate: { lt: today.plus({ days: horizon + 1 }).toJSDate() } }] : []),
+        ...(horizon !== undefined ? [{ OR: [
+          { eventDate: { lt: today.plus({ days: horizon + 1 }).toJSDate() } },
+          { reminderAt: { lte: now } },
+        ] }] : []),
       ],
     };
     const [data, total] = await this.prisma.$transaction([
@@ -51,18 +57,34 @@ export class VetCalendarService {
     ]);
     return { data: data.map(event => calendarEntry(event, now)), total };
   }
-  async create(dto: CreateVetEventDto) {
+  async create(dto: CreateVetEventDto, author?: string) {
     const eventDate = clubDate(dto.eventDate);
-    const nextDueDate = dto.nextDueDate ? clubDate(dto.nextDueDate) : null;
-    this.validateNext(nextDueDate, eventDate);
     if (dto.status === 'completed' && eventDate > new Date()) throw new BadRequestException('Выполненная процедура не может быть в будущем');
     return serializable(this.prisma, async tx => {
       await this.lockHorse(tx, dto.horseId);
-      if (dto.status === 'completed') await applyCastration(tx, dto.horseId, dto.type);
-      const event = await tx.vetEvent.create({ data: { ...dto, status: dto.status === 'completed' ? 'completed' : 'scheduled', eventDate, nextDueDate,
+      const { template, settings } = await resolveVetProcedure(tx, dto);
+      const type = dto.type ?? (template && vetEventType(template.type));
+      if (!type) throw new BadRequestException('Укажите тип процедуры');
+      const completed = dto.status === 'completed';
+      const nextDueDate = procedureNextDate(eventDate, dto.nextDueDate, completed ? settings.intervalDays : null, null);
+      if (completed) {
+        await applyCastration(tx, dto.horseId, type);
+        await applyProcedureQuarantine(tx, dto.horseId, eventDate, settings.quarantineDays);
+      }
+      if (completed && template) {
+        const specialist = dto.performedBy?.trim();
+        if (!author || !specialist) throw new BadRequestException('Укажите специалиста, выполнившего процедуру');
+        const record = await tx.vetRecord.create({ data: {
+          ...settings, horseId: dto.horseId, type: vetRecordType(type), title: template.title, performedAt: eventDate,
+          nextDueDate, specialist, notes: dto.notes?.trim() || null, createdById: author,
+        } });
+        return calendarEntry(await tx.vetEvent.findUniqueOrThrow({ where: { id: record.id }, include }), new Date());
+      }
+      const event = await tx.vetEvent.create({ data: { ...dto, ...settings, type, procedureTitle: template?.title,
+        status: completed ? 'completed' : 'scheduled', eventDate, nextDueDate, skipNextDate: !completed && dto.nextDueDate === null,
         notes: dto.notes?.trim() || null, performedBy: dto.performedBy?.trim() || null }, include });
       if (event.status === 'completed') await this.followup(tx, event);
-      return { ...event, status: vetStatus(event, new Date()) };
+      return calendarEntry(event, new Date());
     });
   }
   async complete(id: string, dto: CompleteVetEventDto, author?: string) {
@@ -72,39 +94,47 @@ export class VetCalendarService {
       await this.lockHorse(tx, initial.horseId);
       await tx.$queryRaw`SELECT "id" FROM "VetEvent" WHERE "id"=${id}::uuid FOR UPDATE`;
       const current = await tx.vetEvent.findUniqueOrThrow({ where: { id }, include });
-      if (current.status === 'completed') return current;
+      if (current.status === 'completed') return calendarEntry(current, new Date());
       const eventDate = new Date();
       const previous = current.predecessor?.sourceVetRecord;
+      const { template, settings, changedTemplate } = await resolveVetProcedure(tx, dto, current);
+      const type = template ? vetEventType(template.type) : current.type;
       const planned = current.nextDueDate && current.nextDueDate > eventDate ? current.nextDueDate : null;
-      const nextDueDate = dto.nextDueDate === undefined ? planned ?? (previous ? nextVetDate(previous.type, eventDate) : null)
-        : dto.nextDueDate === null ? null : clubDate(dto.nextDueDate);
-      this.validateNext(nextDueDate, eventDate);
-      await applyCastration(tx, current.horseId, current.type);
-      if (previous) {
+      const savedDate = current.skipNextDate ? null : planned?.toISOString();
+      const explicit = dto.nextDueDate !== undefined ? dto.nextDueDate : !changedTemplate ? savedDate : undefined;
+      const legacy = previous && !settings.templateId && dto.intervalDays !== null ? nextVetDate(previous.type, eventDate) : null;
+      const nextDueDate = procedureNextDate(eventDate, explicit, settings.intervalDays, legacy);
+      await applyCastration(tx, current.horseId, type);
+      await applyProcedureQuarantine(tx, current.horseId, eventDate, settings.quarantineDays, eventDate);
+      const title = template?.title ?? previous?.title ?? current.procedureTitle;
+      if (title) {
         const specialist = dto.performedBy?.trim() || current.performedBy;
         if (!author || !specialist) throw new BadRequestException('Укажите специалиста, выполнившего процедуру');
         // The record projection promotes this appointment in place, retaining its predecessor.
-        await tx.vetRecord.create({ data: { id, horseId: current.horseId, title: previous.title, type: previous.type,
+        await tx.vetRecord.create({ data: { ...settings, id, horseId: current.horseId,
+          title, type: vetRecordType(type),
           performedAt: eventDate, nextDueDate, specialist, notes: dto.notes?.trim() || current.notes, createdById: author } });
         return calendarEntry(await tx.vetEvent.findUniqueOrThrow({ where: { id }, include }), eventDate);
       }
-      const event = await tx.vetEvent.update({ where: { id }, data: { status: 'completed', eventDate,
+      const event = await tx.vetEvent.update({ where: { id }, data: { ...settings, type, procedureTitle: template?.title, status: 'completed', eventDate,
         nextDueDate, performedBy: dto.performedBy?.trim() || current.performedBy,
         notes: dto.notes?.trim() || current.notes }, include });
       await this.followup(tx, event);
-      return event;
+      return calendarEntry(event, eventDate);
     });
-  }
-  private validateNext(next: Date | null, date: Date) {
-    if (next && next <= date) throw new BadRequestException('Следующая процедура должна быть позже выполненной');
   }
   private async lockHorse(tx: Prisma.TransactionClient, id: string) {
     await tx.$queryRaw`SELECT "id" FROM "Horse" WHERE "id"=${id}::uuid FOR UPDATE`;
     if (!await tx.horse.findUnique({ where: { id }, select: { id: true } })) throw new NotFoundException('Лошадь не найдена');
   }
-  private async followup(tx: Prisma.TransactionClient, event: { id: string; horseId: string; type: Prisma.VetEventCreateInput['type']; nextDueDate: Date | null }) {
-    if (event.nextDueDate) await tx.vetEvent.upsert({ where: { predecessorId: event.id }, update: {}, create: {
-      horseId: event.horseId, type: event.type, eventDate: event.nextDueDate, predecessorId: event.id, status: 'scheduled',
-    } });
+  private async followup(tx: Prisma.TransactionClient, event: Prisma.VetEventGetPayload<{ include: typeof include }>) {
+    if (!event.nextDueDate || !event.autoSchedule) return;
+    const data = {
+      horseId: event.horseId, type: event.type, eventDate: event.nextDueDate,
+      templateId: event.templateId, procedureTitle: event.procedureTitle,
+      intervalDays: event.intervalDays, reminderDays: event.reminderDays, quarantineDays: event.quarantineDays,
+      reminderAt: procedureReminderAt(event.nextDueDate, event.reminderDays),
+    };
+    await tx.vetEvent.upsert({ where: { predecessorId: event.id }, update: {}, create: { ...data, predecessorId: event.id } });
   }
 }

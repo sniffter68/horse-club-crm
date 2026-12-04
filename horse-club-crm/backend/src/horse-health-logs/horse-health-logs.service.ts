@@ -12,7 +12,10 @@ import type { UpdateHorseHealthLogDto } from './dto/update-horse-health-log.dto'
 const withHorse = Prisma.validator<Prisma.HorseHealthLogDefaultArgs>()({
   include: { horse: { select: { id: true, name: true } } },
 });
-const include = { ...withHorse.include, calendarEvent: { select: { followup: { select: { eventDate: true, status: true } } } } } satisfies Prisma.HorseHealthLogInclude;
+const include = {
+  horse: { select: { id: true, name: true, healthStatus: true, quarantineUntil: true } },
+  calendarEvent: { select: { followup: { select: { eventDate: true, status: true } } } },
+} satisfies Prisma.HorseHealthLogInclude;
 type HealthLogWithCalendar = Prisma.HorseHealthLogGetPayload<{ include: typeof include }>;
 
 function logReminder({ calendarEvent, ...log }: HealthLogWithCalendar, now: Date) {

@@ -34,7 +34,7 @@ test('health log list searches horse names and notes', async () => {
     ],
   });
   assert.deepEqual(findManyArgs.orderBy, [{ nextDueAt: 'asc' }, { id: 'asc' }]);
-  assert.deepEqual(findManyArgs.include.horse, { select: { id: true, name: true } });
+  assert.deepEqual(findManyArgs.include.horse, { select: { id: true, name: true, healthStatus: true, quarantineUntil: true } });
   assert.ok(findManyArgs.include.calendarEvent.select.followup);
 });
 

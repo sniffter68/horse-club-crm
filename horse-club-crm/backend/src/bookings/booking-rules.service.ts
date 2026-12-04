@@ -71,7 +71,11 @@ export class BookingRulesService {
       if (participant.requiredAnimalType && horse.animalType !== participant.requiredAnimalType) {
         throw new BookingValidationError('HORSE_TYPE_MISMATCH', 'Для этой услуги выберите пони', { horseId: horse.id });
       }
-      if (horse.healthStatus && horse.healthStatus !== 'HEALTHY') throw new BadRequestException(`Лошадь «${horse.name}» ${horse.healthStatus === 'QUARANTINE' ? 'на карантине' : horse.healthStatus === 'TREATMENT' ? 'на лечении' : 'выбыла'}: назначение на тренировку запрещено`);
+      if (horse.healthStatus === 'QUARANTINE') {
+        const deadline = horse.quarantineUntil ? ` до ${DateTime.fromJSDate(horse.quarantineUntil, { zone: 'Europe/Moscow' }).toFormat('dd.MM.yyyy')}` : '';
+        throw new BadRequestException(`Лошадь «${horse.name}» на карантине${deadline}: назначение на тренировку запрещено`);
+      }
+      if (horse.healthStatus && horse.healthStatus !== 'HEALTHY') throw new BadRequestException(`Лошадь «${horse.name}» ${horse.healthStatus === 'TREATMENT' ? 'на лечении' : 'выбыла'}: назначение на тренировку запрещено`);
       if (horse.status !== 'active' || horse.isUnavailable) throw new BookingValidationError(input.requireRiderWeight ? 'HORSE_NOT_ACTIVE' : 'HORSE_UNAVAILABLE', 'Лошадь недоступна для тренировок', { horseId: horse.id });
       if (input.requireRiderWeight && client.weightKg == null) {
         throw new BookingValidationError('RIDER_WEIGHT_REQUIRED', 'Укажите вес всадника в карточке клиента перед заменой лошади');

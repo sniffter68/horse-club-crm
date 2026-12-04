@@ -32,6 +32,7 @@ export interface HorseValues extends PublicationValues {
 }
 export interface Horse extends Omit<HorseValues, 'breed' | 'riderLevel'> { deletedAt?: string | null; id: string; breed: string | null; riderLevel: string | null;
   healthStatus?: 'HEALTHY' | 'TREATMENT' | 'QUARANTINE' | 'RETIRED';
+  quarantineUntil?: string | null;
   status?: 'active' | 'rest' | 'sick' | 'quarantine'; maxRiderWeight?: number; maxDailyWorkloadMinutes?: number; requiredRestMinutes?: number }
 export interface RelationPayment {
   id: string; amount: string | number; status: 'PENDING' | 'PAID' | 'REFUNDED' | 'CANCELLED';

@@ -1,15 +1,78 @@
+import type { Route } from '@playwright/test'
 import { test, expect, type Page } from './fixtures'
 import { DateTime } from 'luxon'
 const horseId = '3b241101-e2bb-4255-8caf-4136c566a962'
 const horse = { id: horseId, name: 'Валдай', healthStatus: 'HEALTHY', status: 'active', healthLogs: [], boardingContracts: [], bookings: [] }
 const seed = { id: '4b241101-e2bb-4255-8caf-4136c566a962', horseId, horse, type: 'FARRIER', title: 'Плановая расчистка', specialist: 'Иван Коваль', performedAt: '2026-10-01T09:00Z', nextDueDate: '2026-11-15T09:00Z', dueStatus: 'soon', notes: 'Ограничить нагрузку' }
+const initialTemplates = [
+  { id: '90000000-0000-4000-8000-000000000001', title: 'Грипп + столбняк', type: 'VACCINATION', intervalDays: 365, reminderDays: 30, autoSchedule: true },
+  { id: '90000000-0000-4000-8000-000000000002', title: 'Кастрация', type: 'CASTRATION', intervalDays: null, autoSchedule: true },
+  { id: '90000000-0000-4000-8000-000000000003', title: 'Подпиливание зубов', type: 'TEETH_FLOATING', intervalDays: null, autoSchedule: true },
+]
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('horsecrm.access_token', 'cookie-session'); localStorage.setItem('horsecrm.role', 'ADMIN'); localStorage.setItem('horsecrm.email', 'qa@example.com') })
   await page.route('**/api/horses?*', route => route.fulfill({ json: [horse], headers: { 'x-total-count': '1' } }))
   await page.route(`**/api/horses/${horseId}*`, route => route.fulfill({ json: horse }))
   await page.route('**/api/vet/records?*', route => route.fulfill({ json: { data: [seed], total: 1 } }))
   await page.route('**/api/vet/summary*', route => route.fulfill({ json: { overdue: [], next14Days: [], next30Days: [seed], thisMonth: [], restrictedHorses: [] } }))
+  await page.route('**/api/vet/templates*', route => route.fulfill({ json: { data: initialTemplates, total: initialTemplates.length } }))
   await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: { horse: { ...horse, vetRecords: [seed], vetEvents: [], healthLogs: [] }, generatedAt: '2026-10-18T09:00Z' } }))
+})
+
+test('create and edit a template, then override its values in a veterinary record', async ({ page }) => {
+  const templateId = '90000000-0000-4000-8000-000000000004'
+  const title = 'Осмотр после въезда'
+  let template: Record<string, unknown> | undefined
+  let record: Record<string, unknown> | undefined
+  const handleTemplate = async (route: Route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { data: template ? [template] : [], total: template ? 1 : 0 } })
+    template = { ...route.request().postDataJSON(), id: templateId }
+    return route.fulfill({ status: route.request().method() === 'POST' ? 201 : 200, json: template })
+  }
+  await page.route('**/api/vet/templates*', handleTemplate)
+  await page.route('**/api/vet/templates/**', handleTemplate)
+  await page.route('**/api/vet/records', async route => {
+    record = route.request().postDataJSON()
+    const updatedHorse = { ...horse, healthStatus: 'QUARANTINE', quarantineUntil: '2026-12-10T09:00:00Z' }
+    const item = { ...seed, ...record, horse: updatedHorse }
+    await page.route('**/api/vet/records?*', request => request.fulfill({ json: { data: [item], total: 1 } }))
+    await route.fulfill({ status: 201, json: item })
+  })
+  await page.goto('/vet')
+  await page.getByRole('tab', { name: 'Шаблоны процедур' }).click()
+  await page.getByRole('button', { name: 'Добавить шаблон' }).click()
+  const editor = page.getByRole('dialog', { name: 'Новый шаблон' })
+  await editor.getByLabel('Название шаблона').fill(title)
+  await choose(page, 'Тип процедуры', 'Осмотр')
+  await editor.getByRole('spinbutton', { name: 'Интервал повторения, дней' }).fill('90')
+  await editor.getByRole('spinbutton', { name: 'Напомнить за, дней' }).fill('14')
+  await editor.getByRole('spinbutton', { name: 'Карантин, дней' }).fill('5')
+  await editor.getByRole('button', { name: 'Сохранить шаблон' }).click()
+  await expect(page.getByText(title, { exact: true })).toBeVisible()
+  expect(template).toMatchObject({ title, type: 'EXAMINATION', intervalDays: 90, reminderDays: 14, quarantineDays: 5, autoSchedule: true })
+  await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: 'Редактировать шаблон' })
+  await edit.getByRole('spinbutton', { name: 'Напомнить за, дней' }).fill('9')
+  await edit.getByRole('button', { name: 'Сохранить шаблон' }).click()
+  await expect(page.getByText('Напоминание за 9 дн.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Ветзаписи и паспорт' }).click()
+  await page.getByRole('button', { name: 'Добавить ветзапись', exact: true }).click()
+  await choose(page, 'Лошадь', 'Валдай')
+  await choose(page, 'Шаблон процедуры', title)
+  const drawer = page.getByRole('dialog', { name: 'Добавить ветеринарную запись' })
+  await expect(drawer.getByLabel('Название процедуры')).toHaveValue(title)
+  await expect(drawer.getByRole('spinbutton', { name: 'Интервал повторения, дней' })).toHaveValue('90')
+  await expect(drawer.getByRole('spinbutton', { name: 'Напомнить за, дней' })).toHaveValue('9')
+  await expect(drawer.getByRole('spinbutton', { name: 'Карантин, дней' })).toHaveValue('5')
+  await drawer.getByRole('spinbutton', { name: 'Интервал повторения, дней' }).fill('60')
+  await drawer.getByRole('spinbutton', { name: 'Карантин, дней' }).fill('7')
+  await drawer.getByRole('checkbox', { name: 'Автоматически создать следующее назначение' }).uncheck()
+  await drawer.getByLabel('Врач / коваль / лаборатория').fill('Ветеринар')
+  await drawer.getByRole('button', { name: 'Сохранить ветзапись' }).click()
+  await expect(page.getByText('Карантин до 10.12.2026', { exact: true })).toBeVisible()
+  expect(record).toMatchObject({ templateId, horseId, type: 'EXAMINATION', intervalDays: 60, reminderDays: 9, quarantineDays: 7, autoSchedule: false })
+  const day = (value: unknown) => DateTime.fromISO(String(value), { zone: 'Europe/Moscow' }).startOf('day')
+  expect(day(record?.nextDueDate).diff(day(record?.performedAt), 'days').days).toBe(60)
 })
 async function choose(page: Page, label: string, title: string) {
   const combo = page.getByRole('combobox', { name: label, exact: true })
@@ -44,7 +107,7 @@ for (const [type, label] of [['CASTRATION', 'Кастрация'], ['TEETH_FLOAT
     await choose(page, 'Лошадь', 'Валдай'); await choose(page, 'Тип процедуры', label)
     const dialog = page.getByRole('dialog', { name: 'Добавить ветеринарную запись' })
     await expect(dialog.getByText('После сохранения пол лошади в карточке будет автоматически изменён с жеребца на мерина')).toHaveCount(type === 'CASTRATION' ? 1 : 0)
-    await choose(page, 'Частый шаблон', label)
+    await choose(page, 'Шаблон процедуры', label)
     if (type === 'TEETH_FLOATING') {
       await dialog.getByLabel('Следующая процедура', { exact: true }).fill('01.01.2099')
       await page.keyboard.press('Enter')
@@ -72,7 +135,7 @@ test('admin creates a vaccination with automatic deadline; failed save retains v
     if (count > 1) await page.route('**/api/vet/records?*', r => r.fulfill({ json: { data: [{ id: seed.id, ...payload, horse }], total: 1 } }))
     await route.fulfill(count === 1 ? { status: 503, json: { message: 'Временная ошибка. Повторите сохранение.' } } : { status: 201, json: { id: seed.id, ...payload } }) })
   await page.goto('/vet'); await page.getByRole('button', { name: 'Добавить ветзапись', exact: true }).click()
-  await choose(page, 'Лошадь', 'Валдай'); await choose(page, 'Тип процедуры', 'Вакцинация'); await choose(page, 'Частый шаблон', 'Грипп + столбняк')
+  await choose(page, 'Лошадь', 'Валдай'); await choose(page, 'Тип процедуры', 'Вакцинация'); await choose(page, 'Шаблон процедуры', 'Грипп + столбняк')
   const dialog = page.getByRole('dialog', { name: 'Добавить ветеринарную запись' })
   await dialog.getByLabel('Врач / коваль / лаборатория').fill('Доктор Петров')
   await dialog.getByLabel('Препарат, дозировка, серия').fill('Equilis · серия 123')
@@ -100,7 +163,7 @@ test('saving castration refreshes sex in the open horse card', async ({ page }) 
   await expect(card.getByText('Жеребец', { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'Здоровье и ковка' }).click()
   await card.getByRole('button', { name: 'Добавить ветзапись', exact: true }).click()
-  await choose(page, 'Тип процедуры', 'Кастрация'); await choose(page, 'Частый шаблон', 'Кастрация')
+  await choose(page, 'Тип процедуры', 'Кастрация'); await choose(page, 'Шаблон процедуры', 'Кастрация')
   const editor = page.getByRole('dialog', { name: 'Добавить ветеринарную запись' })
   await editor.getByLabel('Врач / коваль / лаборатория').fill('Ветеринар')
   await editor.getByRole('button', { name: 'Сохранить ветзапись' }).click()
@@ -156,7 +219,7 @@ test('mass vaccination submits an atomic batch and admin deletion requires confi
   await page.route('**/api/vet/records/batch', route => { batch = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { data: [seed], total: 1 } }) })
   await page.goto('/vet'); await page.getByRole('button', { name: 'Добавить ветзапись', exact: true }).click()
   await choose(page, 'Режим записи', 'Массовая вакцинация / глистогон'); await choose(page, 'Лошади', 'Валдай')
-  await choose(page, 'Частый шаблон', 'Грипп + столбняк')
+  await choose(page, 'Шаблон процедуры', 'Грипп + столбняк')
   const dialog = page.getByRole('dialog', { name: 'Добавить ветеринарную запись' }); await dialog.getByLabel('Врач / коваль / лаборатория').fill('Врач')
   await dialog.getByRole('button', { name: 'Сохранить ветзапись' }).click(); await expect(dialog).toHaveCount(0)
   expect(batch).toMatchObject({ horseIds: [horseId], type: 'VACCINATION', title: 'Грипп + столбняк' }); expect(batch).not.toHaveProperty('horseId')

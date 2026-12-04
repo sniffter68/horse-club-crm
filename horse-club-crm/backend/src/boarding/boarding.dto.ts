@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsIn, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsEnum, IsIn, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { VetEventStatus, VetEventType } from '@prisma/client';
+import { VetProcedureDto } from './vet-template.dto';
 
 export class BoardingQueryDto {
   @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsUUID() horseId?: string;
@@ -23,16 +24,18 @@ export class VetQueryDto extends BoardingQueryDto {
   @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsEnum(VetEventType) type?: VetEventType;
   @IsOptional() @Type(() => Number) @IsIn([14, 30]) withinDays?: number;
 }
-export class CreateVetEventDto {
+export class CreateVetEventDto extends VetProcedureDto {
   @IsUUID() horseId!: string;
-  @IsEnum(VetEventType) type!: VetEventType;
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @ValidateIf((dto: VetProcedureDto, value: unknown) => !dto.templateId || value !== undefined)
+  @IsEnum(VetEventType) type?: VetEventType;
   @IsISO8601({ strict: true }) eventDate!: string;
   @IsOptional() @IsISO8601({ strict: true }) nextDueDate?: string | null;
   @IsOptional() @IsString() @MaxLength(200) performedBy?: string;
   @IsOptional() @IsString() @MaxLength(2000) notes?: string;
   @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsEnum(VetEventStatus) status: VetEventStatus = 'scheduled';
 }
-export class CompleteVetEventDto {
+export class CompleteVetEventDto extends VetProcedureDto {
   @IsOptional() @IsISO8601({ strict: true }) nextDueDate?: string | null;
   @IsOptional() @IsString() @MaxLength(200) performedBy?: string;
   @IsOptional() @IsString() @MaxLength(2000) notes?: string;

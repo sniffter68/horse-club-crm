@@ -1,5 +1,5 @@
 import type { Dayjs } from 'dayjs'
-import type { VetDueStatus } from '../stable/vet-record-types'
+import type { VetDueStatus, VetHorse } from '../stable/vet-record-types'
 
 export type HealthLogType = 'VACCINATION' | 'FARRIER' | 'DEWORMING' | 'INSPECTION'
 
@@ -16,7 +16,7 @@ export interface HorseHealthLog extends Omit<HorseHealthLogValues, 'occurredAt' 
   occurredAt: string
   nextDueAt: string | null
   dueStatus?: VetDueStatus
-  horse: { id: string; name: string }
+  horse: Pick<VetHorse, 'id' | 'name' | 'quarantineUntil'> & Partial<Pick<VetHorse, 'healthStatus'>>
   createdAt: string
   updatedAt: string
 }

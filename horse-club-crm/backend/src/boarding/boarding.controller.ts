@@ -36,7 +36,7 @@ export class VetCalendarController {
   @Get('events') @Roles(Role.ADMIN, Role.MANAGER, Role.TRAINER, Role.STABLE_WORKER)
   list(@Query() query: VetQueryDto) { return this.service.list(query); }
   @Post('events') @Roles(Role.ADMIN, Role.MANAGER, Role.TRAINER, Role.STABLE_WORKER) @RequirePermission('healthWrite')
-  create(@Body() dto: CreateVetEventDto) { return this.service.create(dto); }
+  create(@Body() dto: CreateVetEventDto, @Req() req: { user: AuthUser }) { return this.service.create(dto, req.user.id); }
   @Patch('events/:id/complete') @Roles(Role.ADMIN, Role.MANAGER, Role.TRAINER, Role.STABLE_WORKER) @RequirePermission('healthWrite')
   complete(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: CompleteVetEventDto, @Req() req: { user: AuthUser }) {
     return this.service.complete(id, dto, req.user.id);
