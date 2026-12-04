@@ -34,7 +34,8 @@ test('health log list searches horse names and notes', async () => {
     ],
   });
   assert.deepEqual(findManyArgs.orderBy, [{ nextDueAt: 'asc' }, { id: 'asc' }]);
-  assert.deepEqual(findManyArgs.include, { horse: { select: { id: true, name: true } } });
+  assert.deepEqual(findManyArgs.include.horse, { select: { id: true, name: true } });
+  assert.ok(findManyArgs.include.calendarEvent.select.followup);
 });
 
 test('health log creation trims notes and clears empty next date', async () => {
@@ -43,19 +44,26 @@ test('health log creation trims notes and clears empty next date', async () => {
     horseHealthLog: {
       create: async args => { createArgs = args; return { id: 'log-1', ...args.data }; },
     },
+    $transaction: async work => work(prisma),
   };
   await new HorseHealthLogsService(prisma).create({
     horseId: '9dc6e50b-2779-4f9f-a4dd-a01199a4c239',
     type: 'INSPECTION',
-    occurredAt: '2026-09-15T09:00:00.000Z',
+    occurredAt: '2026-09-15T12:00:00',
     nextDueAt: null,
     notes: '  Плановый осмотр  ',
   });
   assert.deepEqual(createArgs.data, {
     horseId: '9dc6e50b-2779-4f9f-a4dd-a01199a4c239',
     type: 'INSPECTION',
-    occurredAt: '2026-09-15T09:00:00.000Z',
+    occurredAt: new Date('2026-09-15T09:00:00.000Z'),
     nextDueAt: null,
     notes: 'Плановый осмотр',
   });
+  await assert.rejects(new HorseHealthLogsService(prisma).create({
+    horseId: createArgs.data.horseId,
+    type: 'INSPECTION',
+    occurredAt: '2026-09-15T12:00:00',
+    nextDueAt: '2026-09-15T08:59:59Z',
+  }), error => error.getStatus() === 400);
 });

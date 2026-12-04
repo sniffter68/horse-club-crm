@@ -23,6 +23,11 @@ function run(args) {
   try {
     await admin.$executeRawUnsafe(`CREATE DATABASE "${database}"`); created = true;
     run(['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
+    const prisma = new PrismaClient({ datasources: { db: { url: target.href } } });
+    try {
+      await prisma.clubSchedule.upsert({ where: { id: 1 }, update: {},
+        create: { id: 1, openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [] } });
+    } finally { await prisma.$disconnect(); }
     run(['--test', 'test/booking-lifecycle.postgres.test.cjs', 'test/boarding-vet.postgres.test.cjs', 'test/vet-records.postgres.test.cjs']);
   } finally {
     if (created) await admin.$executeRawUnsafe(`DROP DATABASE "${database}" WITH (FORCE)`);

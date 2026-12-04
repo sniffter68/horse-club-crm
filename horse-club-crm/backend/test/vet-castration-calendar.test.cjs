@@ -28,7 +28,7 @@ test('scheduled castration keeps sex; completion and already performed creation 
   tx.horse.updateMany = async () => assert.fail('Repeated completion must not change sex');
   await service.complete('record', {});
   await service.create({ horseId, type: 'TEETH_FLOATING', status: 'completed', eventDate: '2026-01-01', nextDueDate: '2099-01-01' });
-  assert.equal(followups, 1); assert.equal(event.nextDueDate.toISOString(), '2099-01-01T00:00:00.000Z');
+  assert.equal(followups, 1); assert.equal(event.nextDueDate.toISOString(), '2098-12-31T21:00:00.000Z');
   tx.horse.updateMany = async () => { sex = 'GELDING'; };
   sex = 'STALLION';
   await service.create({ horseId, type: 'CASTRATION', status: 'completed', eventDate: '2026-01-01' });

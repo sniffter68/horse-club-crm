@@ -12,12 +12,12 @@ export class CreateHorseHealthLogDto {
   type!: HealthLogType;
 
   @ApiProperty({ format: 'date-time' })
-  @IsDateString()
+  @IsDateString({ strict: true })
   occurredAt!: string;
 
   @ApiPropertyOptional({ format: 'date-time' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   nextDueAt?: string | null;
 
   @ApiPropertyOptional({ maxLength: 2000 })

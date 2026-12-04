@@ -1,17 +1,19 @@
 import { Transform, Type } from 'class-transformer';
-import { IsArray, ArrayMinSize, ArrayMaxSize, ArrayUnique, IsEnum, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, IsUrl, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
-import { PartialType } from '@nestjs/swagger';
+import { IsArray, ArrayMinSize, ArrayMaxSize, ArrayUnique, IsEnum, IsIn, IsISO8601, IsInt, IsNumber, IsOptional, IsString, IsUUID, IsUrl, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
+import { PartialType, PickType } from '@nestjs/swagger';
 import { HorseHealthStatus, VetRecordType } from '@prisma/client';
 
 const empty = ({ value }: { value: unknown }) => value === '' ? undefined : value;
 export class VetRecordQueryDto {
   @Transform(empty) @IsOptional() @IsUUID() horseId?: string;
   @Transform(empty) @IsOptional() @IsEnum(VetRecordType) type?: VetRecordType;
+  @Transform(empty) @IsOptional() @IsIn(['overdue', 'soon']) due?: 'overdue' | 'soon';
   @Transform(empty) @IsOptional() @IsISO8601({ strict: true }) from?: string;
   @Transform(empty) @IsOptional() @IsISO8601({ strict: true }) to?: string;
   @Transform(({ obj, key, value }) => obj[key] === '' ? undefined : value) @Type(() => Number) @IsOptional() @IsInt() @Min(0) offset = 0;
   @Transform(({ obj, key, value }) => obj[key] === '' ? undefined : value) @Type(() => Number) @IsOptional() @IsInt() @Min(1) @Max(100) limit = 20;
 }
+export class VetSummaryQueryDto extends PickType(VetRecordQueryDto, ['horseId'] as const) {}
 export class CreateVetRecordDto {
   @IsUUID() horseId!: string;
   @Transform(empty) @IsEnum(VetRecordType) type!: VetRecordType;

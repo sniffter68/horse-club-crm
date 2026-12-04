@@ -112,6 +112,8 @@ test('HTTP RBAC allows trainer reads but prevents trainer writes and manager del
   const call = (path, method, role, body) => fetch(base + path, { method, headers: { 'x-role': role, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   try {
     assert.equal((await call('/vet/records?limit=&type=', 'GET', 'TRAINER')).status, 200);
+    assert.equal((await call('/vet/summary?horseId=', 'GET', 'TRAINER')).status, 200);
+    assert.equal((await call('/vet/summary?horseId=invalid', 'GET', 'TRAINER')).status, 400);
     assert.equal((await call(`/vet/horses/${id}/passport`, 'GET', 'TRAINER')).status, 200);
     assert.equal((await call('/vet/records', 'POST', 'TRAINER', dto)).status, 403);
     assert.equal((await call(`/vet/records/${id}`, 'PATCH', 'TRAINER', { notes: 'x' })).status, 403);

@@ -1,6 +1,8 @@
 import { Tag } from 'antd'
-import dayjs from 'dayjs'
+import { DateTime } from 'luxon'
 import { CatalogList } from '../catalogs/shared'
+import { CLUB_TIME_ZONE } from '../schedule/time'
+import { dueLabels } from '../stable/vet-record-types'
 import type { HealthLogType, HorseHealthLog } from './types'
 
 const typeLabels: Record<HealthLogType, string> = {
@@ -18,7 +20,7 @@ const typeColors: Record<HealthLogType, string> = {
 }
 
 function formatDate(value: string | null): string {
-  return value ? dayjs(value).format('DD.MM.YYYY HH:mm') : '—'
+  return value ? DateTime.fromISO(value, { zone: CLUB_TIME_ZONE }).toFormat('dd.MM.yyyy HH:mm') : '—'
 }
 
 export function HorseHealthLogList() {
@@ -26,12 +28,14 @@ export function HorseHealthLogList() {
     { key: 'horse', dataIndex: ['horse', 'name'], title: 'Лошадь' },
     { key: 'type', dataIndex: 'type', title: 'Событие', sorter: true,
       render: (value: HealthLogType) => <Tag color={typeColors[value]}>{typeLabels[value]}</Tag> },
-    { key: 'occurredAt', dataIndex: 'occurredAt', title: 'Дата события', sorter: true,
+    { key: 'occurredAt', dataIndex: 'occurredAt', title: 'Дата события (Москва)', sorter: true,
       render: (value: string) => formatDate(value) },
     { key: 'nextDueAt', dataIndex: 'nextDueAt', title: 'Следующая дата', sorter: true,
-      render: (value: string | null) => value
-        ? <Tag color={dayjs(value).isBefore(dayjs()) ? 'red' : 'default'}>{formatDate(value)}</Tag>
-        : '—' },
+      render: (value: string | null, log) => {
+        if (!value) return '—'
+        const status = log.dueStatus ? dueLabels[log.dueStatus] : undefined
+        return <Tag className={status ? `crm-tag crm-tag--${status.color}` : undefined}>{formatDate(value)}{status && ` · ${status.text}`}</Tag>
+      } },
     { key: 'notes', dataIndex: 'notes', title: 'Заметки', ellipsis: true },
   ]} />
 }

@@ -1,22 +1,32 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { RefineQueryDto } from '../common/dto/refine-query.dto';
 import { rethrowCatalogMutation } from '../common/prisma-errors';
 import { parseRefineQuery, type PaginatedResult } from '../common/refine';
 import { PrismaService } from '../prisma/prisma.service';
+import { serializable } from '../boarding/boarding.service';
+import { clubDate, vetDueStatus } from '../boarding/vet-dates';
 import type { CreateHorseHealthLogDto } from './dto/create-horse-health-log.dto';
 import type { UpdateHorseHealthLogDto } from './dto/update-horse-health-log.dto';
 
 const withHorse = Prisma.validator<Prisma.HorseHealthLogDefaultArgs>()({
   include: { horse: { select: { id: true, name: true } } },
 });
+const include = { ...withHorse.include, calendarEvent: { select: { followup: { select: { eventDate: true, status: true } } } } } satisfies Prisma.HorseHealthLogInclude;
+type HealthLogWithCalendar = Prisma.HorseHealthLogGetPayload<{ include: typeof include }>;
+
+function logReminder({ calendarEvent, ...log }: HealthLogWithCalendar, now: Date) {
+  const followup = calendarEvent?.followup;
+  return { ...log, dueStatus: followup?.status === 'completed' ? 'completed'
+    : followup ? vetDueStatus(followup.eventDate, now) : log.nextDueAt ? 'superseded' : 'none' };
+}
 export type HorseHealthLogWithHorse = Prisma.HorseHealthLogGetPayload<typeof withHorse>;
 
 @Injectable()
 export class HorseHealthLogsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(query: RefineQueryDto): Promise<PaginatedResult<HorseHealthLogWithHorse>> {
+  async findAll(query: RefineQueryDto): Promise<PaginatedResult<ReturnType<typeof logReminder>>> {
     const options = parseRefineQuery(
       query,
       ['id', 'type', 'occurredAt', 'nextDueAt', 'createdAt', 'updatedAt'],
@@ -35,13 +45,14 @@ export class HorseHealthLogsService {
       this.prisma.horseHealthLog.count({ where }),
       this.prisma.horseHealthLog.findMany({
         where,
-        include: withHorse.include,
+        include,
         orderBy: [orderBy, { id: 'asc' }],
         skip: options.skip,
         take: options.take,
       }),
     ]);
-    return { total, data };
+    const now = new Date();
+    return { total, data: data.map(log => logReminder(log, now)) };
   }
 
   async findOne(id: string): Promise<HorseHealthLogWithHorse> {
@@ -52,7 +63,8 @@ export class HorseHealthLogsService {
 
   async create(dto: CreateHorseHealthLogDto): Promise<HorseHealthLogWithHorse> {
     try {
-      return await this.prisma.horseHealthLog.create({ data: this.createData(dto), include: withHorse.include });
+      const data = this.createData(dto);
+      return await serializable(this.prisma, tx => tx.horseHealthLog.create({ data, include: withHorse.include }));
     } catch (error: unknown) {
       return rethrowCatalogMutation(error, 'Запись журнала здоровья');
     }
@@ -60,10 +72,15 @@ export class HorseHealthLogsService {
 
   async update(id: string, dto: UpdateHorseHealthLogDto): Promise<HorseHealthLogWithHorse> {
     try {
-      return await this.prisma.horseHealthLog.update({
-        where: { id },
-        data: this.updateData(dto),
-        include: withHorse.include,
+      return await serializable(this.prisma, async tx => {
+        const current = await tx.horseHealthLog.findUnique({ where: { id } });
+        if (!current) throw new NotFoundException('Запись журнала здоровья не найдена');
+        const occurredAt = dto.occurredAt ? clubDate(dto.occurredAt) : current.occurredAt;
+        const nextDueAt = dto.nextDueAt === undefined ? current.nextDueAt : dto.nextDueAt ? clubDate(dto.nextDueAt) : null;
+        if (dto.occurredAt !== undefined || dto.nextDueAt !== undefined) this.validateDates(occurredAt, nextDueAt);
+        return tx.horseHealthLog.update({ where: { id },
+          data: { ...dto, occurredAt, nextDueAt, ...(dto.notes !== undefined ? { notes: dto.notes?.trim() || null } : {}) },
+          include: withHorse.include });
       });
     } catch (error: unknown) {
       return rethrowCatalogMutation(error, 'Запись журнала здоровья');
@@ -72,25 +89,25 @@ export class HorseHealthLogsService {
 
   async remove(id: string): Promise<HorseHealthLogWithHorse> {
     try {
-      return await this.prisma.horseHealthLog.delete({ where: { id }, include: withHorse.include });
+      return await serializable(this.prisma, tx => tx.horseHealthLog.delete({ where: { id }, include: withHorse.include }));
     } catch (error: unknown) {
       return rethrowCatalogMutation(error, 'Запись журнала здоровья');
     }
   }
 
   private createData(dto: CreateHorseHealthLogDto): Prisma.HorseHealthLogUncheckedCreateInput {
+    const occurredAt = clubDate(dto.occurredAt);
+    const nextDueAt = dto.nextDueAt ? clubDate(dto.nextDueAt) : null;
+    this.validateDates(occurredAt, nextDueAt);
     return {
       ...dto,
-      nextDueAt: dto.nextDueAt || null,
+      occurredAt,
+      nextDueAt,
       notes: dto.notes?.trim() || null,
     };
   }
 
-  private updateData(dto: UpdateHorseHealthLogDto): Prisma.HorseHealthLogUncheckedUpdateInput {
-    return {
-      ...dto,
-      ...(dto.nextDueAt !== undefined ? { nextDueAt: dto.nextDueAt || null } : {}),
-      ...(dto.notes !== undefined ? { notes: dto.notes?.trim() || null } : {}),
-    };
+  private validateDates(occurredAt: Date, nextDueAt: Date | null) {
+    if (nextDueAt && nextDueAt <= occurredAt) throw new BadRequestException('Следующая процедура должна быть позже выполненной');
   }
 }

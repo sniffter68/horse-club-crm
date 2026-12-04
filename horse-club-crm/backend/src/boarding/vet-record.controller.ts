@@ -7,7 +7,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { RequirePermission, RoleAccessGuard } from '../auth/role-access.guard';
 import { AuthUser } from '../auth/auth.types';
-import { BatchVetRecordDto, CreateVetRecordDto, HorseHealthDto, UpdateVetRecordDto, VetRecordQueryDto } from './vet-record.dto';
+import { BatchVetRecordDto, CreateVetRecordDto, HorseHealthDto, UpdateVetRecordDto, VetRecordQueryDto, VetSummaryQueryDto } from './vet-record.dto';
 import { VetRecordService } from './vet-record.service';
 
 @ApiTags('Veterinary records') @ApiBearerAuth()
@@ -23,9 +23,11 @@ export class VetRecordController {
   batch(@Body() dto: BatchVetRecordDto, @Req() req: { user: AuthUser }) { return this.service.batch(dto, req.user.id); }
   @Patch('records/:id') @Roles(Role.ADMIN, Role.MANAGER) @RequirePermission('healthWrite')
   update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateVetRecordDto) { return this.service.update(id, dto); }
-  @Delete('records/:id') @Roles(Role.ADMIN)
+  @Delete('records/:id') @Roles(Role.ADMIN) @RequirePermission('healthWrite')
   remove(@Param('id', new ParseUUIDPipe()) id: string) { return this.service.remove(id); }
-  @Get('summary') summary() { return this.service.summary(); }
+  @Get('summary') summary(@Query() query: VetSummaryQueryDto) {
+    return this.service.summary(undefined, query.horseId);
+  }
   @Patch('horses/:id/health-status') @Roles(Role.ADMIN, Role.MANAGER) @RequirePermission('healthWrite')
   health(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: HorseHealthDto) { return this.service.health(id, dto); }
   @Get('horses/:id/passport') passport(@Param('id', new ParseUUIDPipe()) id: string) { return this.service.passport(id); }

@@ -77,7 +77,7 @@ test('admin creates a vaccination with automatic deadline; failed save retains v
   await dialog.getByLabel('Врач / коваль / лаборатория').fill('Доктор Петров')
   await dialog.getByLabel('Препарат, дозировка, серия').fill('Equilis · серия 123')
   await dialog.getByRole('button', { name: 'Сохранить ветзапись' }).click()
-  await expect(dialog.getByText('Временная ошибка. Повторите сохранение.')).toBeVisible()
+  await expect(dialog.getByText('Внутренняя ошибка сервера. Попробуйте позже')).toBeVisible()
   await expect(dialog.getByLabel('Название процедуры')).toHaveValue('Грипп + столбняк')
   await dialog.getByRole('button', { name: 'Сохранить ветзапись' }).click(); await expect(dialog).toHaveCount(0)
   expect(payload).toMatchObject({ horseId, type: 'VACCINATION', title: 'Грипп + столбняк', specialist: 'Доктор Петров', medication: 'Equilis · серия 123' })
@@ -172,4 +172,43 @@ test('horse card displays the health timeline and passport without requesting an
   await page.goto('/horses'); await page.getByRole('button', { name: 'Валдай', exact: true }).click(); await page.getByRole('tab', { name: 'Здоровье и ковка' }).click()
   await expect(page.locator('.ant-timeline').getByText('Плановая расчистка', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Ветпаспорт / печать' }).click(); await expect(page.getByRole('dialog', { name: 'Ветеринарная карта' }).getByText('Ветеринарная карта: Валдай')).toBeVisible()
+})
+
+test('completes a named appointment and shows its updated reminder in the journal', async ({ page }) => {
+  const appointment = {
+    id: '5b241101-e2bb-4255-8caf-4136c566a962', horseId, horse, type: 'shoeing', title: seed.title,
+    source: 'record', status: 'overdue', eventDate: '2026-03-01T09:00:00Z', nextDueDate: null,
+  }
+  let completed = false
+  await page.route('**/api/vet/upcoming?*', route => route.fulfill({ json: {
+    data: completed ? [] : [appointment], total: completed ? 0 : 1,
+  } }))
+  await page.route('**/api/vet/summary*', route => route.fulfill({ json: {
+    reminders: { overdue: completed ? [] : [appointment], next14Days: [], next30Days: [], thisMonth: [] },
+    restrictedHorses: [],
+  } }))
+  await page.route('**/api/vet/records?*', route => route.fulfill({ json: {
+    data: [{ ...seed, dueStatus: completed ? 'completed' : 'overdue' }], total: 1,
+  } }))
+  await page.route(`**/api/vet/events/${appointment.id}/complete`, route => {
+    expect(route.request().postDataJSON()).toMatchObject({ performedBy: 'Дежурный коваль', nextDueDate: null })
+    completed = true
+    return route.fulfill({ json: { ...appointment, status: 'completed' } })
+  })
+
+  await page.goto('/vet')
+  await page.getByRole('button', { name: 'Просрочено 1' }).click()
+  await expect(page.getByText('Плановая расчистка', { exact: true })).toHaveCount(2)
+  await page.getByRole('tab', { name: 'Календарь назначений' }).click()
+  await expect(page.getByText('Из ветжурнала', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Отметить выполнение', exact: true }).click()
+  const form = page.getByRole('dialog', { name: /Выполнить.*Плановая расчистка/ })
+  await form.getByLabel('Ветеринар / коваль').fill('Дежурный коваль')
+  await form.getByRole('button', { name: 'Без следующей даты' }).click()
+  await form.getByRole('button', { name: 'Отметить выполнение', exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByText('Записей пока нет')).toBeVisible()
+  await page.getByRole('tab', { name: 'Ветзаписи и паспорт' }).click()
+  await expect(page.getByRole('button', { name: 'Просрочено 0' })).toBeVisible()
+  await expect(page.getByText(/Следующая выполнена/)).toBeVisible()
 })

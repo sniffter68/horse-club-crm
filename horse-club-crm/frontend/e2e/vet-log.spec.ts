@@ -6,6 +6,7 @@ const procedures = [
   ['Вакцинация', 'vaccination'], ['Дегельминтизация', 'deworming'], ['Ковка', 'shoeing'],
   ['Осмотр ветеринара', 'vet_check'], ['Стоматолог', 'dentist'],
   ['Кастрация', 'CASTRATION'], ['Подпиливание зубов', 'TEETH_FLOATING'],
+  ['Анализ крови', 'BLOOD_TEST'], ['Лечение', 'TREATMENT'],
 ] as const
 
 test.beforeEach(async ({ page }) => {
@@ -141,15 +142,12 @@ for (const [label, key] of procedures) {
       await route.fulfill({ status: 201, json: { id: 'event1', ...payload } })
     })
     const dialog = page.getByRole('dialog', { name: 'Новая вет-процедура' })
-    await dialog.getByRole('combobox', { name: 'Процедура', exact: true }).focus()
-    await page.keyboard.press('ArrowDown')
+    const procedure = dialog.getByRole('combobox', { name: 'Процедура', exact: true })
+    await procedure.focus()
+    await procedure.press('ArrowDown')
     const dropdown = page.locator('.ant-select-dropdown:visible')
     await expect(dropdown).toBeVisible()
-    for (let step = 0; step < procedures.length; step++) {
-      if (await dropdown.locator('.ant-select-item-option-active').getAttribute('title') === label) break
-      await page.keyboard.press('ArrowDown')
-    }
-    await page.keyboard.press('Enter')
+    await dropdown.getByRole('option', { name: label, exact: true }).click()
     await expect(dropdown).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Сохранить процедуру' }).click()
     await expect(dialog).toHaveCount(0)

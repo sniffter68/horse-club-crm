@@ -66,7 +66,8 @@ test('PostgreSQL boarding finance and veterinary calendar', { skip: process.env.
     await t.test('sick and quarantine horses cannot be booked; no booking is created', async () => {
       trainer = await p.trainer.create({ data:{ name:'QA' } });
       arena = await p.arena.create({ data:{ name:randomUUID() } });
-      const dto={ clientId:client.id,horseId:horse.id,trainerId:trainer.id,arenaId:arena.id,serviceType:'dressage',costAmount:0,startTime:new Date(Date.now()+86400000).toISOString(),endTime:new Date(Date.now()+86400000+1800000).toISOString() };
+      const start = require('luxon').DateTime.now().setZone('Europe/Moscow').plus({ days: 1 }).startOf('day').plus({ hours: 12 });
+      const dto={ clientId:client.id,horseId:horse.id,trainerId:trainer.id,arenaId:arena.id,serviceType:'dressage',costAmount:0,startTime:start.toISO(),endTime:start.plus({ minutes: 30 }).toISO() };
       for (const status of ['sick','quarantine']) {
         await p.horse.update({ where:{ id:horse.id }, data:{ status,isUnavailable:true } });
         await assert.rejects(new BookingsService(p,new BookingRulesService()).createBooking(dto), e=>e.getStatus()===409 && e.getResponse().code==='HORSE_UNAVAILABLE');

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSelect } from '@refinedev/antd'
-import { Alert, DatePicker, Form, Input, InputNumber, Select, Typography } from 'antd'
+import { Alert, DatePicker, Form, Input, InputNumber, Select } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { DateTime } from 'luxon'
@@ -29,7 +29,8 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
       const performedInstant = record && performedAt.isSame(date(record.performedAt), 'day') ? record.performedAt
         : performedAt.isSame(today, 'day') ? new Date().toISOString() : instant(performedAt)
       const payload = { ...fields, horseId: selectedHorseId, performedAt: performedInstant,
-        nextDueDate: nextDueDate ? instant(nextDueDate) : manualDue ? null : undefined,
+        nextDueDate: nextDueDate ? record?.nextDueDate && nextDueDate.isSame(date(record.nextDueDate), 'day')
+          ? record.nextDueDate : instant(nextDueDate) : manualDue ? null : undefined,
         medication: values.medication || null, notes: values.notes || null, documentUrl: values.documentUrl || null, cost: values.cost ?? null }
       return record ? httpClient.patch(`${API_URL}/vet/records/${record.id}`, payload)
         : batch ? httpClient.post(`${API_URL}/vet/records/batch`, { ...payload, horseId: undefined, horseIds }) : httpClient.post(`${API_URL}/vet/records`, payload)
@@ -37,7 +38,13 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
     {(horseId || record) && <Form.Item hidden name="horseId" initialValue={horseId || record?.horseId}><Input /></Form.Item>}
     {!horseId && !record && <>
       <Form.Item label="Режим записи"><Select aria-label="Режим записи" value={batch ? 'batch' : 'single'} options={[{ value: 'single', label: 'Одна лошадь' }, { value: 'batch', label: 'Массовая вакцинация / глистогон' }]}
-        onChange={value => { setBatch(value === 'batch'); if (value === 'batch' && !['VACCINATION', 'DEWORMING'].includes(type)) form.setFieldsValue({ type: 'VACCINATION', title: undefined, nextDueDate: (form.getFieldValue('performedAt') || today).add(365, 'day') }) }} /></Form.Item>
+        onChange={value => {
+          setBatch(value === 'batch')
+          if (value === 'batch' && !['VACCINATION', 'DEWORMING'].includes(type)) {
+            form.setFieldsValue({ type: 'VACCINATION', title: undefined })
+            if (!manualDue) form.setFieldsValue({ nextDueDate: (form.getFieldValue('performedAt') || today).add(365, 'day') })
+          }
+        }} /></Form.Item>
       <Form.Item name={batch ? 'horseIds' : 'horseId'} label={batch ? 'Лошади' : 'Лошадь'} rules={[{ required: true, message: 'Выберите лошадь' }]}>
         <Select {...selectProps} aria-label={batch ? 'Лошади' : 'Лошадь'} mode={batch ? 'multiple' : undefined} showSearch optionFilterProp="label" />
       </Form.Item>
@@ -49,8 +56,16 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
     <Form.Item name="title" label="Название процедуры" initialValue={record?.title} rules={[{ required: true, whitespace: true, message: 'Укажите название процедуры' }, { max: 250 }]}><Input maxLength={250} /></Form.Item>
     <Form.Item name="performedAt" label="Дата проведения (Москва)" initialValue={record ? date(record.performedAt) : today} rules={[{ required: true, message: 'Укажите дату' }]}><DatePicker locale={ruDatePicker} format="DD.MM.YYYY" style={{ width: '100%' }} disabledDate={d => d.isAfter(today, 'day')}
       onChange={d => { if (d && !manualDue) form.setFieldsValue({ nextDueDate: recordIntervals[type as RecordType] ? d.add(recordIntervals[type as RecordType]!, 'day') : null }) }} /></Form.Item>
-    <Form.Item name="nextDueDate" label="Следующая процедура" initialValue={record?.nextDueDate ? date(record.nextDueDate) : record ? null : today.add(45, 'day')}><DatePicker locale={ruDatePicker} format="DD.MM.YYYY" style={{ width: '100%' }} onChange={() => setManualDue(true)} /></Form.Item>
-    <Typography.Paragraph type="secondary">Период — рабочая подсказка, его можно изменить по назначению врача. Очистите дату, чтобы отключить напоминание. Кровь: по умолчанию 180 дней, при необходимости укажите 365.</Typography.Paragraph>
+    <Form.Item name="nextDueDate" label="Следующая процедура" initialValue={record?.nextDueDate ? date(record.nextDueDate) : record ? null : today.add(45, 'day')}
+      dependencies={['performedAt']} extra="Срок появится в календаре. Очистите дату, чтобы убрать напоминание."
+      rules={[({ getFieldValue }) => ({ validator: (_, next?: Dayjs | null) => {
+        const performed: Dayjs | undefined = getFieldValue('performedAt')
+        const unchanged = record?.nextDueDate && next?.isSame(date(record.nextDueDate), 'day') && performed?.isSame(date(record.performedAt), 'day')
+        return next && performed && !unchanged && !next.isAfter(performed, 'day')
+          ? Promise.reject(new Error('Укажите дату позже проведённой процедуры')) : Promise.resolve()
+      } })]}>
+      <DatePicker locale={ruDatePicker} format="DD.MM.YYYY" style={{ width: '100%' }} onChange={() => setManualDue(true)} />
+    </Form.Item>
     <Form.Item name="specialist" label="Врач / коваль / лаборатория" initialValue={record?.specialist} rules={[{ required: true, whitespace: true, message: 'Укажите специалиста' }, { max: 200 }]}><Input maxLength={200} /></Form.Item>
     <Form.Item name="medication" label="Препарат, дозировка, серия" initialValue={record?.medication}><Input maxLength={1000} /></Form.Item>
     <Form.Item name="notes" label="Комментарий / ограничения нагрузки" initialValue={record?.notes}><Input.TextArea maxLength={10000} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item>

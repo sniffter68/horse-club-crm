@@ -694,6 +694,7 @@ model HorseHealthLog {
   horse      Horse         @relation(fields: [horseId], references: [id], onDelete: Cascade)
   createdAt  DateTime      @default(now()) @db.Timestamptz(6)
   updatedAt  DateTime      @updatedAt @db.Timestamptz(6)
+  calendarEvent VetEvent?
 
   @@index([horseId, occurredAt])
   @@index([type, nextDueAt])
@@ -1129,6 +1130,7 @@ model VetRecord {
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  calendarEvent VetEvent?
   @@index([horseId, performedAt])
   @@index([type, performedAt])
   @@index([nextDueDate])
@@ -1143,6 +1145,8 @@ enum VetEventType {
   dentist
   CASTRATION
   TEETH_FLOATING
+  BLOOD_TEST
+  TREATMENT
 }
 
 enum VetEventStatus {
@@ -1162,6 +1166,9 @@ model VetEvent {
   status VetEventStatus @default(scheduled)
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   sourceHealthLogId String? @unique @db.Uuid
+  sourceHealthLog HorseHealthLog? @relation(fields: [sourceHealthLogId], references: [id], onDelete: SetNull)
+  sourceVetRecordId String? @unique @db.Uuid
+  sourceVetRecord VetRecord? @relation(fields: [sourceVetRecordId], references: [id], onDelete: SetNull)
   predecessorId String? @unique @db.Uuid
   predecessor VetEvent? @relation("VetFollowup", fields: [predecessorId], references: [id], onDelete: Cascade)
   followup VetEvent? @relation("VetFollowup")

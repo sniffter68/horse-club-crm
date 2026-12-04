@@ -4,22 +4,22 @@ import { DateTime } from 'luxon';
 import { PrismaService } from '../prisma/prisma.service';
 import { serializable } from './boarding.service';
 import { applyCastration } from './vet-horse-sex';
+import { clubDate, clubDay, nextVetDate, vetDueStatus, vetStatus, VET_ZONE as zone } from './vet-dates';
 import { BatchVetRecordDto, CreateVetRecordDto, HorseHealthDto, UpdateVetRecordDto, VetRecordQueryDto } from './vet-record.dto';
 
-export const VET_INTERVALS: Partial<Record<VetRecordType, number>> = { DEWORMING: 90, FARRIER: 45, BLOOD_TEST: 180, VACCINATION: 365, DENTAL: 365 };
-const zone = 'Europe/Moscow';
-const clubDate = (value: string) => DateTime.fromISO(value, { zone }).toJSDate();
-export function nextVetDate(type: VetRecordType, date: Date) {
-  const days = VET_INTERVALS[type];
-  return days ? DateTime.fromJSDate(date, { zone }).plus({ days }).toJSDate() : null;
+export { nextVetDate, vetDueStatus, VET_INTERVALS } from './vet-dates';
+const horse = { select: { id: true, name: true, healthStatus: true, quarantineUntil: true } } satisfies Prisma.HorseDefaultArgs;
+const include = { horse, createdBy: { select: { id: true, email: true } },
+  calendarEvent: { select: { followup: { select: { id: true, eventDate: true, status: true } } } },
+} satisfies Prisma.VetRecordInclude;
+
+function recordReminder(record: Prisma.VetRecordGetPayload<{ include: typeof include }>, now: Date) {
+  const { calendarEvent, ...entry } = record;
+  const followup = calendarEvent?.followup;
+  return { ...entry, followupId: followup?.id,
+    dueStatus: followup?.status === 'completed' ? 'completed' : followup ? vetDueStatus(followup.eventDate, now)
+      : entry.nextDueDate ? 'superseded' : 'none' };
 }
-export function vetDueStatus(date: Date | null, now = new Date()) {
-  if (!date) return 'none';
-  const today = DateTime.fromJSDate(now, { zone }).startOf('day');
-  const due = DateTime.fromJSDate(date, { zone }).startOf('day');
-  return due < today ? 'overdue' : due <= today.plus({ days: 30 }) ? 'soon' : 'current';
-}
-const include = { horse: { select: { id: true, name: true, healthStatus: true, quarantineUntil: true } }, createdBy: { select: { id: true, email: true } } } satisfies Prisma.VetRecordInclude;
 
 @Injectable()
 export class VetRecordService {
@@ -31,11 +31,18 @@ export class VetRecordService {
     const where: Prisma.VetRecordWhereInput = { horseId: query.horseId, type: query.type, performedAt: {
       ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}),
     } };
+    const now = new Date();
+    const today = clubDay(now);
+    if (query.due === 'overdue' || query.due === 'soon') {
+      where.calendarEvent = { followup: { status: { not: 'completed' }, eventDate: query.due === 'overdue'
+        ? { lt: today.toJSDate() }
+        : { gte: today.toJSDate(), lt: today.plus({ days: 31 }).toJSDate() } } };
+    }
     const [data, total] = await this.prisma.$transaction([
       this.prisma.vetRecord.findMany({ where, include, orderBy: [{ performedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], skip: query.offset ?? 0, take: query.limit ?? 20 }),
       this.prisma.vetRecord.count({ where }),
     ]);
-    return { data: data.map(r => ({ ...r, dueStatus: vetDueStatus(r.nextDueDate) })), total };
+    return { data: data.map(r => recordReminder(r, now)), total };
   }
   private data(dto: CreateVetRecordDto | UpdateVetRecordDto, current?: { type: VetRecordType; performedAt: Date; nextDueDate: Date | null }) {
     const performedAt = dto.performedAt ? clubDate(dto.performedAt) : current!.performedAt;
@@ -82,7 +89,14 @@ export class VetRecordService {
     });
   }
   async remove(id: string) {
-    try { return await this.prisma.vetRecord.delete({ where: { id } }); }
+    try {
+      return await serializable(this.prisma, async tx => {
+        const record = await tx.vetRecord.findUnique({ where: { id } });
+        if (!record) throw new NotFoundException('Ветзапись не найдена');
+        await this.lockHorses(tx, [record.horseId]);
+        return tx.vetRecord.delete({ where: { id } });
+      });
+    }
     catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') throw new NotFoundException('Ветзапись не найдена'); throw error; }
   }
   health(id: string, dto: HorseHealthDto) {
@@ -97,18 +111,31 @@ export class VetRecordService {
         status: status[dto.healthStatus], isUnavailable: dto.healthStatus !== 'HEALTHY' } });
     });
   }
-  async summary(now = new Date()) {
-    const today = DateTime.fromJSDate(now, { zone }).startOf('day');
-    // Latest record per horse/type/title supersedes that procedure's previous deadline.
-    const [records, restrictedHorses] = await this.prisma.$transaction([
-      this.prisma.vetRecord.findMany({ distinct: ['horseId', 'type', 'title'], orderBy: [{ performedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }], include }),
-      this.prisma.horse.findMany({ where: { deletedAt: null, healthStatus: { in: ['TREATMENT', 'QUARANTINE', 'RETIRED'] } }, select: { id: true, name: true, healthStatus: true, quarantineUntil: true }, orderBy: { name: 'asc' } }),
+  async summary(now = new Date(), horseId?: string) {
+    const today = clubDay(now);
+    const horizon = today.plus({ days: 31 }).toJSDate();
+    const pending = { status: { not: 'completed' }, eventDate: { lt: horizon } } satisfies Prisma.VetEventWhereInput;
+    const [records, restrictedHorses, events] = await this.prisma.$transaction([
+      this.prisma.vetRecord.findMany({ where: { horseId, horse: { deletedAt: null }, calendarEvent: { followup: pending } },
+        orderBy: [{ nextDueDate: 'asc' }, { id: 'asc' }], include }),
+      this.prisma.horse.findMany({ where: { id: horseId, deletedAt: null, healthStatus: { in: ['TREATMENT', 'QUARANTINE', 'RETIRED'] } },
+        ...horse, orderBy: { name: 'asc' } }),
+      this.prisma.vetEvent.findMany({ where: { ...pending, horseId, horse: { deletedAt: null } },
+        select: { id: true, horseId: true, horse, eventDate: true, type: true, status: true,
+          predecessor: { select: { sourceVetRecord: { select: { title: true } }, sourceHealthLogId: true } } },
+        orderBy: [{ eventDate: 'asc' }, { id: 'asc' }] }),
     ]);
-    const pending = records.filter(r => r.nextDueDate).sort((a, b) => +a.nextDueDate! - +b.nextDueDate!);
-    const overdue = pending.filter(r => vetDueStatus(r.nextDueDate, now) === 'overdue');
-    const between = (days: number) => pending.filter(r => r.nextDueDate! >= today.toJSDate() && r.nextDueDate! < today.plus({ days: days + 1 }).toJSDate());
-    const thisMonth = pending.filter(r => r.nextDueDate! >= today.startOf('month').toJSDate() && r.nextDueDate! < today.plus({ months: 1 }).startOf('month').toJSDate());
-    return { overdue, next14Days: between(14), next30Days: between(30), thisMonth, restrictedHorses, timeZone: zone };
+    const buckets = <T>(entries: T[], date: (entry: T) => Date) => {
+      const between = (start: DateTime, end: DateTime) => entries.filter(entry => date(entry) >= start.toJSDate() && date(entry) < end.toJSDate());
+      return { overdue: entries.filter(entry => date(entry) < today.toJSDate()),
+        next14Days: between(today, today.plus({ days: 15 })), next30Days: between(today, today.plus({ days: 31 })),
+        thisMonth: between(today.startOf('month'), today.plus({ months: 1 }).startOf('month')) };
+    };
+    const reminders = events.map(({ predecessor, ...event }) => ({ ...event, status: vetStatus(event, now),
+      title: predecessor?.sourceVetRecord?.title,
+      source: predecessor?.sourceVetRecord ? 'record' : predecessor?.sourceHealthLogId ? 'healthLog' : 'calendar' }));
+    return { ...buckets(records.map(record => recordReminder(record, now)), record => record.nextDueDate!),
+      reminders: buckets(reminders, event => event.eventDate), restrictedHorses, timeZone: zone };
   }
   async passport(id: string) {
     const horse = await this.prisma.horse.findUnique({ where: { id }, include: {
@@ -116,6 +143,8 @@ export class VetRecordService {
       vetEvents: { orderBy: [{ eventDate: 'desc' }, { id: 'desc' }] }, healthLogs: { orderBy: { occurredAt: 'desc' } },
     } });
     if (!horse) throw new NotFoundException('Лошадь не найдена');
-    return { horse, generatedAt: new Date(), timeZone: zone };
+    const generatedAt = new Date();
+    return { horse: { ...horse, vetRecords: horse.vetRecords.map(record => recordReminder(record, generatedAt)),
+      vetEvents: horse.vetEvents.map(event => ({ ...event, status: vetStatus(event, generatedAt) })) }, generatedAt, timeZone: zone };
   }
 }
