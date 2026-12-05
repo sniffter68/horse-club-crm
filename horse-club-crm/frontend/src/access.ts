@@ -30,8 +30,11 @@ export function useRoleAccess() {
     return () => window.removeEventListener('role-access-changed', refresh)
   }, [refetch, role])
   const snapshot = query.isError ? undefined : query.data?.data
-  const base = role === 'STABLE_WORKER' ? { ...noAccess, healthRead: true, boardingAccess: true } : isAdministrativeRole(role) || role === 'MANAGER' ? fullAccess : snapshot && snapshot.role === role ? snapshot.permissions : noAccess
+  const base = role === 'VET' ? { ...noAccess, healthRead: true, healthWrite: true }
+    : role === 'STABLE_WORKER' ? { ...noAccess, healthRead: true, boardingAccess: true }
+    : isAdministrativeRole(role) || role === 'MANAGER' ? fullAccess : snapshot && snapshot.role === role ? snapshot.permissions : noAccess
   const permissions = { ...base, healthRead: base.healthRead && modules.canRead('VETERINARY'), healthWrite: base.healthWrite && modules.canWrite('VETERINARY'), financeRead: base.financeRead && modules.canRead('CASHBOX'), boardingAccess: base.boardingAccess && modules.canRead('STABLES') }
   const canReplaceHorse = useCallback((trainerId?: string) => modules.canWrite('SCHEDULE') && mayReplaceHorse(role, snapshot, trainerId), [role, snapshot, modules])
-  return { role, snapshot, permissions, canReplaceHorse, loading: modules.loading || role === 'TRAINER' && query.isLoading, error: query.error, refresh: refetch }
+  const canWriteVetRecords = permissions.healthWrite && (isAdministrativeRole(role) || role === 'VET')
+  return { role, snapshot, permissions, canWriteVetRecords, canReplaceHorse, loading: modules.loading || role === 'TRAINER' && query.isLoading, error: query.error, refresh: refetch }
 }

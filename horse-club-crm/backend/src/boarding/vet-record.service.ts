@@ -6,14 +6,20 @@ import { serializable } from './boarding.service';
 import { applyCastration } from './vet-horse-sex';
 import { clubDate, clubDay, nextVetDate, vetDueStatus, vetStatus, VET_ZONE as zone } from './vet-dates';
 import { BatchVetRecordDto, CreateVetRecordDto, HorseHealthDto, UpdateVetRecordDto, VetRecordQueryDto } from './vet-record.dto';
-import { applyProcedureQuarantine, procedureNextDate, resolveVetProcedure } from './vet-procedure';
+import { applyProcedureQuarantine, catalogRecordType, procedureNextDate, procedureWorkPause, resolveVetProcedure } from './vet-procedure';
 import type { VetTemplateDto } from './vet-template.dto';
 
 export { nextVetDate, vetDueStatus, VET_INTERVALS } from './vet-dates';
 const horse = { select: { id: true, name: true, healthStatus: true, quarantineUntil: true } } satisfies Prisma.HorseDefaultArgs;
 const include = { horse, createdBy: { select: { id: true, email: true } },
+  procedure: { select: { id: true, code: true, name: true } },
+  catalogMedication: { select: { id: true, name: true } },
   calendarEvent: { select: { followup: { select: { id: true, eventDate: true, reminderAt: true, status: true } } } },
 } satisfies Prisma.VetRecordInclude;
+
+function recordFields<T extends VetRecord>(record: T) {
+  return { ...record, nextDueDate: record.nextDueAt, specialist: record.vetName ?? '' };
+}
 
 function recordReminder(record: Prisma.VetRecordGetPayload<{ include: typeof include }>, now: Date) {
   const { calendarEvent, ...entry } = record;
@@ -25,8 +31,8 @@ function recordReminder(record: Prisma.VetRecordGetPayload<{ include: typeof inc
     if (dueStatus !== 'overdue' && (followup.reminderAt || entry.templateId)) {
       dueStatus = followup.reminderAt && followup.reminderAt <= now ? 'soon' : 'current';
     }
-  } else if (entry.nextDueDate) dueStatus = entry.autoSchedule ? 'superseded' : 'manual';
-  return { ...entry, followupId: followup?.id, reminderAt: followup?.reminderAt, dueStatus };
+  } else if (entry.nextDueAt) dueStatus = entry.autoSchedule ? 'superseded' : 'manual';
+  return { ...recordFields(entry), followupId: followup?.id, reminderAt: followup?.reminderAt, dueStatus };
 }
 
 @Injectable()
@@ -68,19 +74,40 @@ export class VetRecordService {
     ]);
     return { data: data.map(r => recordReminder(r, now)), total };
   }
+  async find(id: string) {
+    const record = await this.prisma.vetRecord.findUnique({ where: { id }, include });
+    if (!record) throw new NotFoundException('Ветзапись не найдена');
+    return recordReminder(record, new Date());
+  }
   private async data(tx: Prisma.TransactionClient, dto: CreateVetRecordDto | UpdateVetRecordDto, current?: VetRecord) {
+    const { specialist, vetName, nextDueDate, nextDueAt, batchExpiresAt, workPauseUntil, ...fields } = dto;
     const { settings, template, changedTemplate } = await resolveVetProcedure(tx, dto, current);
+    const procedureId = dto.procedureId === undefined ? current?.procedureId : dto.procedureId;
+    const changedProcedure = Boolean(procedureId && procedureId !== current?.procedureId);
+    const procedure = procedureId ? await tx.vetProcedure.findUnique({ where: { id: procedureId } }) : null;
+    if (changedProcedure && !procedure?.isActive) throw new NotFoundException('Активная процедура не найдена');
+    if (dto.medicationId && dto.medicationId !== current?.medicationId) {
+      const medication = await tx.vetMedication.findUnique({ where: { id: dto.medicationId } });
+      if (!medication?.isActive) throw new NotFoundException('Активный препарат не найден');
+    }
     const performedAt = dto.performedAt ? clubDate(dto.performedAt) : current?.performedAt;
-    const type = dto.type ?? template?.type ?? current?.type;
-    const title = dto.title ?? template?.title ?? current?.title;
+    const type = dto.type ?? template?.type ?? (changedProcedure && procedure ? catalogRecordType(procedure.code) : current?.type);
+    const title = dto.title ?? template?.title ?? (changedProcedure ? procedure?.name : current?.title);
     if (!type || !title || !performedAt) throw new BadRequestException('Укажите тип, название и дату процедуры');
     if (performedAt > new Date()) throw new BadRequestException('Выполненная процедура не может быть в будущем');
-    const recalculate = !current || changedTemplate || dto.intervalDays !== undefined
+    const recalculate = !current || changedTemplate || changedProcedure || dto.intervalDays !== undefined
       || type !== current.type || performedAt.getTime() !== current.performedAt.getTime();
     const legacy = settings.templateId || dto.intervalDays === null ? null : nextVetDate(type, performedAt);
-    const nextDueDate = procedureNextDate(performedAt, dto.nextDueDate, recalculate ? settings.intervalDays : null,
-      recalculate ? legacy : current.nextDueDate);
-    return { ...dto, ...settings, type, title, performedAt, nextDueDate };
+    const nextDue = procedureNextDate(performedAt, nextDueAt === undefined ? nextDueDate : nextDueAt,
+      recalculate ? settings.intervalDays : null, recalculate ? legacy : current.nextDueAt);
+    const pause = workPauseUntil !== undefined ? workPauseUntil === null ? null : clubDate(workPauseUntil)
+      : procedure?.workPauseDays != null ? procedureWorkPause(performedAt, procedure.workPauseDays)
+      : current?.workPauseUntil;
+    if (pause && pause < performedAt) throw new BadRequestException('Пауза не может закончиться до проведения процедуры');
+    return { ...fields, ...settings, type, title, performedAt, nextDueAt: nextDue,
+      vetName: vetName === undefined ? specialist ?? current?.vetName ?? null : vetName,
+      batchExpiresAt: batchExpiresAt ? clubDate(batchExpiresAt) : batchExpiresAt,
+      workPauseUntil: pause };
   }
   private async lockHorses(tx: Prisma.TransactionClient, ids: string[]) {
     for (const id of [...new Set(ids)].sort()) {
@@ -94,7 +121,7 @@ export class VetRecordService {
       const data = await this.data(tx, dto);
       await applyCastration(tx, dto.horseId, data.type);
       await applyProcedureQuarantine(tx, dto.horseId, data.performedAt, data.quarantineDays);
-      return tx.vetRecord.create({ data: { ...data, specialist: dto.specialist, horseId: dto.horseId, createdById: author }, include });
+      return recordFields(await tx.vetRecord.create({ data: { ...data, horseId: dto.horseId, createdById: author }, include }));
     });
   }
   batch(dto: BatchVetRecordDto, author: string) {
@@ -110,13 +137,14 @@ export class VetRecordService {
       validateType(data.type);
       for (const horseId of horseIds) {
         await applyProcedureQuarantine(tx, horseId, data.performedAt, data.quarantineDays);
-        records.push(await tx.vetRecord.create({ data: { ...data, specialist: details.specialist, horseId, createdById: author }, include }));
+        records.push(recordFields(await tx.vetRecord.create({ data: { ...data, horseId, createdById: author }, include })));
       }
       return { data: records, total: records.length };
     });
   }
   update(id: string, dto: UpdateVetRecordDto) {
     if (Object.values(dto).some(value => value === null) && ['horseId', 'type', 'title', 'performedAt', 'specialist'].some(key => (dto as Record<string, unknown>)[key] === null)) throw new BadRequestException('Обязательные поля нельзя очищать');
+    if (dto.passportEntry === null) throw new BadRequestException('Укажите, внесена ли запись в паспорт');
     return serializable(this.prisma, async tx => {
       const current = await tx.vetRecord.findUnique({ where: { id } });
       if (!current) throw new NotFoundException('Ветзапись не найдена');
@@ -128,7 +156,7 @@ export class VetRecordService {
         || data.quarantineDays !== current.quarantineDays) {
         await applyProcedureQuarantine(tx, horseId, data.performedAt, data.quarantineDays);
       }
-      return tx.vetRecord.update({ where: { id }, data, include });
+      return recordFields(await tx.vetRecord.update({ where: { id }, data, include }));
     });
   }
   async remove(id: string) {
@@ -137,7 +165,7 @@ export class VetRecordService {
         const record = await tx.vetRecord.findUnique({ where: { id } });
         if (!record) throw new NotFoundException('Ветзапись не найдена');
         await this.lockHorses(tx, [record.horseId]);
-        return tx.vetRecord.delete({ where: { id } });
+        return recordFields(await tx.vetRecord.delete({ where: { id } }));
       });
     }
     catch (error) { if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') throw new NotFoundException('Ветзапись не найдена'); throw error; }
@@ -160,7 +188,7 @@ export class VetRecordService {
     const pending = { status: { not: 'completed' }, eventDate: { lt: horizon } } satisfies Prisma.VetEventWhereInput;
     const [records, restrictedHorses, events] = await this.prisma.$transaction([
       this.prisma.vetRecord.findMany({ where: { horseId, horse: { deletedAt: null }, calendarEvent: { followup: pending } },
-        orderBy: [{ nextDueDate: 'asc' }, { id: 'asc' }], include }),
+        orderBy: [{ nextDueAt: 'asc' }, { id: 'asc' }], include }),
       this.prisma.horse.findMany({ where: { id: horseId, deletedAt: null, healthStatus: { in: ['TREATMENT', 'QUARANTINE', 'RETIRED'] } },
         ...horse, orderBy: { name: 'asc' } }),
       this.prisma.vetEvent.findMany({ where: { ...pending, horseId, horse: { deletedAt: null } },

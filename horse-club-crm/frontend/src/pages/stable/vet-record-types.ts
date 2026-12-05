@@ -21,6 +21,9 @@ export interface VetHorse { id: string; name: string; healthStatus: HealthStatus
 export interface VetRecord extends VetSettings {
   id: string; horseId: string; horse: VetHorse; type: RecordType; title: string; performedAt: string; nextDueDate?: string | null
   specialist: string; medication?: string | null; notes?: string | null; cost?: string | null; documentUrl?: string | null
+  procedureId?: string | null; procedure?: { id: string; name: string; code: string } | null
+  medicationId?: string | null; catalogMedication?: { id: string; name: string } | null
+  batchNumber?: string | null; batchExpiresAt?: string | null; workPauseUntil?: string | null; passportEntry?: boolean
   createdBy?: { email: string }; dueStatus?: VetDueStatus; reminderAt?: string | null
 }
 export type VetDueStatus = 'overdue' | 'soon' | 'current' | 'none' | 'completed' | 'superseded' | 'manual'

@@ -63,7 +63,7 @@ test('due dates use Moscow calendar days at the UTC boundary and default interva
 
 function fixture() {
   const writes = []; const tx = { $queryRaw: async () => [], horse: { findUnique: async () => ({ id }), update: async ({ data }) => data },
-    vetRecord: { create: async ({ data }) => { writes.push(data); return { id: 'record', ...data }; }, findUnique: async () => ({ ...dto, performedAt: new Date('2025-12-31T21:00Z'), nextDueDate: new Date('2026-02-14T21:00Z') }), update: async ({ data }) => data } };
+    vetRecord: { create: async ({ data }) => { writes.push(data); return { id: 'record', ...data }; }, findUnique: async () => ({ ...dto, performedAt: new Date('2025-12-31T21:00Z'), nextDueAt: new Date('2026-02-14T21:00Z'), vetName: dto.specialist }), update: async ({ data }) => data } };
   return { service: new VetRecordService({ $transaction: async work => work(tx) }), writes, tx };
 }
 
@@ -105,8 +105,8 @@ test('create stores author and Moscow dates; explicit null disables reminders; e
   const { service, writes } = fixture();
   await service.create(dto, id);
   assert.equal(writes[0].createdById, id); assert.equal(writes[0].performedAt.toISOString(), '2025-12-31T21:00:00.000Z');
-  assert.equal(writes[0].nextDueDate.toISOString(), '2026-02-14T21:00:00.000Z');
-  await service.create({ ...dto, nextDueDate: null }, id); assert.equal(writes[1].nextDueDate, null);
+  assert.equal(writes[0].nextDueAt.toISOString(), '2026-02-14T21:00:00.000Z');
+  await service.create({ ...dto, nextDueDate: null }, id); assert.equal(writes[1].nextDueAt, null);
   assert.equal((await service.update(id, { notes: 'Новая заметка' })).nextDueDate.toISOString(), '2026-02-14T21:00:00.000Z');
   assert.equal((await service.update(id, { type: 'DEWORMING' })).nextDueDate.toISOString(), '2026-03-31T21:00:00.000Z');
   await assert.rejects(service.create({ ...dto, nextDueDate: '2025-12-31' }, id), e => e.getStatus() === 400);
@@ -143,7 +143,10 @@ test('HTTP RBAC allows trainer reads but prevents trainer writes and manager del
     assert.equal((await call(`/vet/records/${id}`, 'PATCH', 'TRAINER', { notes: 'x' })).status, 403);
     assert.equal((await call(`/vet/records/${id}`, 'DELETE', 'MANAGER')).status, 403);
     assert.equal((await call(`/vet/records/${id}`, 'DELETE', 'ADMIN')).status, 200);
-    assert.equal((await call('/vet/records', 'POST', 'MANAGER', dto)).status, 201);
+    assert.equal((await call('/vet/records', 'POST', 'MANAGER', dto)).status, 403);
+    assert.equal((await call('/vet/records', 'POST', 'VET', dto)).status, 201);
+    assert.equal((await call(`/vet/records/${id}`, 'PATCH', 'VET', { notes: 'x' })).status, 200);
+    assert.equal((await call(`/vet/records/${id}`, 'DELETE', 'VET')).status, 200);
     assert.equal((await call('/vet/records', 'POST', 'ADMIN', { ...dto, createdById: id })).status, 400);
     const template = { title: 'Осмотр', type: 'EXAMINATION', intervalDays: 30 };
     assert.equal((await call('/vet/templates', 'GET', 'TRAINER')).status, 200);

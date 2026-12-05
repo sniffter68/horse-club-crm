@@ -8,6 +8,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { reminderKey, reminderKind } from './vk-reminder-key';
 import { reminderKeyboard } from './vk-booking-response';
+import { vetReminderPending, vetReminderPrefix } from '../boarding/vet-dates';
 
 const MAX_ATTEMPTS = 5;
 const FATAL_VK_ERROR_CODES = new Set([900, 901, 902]);
@@ -59,6 +60,15 @@ export class VkNotifications implements OnModuleInit, OnModuleDestroy {
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
   private async discardStaleReminder(row: { id: string; key: string; peerId: bigint }): Promise<boolean> {
+    if (row.key.startsWith(vetReminderPrefix)) {
+      const settings = await this.prisma.clubNotificationSettings.findUnique({ where: { id: 1 } });
+      if (settings?.adminDigest && await this.prisma.user.findFirst({
+        where: { vkUserId: row.peerId, id: { in: settings.adminRecipientIds }, role: { in: administrativeRoles },
+          crmAccess: true, NOT: { staffProfile: { isActive: false } } }, select: { id: true },
+      }) && await vetReminderPending(this.prisma, row.key)) return false;
+      await this.prisma.vkNotification.updateMany({ where: { id: row.id, sentAt: null }, data: { attemptCount: MAX_ATTEMPTS } });
+      return true;
+    }
     const kind = reminderKind(row.key);
     if (!kind) return false;
     const settings = await this.prisma.clubNotificationSettings.findUnique({ where: { id: 1 } });

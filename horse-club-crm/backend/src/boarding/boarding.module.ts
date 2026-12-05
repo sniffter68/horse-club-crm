@@ -5,6 +5,7 @@ import { BoardingBillingService, BoardingServicesService } from './boarding.serv
 import { VetCalendarService } from './vet-calendar.service';
 import { VetRecordService } from './vet-record.service';
 import { VetRecordController } from './vet-record.controller';
+import { VetCatalogController } from './vet-catalog.controller';
 
-@Module({ imports: [AuthModule], controllers: [BoardingServicesController, VetCalendarController, VetRecordController], providers: [BoardingBillingService, BoardingServicesService, VetCalendarService, VetRecordService] })
+@Module({ imports: [AuthModule], controllers: [BoardingServicesController, VetCalendarController, VetRecordController, VetCatalogController], providers: [BoardingBillingService, BoardingServicesService, VetCalendarService, VetRecordService] })
 export class BoardingModule {}

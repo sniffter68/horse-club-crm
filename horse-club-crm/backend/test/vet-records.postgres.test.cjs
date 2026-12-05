@@ -7,7 +7,77 @@ const { VetRecordService } = require('../dist/boarding/vet-record.service');
 const { VetCalendarService } = require('../dist/boarding/vet-calendar.service');
 const { HorseHealthLogsService } = require('../dist/horse-health-logs/horse-health-logs.service');
 const { BookingRulesService } = require('../dist/bookings/booking-rules.service');
+const { NotificationDigestService } = require('../dist/settings/notification-digest.service');
+const { vetReminderPending } = require('../dist/boarding/vet-dates');
+const { seedVet } = require('../prisma/seed-vet.cjs');
 const { DateTime } = require('luxon');
+
+test('PostgreSQL vet catalog seed preserves club settings, active pauses block booking and both queues deduplicate reminders', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname) && url.pathname.startsWith('/horse_os_triad_check_'));
+  const p = new PrismaClient();
+  const now = DateTime.now().setZone('Europe/Moscow');
+  const performed = now.minus({ days: 1 });
+  const author = randomUUID();
+  const telegramUserId = '123454321';
+  const vkUserId = 987654321n;
+  try {
+    await seedVet(p);
+    assert.equal(await p.vetProcedure.count(), 135);
+    assert.equal(await p.vetMedication.count(), 108);
+    const procedure = await p.vetProcedure.update({ where: { code: 'VAC-FLU' }, data: { name: 'Проверка', isActive: false, workPauseDays: 2 } });
+    const medication = await p.vetMedication.findFirstOrThrow();
+    await p.vetMedication.update({ where: { id: medication.id }, data: { isActive: false } });
+    await seedVet(p);
+    const refreshed = await p.vetProcedure.findUniqueOrThrow({ where: { id: procedure.id } });
+    assert.equal(refreshed.isActive, false);
+    assert.equal(refreshed.workPauseDays, 2);
+    assert.notEqual(refreshed.name, procedure.name);
+    assert.equal((await p.vetMedication.findUniqueOrThrow({ where: { id: medication.id } })).isActive, false);
+    await p.vetProcedure.update({ where: { id: procedure.id }, data: { isActive: true } });
+    await p.vetMedication.update({ where: { id: medication.id }, data: { isActive: true } });
+    await p.user.create({ data: { id: author, email: `${author}@vet.test`, passwordHash: 'test', role: 'ADMIN', telegramUserId, vkUserId } });
+    const horse = await p.horse.create({ data: { name: 'Паузa' } });
+    const trainer = await p.trainer.create({ data: { name: 'Тренер' } });
+    const client = await p.client.create({ data: { name: 'Клиент' } });
+    await p.clubNotificationSettings.upsert({ where: { id: 1 }, create: { adminDigest: true, adminRecipientIds: [author], adminDigestTime: '00:00' },
+      update: { adminDigest: true, adminRecipientIds: [author], adminDigestTime: '00:00' } });
+    const service = new VetRecordService(p);
+    const record = await service.create({ horseId: horse.id, procedureId: procedure.id, medicationId: medication.id,
+      performedAt: performed.toISO(), nextDueAt: now.startOf('day').toISO(), passportEntry: true }, author);
+    assert.equal(record.createdById, author);
+    assert.equal(record.type, 'VACCINATION');
+    assert.equal(record.title, refreshed.name);
+    assert.equal(record.catalogMedication.id, medication.id);
+    assert.equal(record.workPauseUntil.toISOString(), performed.plus({ days: 2 }).toUTC().toISO());
+    const input = { lockResources: false, trainerId: trainer.id, participants: [{ clientId: client.id, horseId: horse.id }],
+      start: now.plus({ days: 3 }).startOf('day').plus({ hours: 10 }).toJSDate(),
+      end: now.plus({ days: 3 }).startOf('day').plus({ hours: 11 }).toJSDate() };
+    const rules = new BookingRulesService();
+    await assert.rejects(rules.validate(p, input), error => error.code === 'HORSE_WORK_PAUSE');
+    const cleared = await service.update(record.id, { workPauseUntil: null });
+    assert.equal(cleared.workPauseUntil, null);
+    await rules.validate(p, input);
+    const restored = await service.update(record.id, { notes: 'Контроль' });
+    assert.equal(restored.workPauseUntil.toISOString(), record.workPauseUntil.toISOString());
+    const notifications = new NotificationDigestService(p);
+    await notifications.vetReminders(now.toJSDate());
+    await notifications.vetReminders(now.toJSDate());
+    const where = { key: { startsWith: `admin:digest:vet:${record.id}:` } };
+    assert.equal(await p.telegramNotification.count({ where }), 1);
+    assert.equal(await p.vkNotification.count({ where }), 1);
+    const queued = await p.telegramNotification.findFirstOrThrow({ where });
+    assert.equal(await vetReminderPending(p, queued.key), true);
+    const appointment = await p.vetEvent.findUniqueOrThrow({ where: { predecessorId: record.id } });
+    const calendar = new VetCalendarService(p);
+    await assert.rejects(calendar.complete(appointment.id, { performedBy: 'Ветеринар' }, author, false), error => error.getStatus() === 403);
+    await calendar.complete(appointment.id, { performedBy: 'Ветеринар' }, author);
+    const repeat = await service.find(appointment.id);
+    assert.equal(repeat.procedureId, procedure.id);
+    assert.equal(+repeat.workPauseUntil, +DateTime.fromJSDate(repeat.performedAt, { zone: 'Europe/Moscow' }).plus({ days: 2 }));
+    assert.equal(await vetReminderPending(p, queued.key), false);
+  } finally { await p.$disconnect(); }
+});
 
 test('template settings reach the calendar and quarantine blocks booking without shortening an existing restriction', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
   const url = new URL(process.env.DATABASE_URL);
@@ -68,7 +138,7 @@ test('template settings reach the calendar and quarantine blocks booking without
     const performed = await prisma.vetRecord.findUniqueOrThrow({ where: { id: planned.id } });
     assert.equal(performed.intervalDays, 45);
     assert.equal(performed.title, 'Повторный осмотр');
-    assert.equal(performed.nextDueDate.toISOString(), DateTime.fromJSDate(completed.eventDate, { zone }).plus({ days: 45 }).toUTC().toISO());
+    assert.equal(performed.nextDueAt.toISOString(), DateTime.fromJSDate(completed.eventDate, { zone }).plus({ days: 45 }).toUTC().toISO());
     assert.equal((await prisma.horse.findUniqueOrThrow({ where: { id: horseId } })).quarantineUntil.toISOString(),
       DateTime.fromJSDate(completed.eventDate, { zone }).plus({ days: 9 }).toUTC().toISO());
     assert.equal(await prisma.vetEvent.count({ where: { predecessorId: planned.id } }), 1);
@@ -107,7 +177,7 @@ test('PostgreSQL vet CRUD, superseded reminders, atomic batch, passport and heal
     const passport = await service.passport(horseId);
     assert.equal(passport.horse.vetRecords.length, 3); assert.equal(passport.horse.isUnavailable, true); assert.equal(passport.horse.status, 'quarantine');
     await service.update(old.id, { notes: 'Акт', nextDueDate: null });
-    assert.equal((await p.vetRecord.findUnique({ where: { id: old.id } })).nextDueDate, null);
+    assert.equal((await p.vetRecord.findUnique({ where: { id: old.id } })).nextDueAt, null);
     await service.remove(old.id); assert.equal(await p.vetRecord.findUnique({ where: { id: old.id } }), null);
     await p.horse.update({ where: { id: horseId }, data: { sex: 'STALLION' } });
     // A foreign-key failure after the horse update must roll back both changes.
@@ -168,7 +238,7 @@ test('calendar, record deadlines and horse dates stay in sync through repeat com
     const result = await prisma.vetRecord.findUniqueOrThrow({ where: { id: appointment.id } });
     assert.equal(result.title, latest.title);
     assert.equal(result.createdById, author);
-    assert.equal(result.specialist, 'Другой коваль');
+    assert.equal(result.vetName, 'Другой коваль');
     assert.equal(await prisma.vetEvent.count({ where: { predecessorId: result.id, status: 'scheduled' } }), 1);
     assert.equal((await records.list({ horseId })).data.find(entry => entry.id === latest.id).dueStatus, 'completed');
     assert.equal((await records.list({ horseId, due: 'overdue' })).total, 0);

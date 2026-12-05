@@ -1126,6 +1126,39 @@ model VetProcedureTemplate {
   events VetEvent[]
 }
 
+enum DopingStatus {
+  PROHIBITED
+  CONTROLLED
+  UNREGULATED
+  CHECK
+}
+
+model VetProcedure {
+  id            String      @id @default(uuid()) @db.Uuid
+  code          String      @unique
+  category      String
+  name          String
+  note          String?
+  requiresVet   Boolean     @default(true)
+  workPauseDays Int?
+  isActive      Boolean     @default(true)
+  records       VetRecord[]
+}
+
+model VetMedication {
+  id           String       @id @default(uuid()) @db.Uuid
+  name         String
+  category     String
+  tradeNames   String?
+  usage        String?
+  dopingStatus DopingStatus @default(CHECK)
+  rxOnly       Boolean      @default(true)
+  isActive     Boolean      @default(true)
+  records      VetRecord[]
+
+  @@unique([category, name])
+}
+
 model VetRecord {
   id String @id @default(uuid()) @db.Uuid
   horseId String @db.Uuid
@@ -1133,15 +1166,23 @@ model VetRecord {
   type VetRecordType
   title String
   performedAt DateTime @db.Timestamptz(6)
-  nextDueDate DateTime? @db.Timestamptz(6)
+  nextDueAt DateTime? @map("nextDueDate") @db.Timestamptz(6)
   templateId String? @db.Uuid
   template VetProcedureTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
   intervalDays Int?
   reminderDays Int?
   autoSchedule Boolean @default(true)
   quarantineDays Int?
-  specialist String
+  vetName String? @map("specialist")
   medication String?
+  procedureId String? @db.Uuid
+  procedure VetProcedure? @relation(fields: [procedureId], references: [id], onDelete: Restrict)
+  medicationId String? @db.Uuid
+  catalogMedication VetMedication? @relation(fields: [medicationId], references: [id], onDelete: Restrict)
+  batchNumber String?
+  batchExpiresAt DateTime? @db.Timestamptz(6)
+  workPauseUntil DateTime? @db.Timestamptz(6)
+  passportEntry Boolean @default(false)
   notes String?
   cost Decimal? @db.Decimal(12, 2)
   documentUrl String?
@@ -1152,9 +1193,12 @@ model VetRecord {
   calendarEvent VetEvent?
   @@index([horseId, performedAt])
   @@index([type, performedAt])
-  @@index([nextDueDate])
+  @@index([nextDueAt], map: "VetRecord_nextDueDate_idx")
   @@index([createdById])
   @@index([templateId])
+  @@index([procedureId])
+  @@index([medicationId])
+  @@index([horseId, workPauseUntil])
 }
 
 enum VetEventType {

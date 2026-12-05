@@ -30,6 +30,7 @@ const eventTypes = {
 const instant = (date: Dayjs) => toInstant(`${date.format('YYYY-MM-DD')}T12:00`)
 
 export function VetEntry({ variant = 'modal', horseId, event, onClose, onSaved }: { variant?: 'modal' | 'drawer'; horseId?: string; event?: VetEvent; onClose: () => void; onSaved: () => void }) {
+  const { canWriteVetRecords } = useRoleAccess()
   const [form] = Form.useForm<VetValues>()
   const selectedType = Form.useWatch('type', form)
   const selectedStatus = Form.useWatch('status', form)
@@ -42,11 +43,13 @@ export function VetEntry({ variant = 'modal', horseId, event, onClose, onSaved }
   const initialNext = plannedNext?.isAfter(today, 'day') ? plannedNext : undefined
   const [nextEdited, setNextEdited] = useState(false)
   const [templateId, setTemplateId] = useState<string | null>(null)
+  const requiresRecordWrite = Boolean(recordAppointment || templateId && selectedStatus === 'completed')
   const setDue = (days: number | null | undefined, date: Dayjs = event ? today : form.getFieldValue('eventDate') ?? today) => {
     form.setFieldValue('nextDueDate', days ? date.add(days, 'day') : null)
   }
   return <StableEntryModal variant={variant} title={event ? `Выполнить: ${event.title ?? vetTypes[event.type]} · ${event.horse.name}` : 'Новая вет-процедура'} form={form}
     submitLabel={event ? 'Отметить выполнение' : 'Сохранить процедуру'} onClose={onClose} onSaved={onSaved}
+    submitDisabled={requiresRecordWrite && !canWriteVetRecords}
     save={values => {
       if (event ? !isHorseUuid(event.id) : !isHorseUuid(horseId || values.horseId)) throw new Error('Проверьте выбранную лошадь или назначение')
       if (templateId && !isHorseUuid(templateId)) throw new Error('Некорректный идентификатор шаблона')
@@ -61,6 +64,7 @@ export function VetEntry({ variant = 'modal', horseId, event, onClose, onSaved }
         : httpClient.post(`${API_URL}/vet/events`, { ...details, templateId, horseId: horseId || values.horseId, type: vetTypeForApi(values.type),
           eventDate: values.status === 'completed' && values.eventDate.isSame(today, 'day') ? new Date().toISOString() : instant(values.eventDate), status: values.status })
     }}>
+    {requiresRecordWrite && !canWriteVetRecords && <Alert type="info" message="Выполнение может записать администратор или ветеринар." />}
     {event ? <Typography.Paragraph>Назначено на {dateOnly(event.eventDate)}. Выполнение будет записано сегодняшней датой.
       {recordAppointment && ' Результат появится в ветжурнале.'}</Typography.Paragraph> : <>
       {!horseId && <Form.Item name="horseId" label="Лошадь" rules={[{ required: true, message: 'Выберите лошадь' }]}><Select {...selectProps} showSearch optionFilterProp="label" /></Form.Item>}
@@ -98,7 +102,7 @@ export function VetEntry({ variant = 'modal', horseId, event, onClose, onSaved }
 function VetAppointments({ horseId, scope = 'horse' }: { horseId?: string; scope?: 'horse' | 'all' }) {
   const horseScoped = scope === 'horse'
   const validHorseId = isHorseUuid(horseId)
-  const { permissions } = useRoleAccess()
+  const { permissions, canWriteVetRecords } = useRoleAccess()
   const canManage = permissions.healthWrite
   const [search, setSearch] = useSearchParams()
   const [horsePage, setHorsePage] = useState(1)
@@ -173,7 +177,7 @@ function VetAppointments({ horseId, scope = 'horse' }: { horseId?: string; scope
         {event.notes && <div>{event.notes}</div>}
         {event.followup ? <div>Следующая: {dateOnly(event.followup.eventDate)} · {vetEventLabels[event.followup.status]}</div>
           : event.status !== 'completed' && event.nextDueDate && <div>После выполнения: {dateOnly(event.nextDueDate)}</div>}
-        {canManage && event.status !== 'completed' && <Button size="small" onClick={() => setEditor(event)}>Отметить выполнение</Button>}
+        {canManage && event.status !== 'completed' && (canWriteVetRecords || event.source !== 'record' && !event.templateId) && <Button size="small" onClick={() => setEditor(event)}>Отметить выполнение</Button>}
       </div></List.Item> }} />
     </StableListState>
     {editor && <VetEntry variant="drawer" horseId={horseId} event={editor === 'new' ? undefined : editor} onClose={() => setEditor(undefined)}

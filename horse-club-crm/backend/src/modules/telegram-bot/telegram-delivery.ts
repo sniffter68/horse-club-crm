@@ -5,6 +5,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { resolveTelegramBotToken } from './telegram-config';
+import { vetReminderPending, vetReminderPrefix } from '../../boarding/vet-dates';
 
 export async function queueTelegram(tx: Prisma.TransactionClient, key: string, peerId: string, message: string) {
   await tx.telegramNotification.upsert({ where: { key: `${key}:${peerId}` }, update: {}, create: { key: `${key}:${peerId}`, peerId, message } });
@@ -48,6 +49,7 @@ export class TelegramDelivery implements OnModuleInit, OnModuleDestroy {
           const settings = await this.prisma.clubNotificationSettings.findUnique({ where: { id: 1 } });
           allowed = Boolean(settings?.adminDigest && user?.crmAccess && settings.adminRecipientIds.includes(user.id));
         }
+        if (allowed && row.key.startsWith(vetReminderPrefix)) allowed = await vetReminderPending(this.prisma, row.key);
         if (!allowed) { await this.prisma.telegramNotification.update({ where: { key: row.key }, data: { attempts: 5 } }); continue; }
         const claimed = await this.prisma.telegramNotification.updateMany({ where: { key: row.key, sentAt: null, attempts: row.attempts },
           data: { attempts: { increment: 1 }, nextAttemptAt: new Date(Date.now() + 60_000 * (row.attempts + 1)) } });

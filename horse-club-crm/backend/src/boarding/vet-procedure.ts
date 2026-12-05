@@ -11,6 +11,21 @@ const eventTypes = {
   CASTRATION: 'CASTRATION', TEETH_FLOATING: 'TEETH_FLOATING', BLOOD_TEST: 'BLOOD_TEST', TREATMENT: 'TREATMENT',
 } as const satisfies Record<VetRecordType, VetEventType>;
 
+export function catalogRecordType(code: string): VetRecordType {
+  switch (code) {
+    case 'SUR-CAS': return 'CASTRATION';
+    case 'PRE-DEW': return 'DEWORMING';
+    case 'PRE-HOOF':
+    case 'PRE-SHOE': return 'FARRIER';
+    case 'PRE-DENT':
+    case 'SUR-DENT': return 'DENTAL';
+  }
+  const prefix = code.split('-', 1)[0];
+  if (prefix === 'VAC') return 'VACCINATION';
+  if (['TX', 'SUR', 'REH', 'EMR'].includes(prefix)) return 'TREATMENT';
+  return 'EXAMINATION';
+}
+
 export function vetEventType(type: VetRecordType): VetEventType {
   return eventTypes[type];
 }
@@ -54,6 +69,10 @@ export function procedureNextDate(date: Date, explicit: string | null | undefine
 
 export function procedureReminderAt(date: Date, days: number | null) {
   return days === null ? null : clubDay(date).minus({ days }).toJSDate();
+}
+
+export function procedureWorkPause(date: Date, days: number) {
+  return DateTime.fromJSDate(date, { zone: VET_ZONE }).plus({ days }).toJSDate();
 }
 
 export async function applyProcedureQuarantine(tx: Prisma.TransactionClient, horseId: string, date: Date, days: number | null, now = new Date()) {

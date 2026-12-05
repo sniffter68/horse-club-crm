@@ -59,7 +59,14 @@ export class BookingRulesService {
     const arena = arenaId ? await tx.arena.findUnique({ where: { id: arenaId } }) : null;
     if (arenaId && !arena) throw new BookingValidationError('RESOURCE_NOT_FOUND', 'Манеж не найден');
     if (arena && (!arena.isActive || arena.isUnavailable)) throw new BookingValidationError('ARENA_UNAVAILABLE', 'Манеж недоступен для тренировок');
-    const horses = await tx.horse.findMany({ where: { id: { in: horseIds } } });
+    const now = new Date();
+    const horses = await tx.horse.findMany({ where: { id: { in: horseIds } },
+      include: { vetRecords: {
+        where: { workPauseUntil: { gt: now } },
+        orderBy: { workPauseUntil: 'desc' },
+        take: 1, select: { workPauseUntil: true },
+      } },
+    });
     const clients = await tx.client.findMany({ where: { id: { in: clientIds } } });
     for (const participant of input.participants) {
       const client = clients.find(c => c.id === participant.clientId);
@@ -76,6 +83,12 @@ export class BookingRulesService {
         throw new BadRequestException(`Лошадь «${horse.name}» на карантине${deadline}: назначение на тренировку запрещено`);
       }
       if (horse.healthStatus && horse.healthStatus !== 'HEALTHY') throw new BadRequestException(`Лошадь «${horse.name}» ${horse.healthStatus === 'TREATMENT' ? 'на лечении' : 'выбыла'}: назначение на тренировку запрещено`);
+      const workPauseUntil = horse.vetRecords?.[0]?.workPauseUntil;
+      if (workPauseUntil) {
+        const deadline = DateTime.fromJSDate(workPauseUntil, { zone: 'Europe/Moscow' }).toFormat('dd.MM.yyyy HH:mm');
+        throw new BookingValidationError('HORSE_WORK_PAUSE', `Лошадь «${horse.name}» на ветеринарной паузе до ${deadline} (Москва)`,
+          { horseId: horse.id, workPauseUntil });
+      }
       if (horse.status !== 'active' || horse.isUnavailable) throw new BookingValidationError(input.requireRiderWeight ? 'HORSE_NOT_ACTIVE' : 'HORSE_UNAVAILABLE', 'Лошадь недоступна для тренировок', { horseId: horse.id });
       if (input.requireRiderWeight && client.weightKg == null) {
         throw new BookingValidationError('RIDER_WEIGHT_REQUIRED', 'Укажите вес всадника в карточке клиента перед заменой лошади');

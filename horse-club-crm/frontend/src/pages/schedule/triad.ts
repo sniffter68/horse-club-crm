@@ -96,6 +96,7 @@ const reasons: Record<string, { field?: keyof TriadValues; message: string }> = 
   BOOKING_CONTENTION: { message: 'Ресурсы изменились одновременно. Проверьте доступность и повторите сохранение.' },
 }
 export function bookingFailure(error: ApiError) {
+  if (error.code === 'HORSE_WORK_PAUSE') return { field: 'horseId' as const, message: error.message }
   if (error.code === 'TRAINER_BUSY' && typeof error.details?.maxParallelLessons === 'number') {
     return { field: 'trainerId' as const, message: `У тренера достигнут максимум одновременных всадников (${error.details.maxParallelLessons})` }
   }

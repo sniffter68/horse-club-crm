@@ -5,6 +5,7 @@
     "seed": "node prisma/seed.cjs"
   },
   "scripts": {
+    "seed:vet": "node prisma/seed-vet.cjs",
     "demo-seed": "npm run build && node --env-file=.env dist/demo/seed-cli.js",
     "build": "tsc",
     "typecheck": "tsc --noEmit",

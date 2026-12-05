@@ -33,6 +33,10 @@ export const dataProvider = {
     }
 
     for (const filter of filters ?? []) {
+      if (['vet/procedures', 'vet/medications'].includes(resource) && 'field' in filter && filter.field === 'active' && filter.operator === 'eq') {
+        params.set('active', String(filter.value))
+        continue
+      }
       if (resource === 'memberships' && 'field' in filter && ['state', 'payment'].includes(filter.field) && filter.operator === 'eq') {
         if (!filter.value) continue
         const allowed = filter.field === 'state' ? ['all', 'active', 'exhausted', 'expired', 'archived'] : ['paid', 'debt']

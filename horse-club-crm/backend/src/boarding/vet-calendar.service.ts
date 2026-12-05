@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { PrismaService } from '../prisma/prisma.service';
@@ -6,14 +6,16 @@ import type { CompleteVetEventDto, CreateVetEventDto, VetQueryDto } from './boar
 import { serializable } from './boarding.service';
 import { applyCastration } from './vet-horse-sex';
 import { clubDate, clubDay, nextVetDate, vetStatus, VET_ZONE } from './vet-dates';
-import { applyProcedureQuarantine, procedureNextDate, procedureReminderAt, resolveVetProcedure, vetEventType, vetRecordType } from './vet-procedure';
+import { applyProcedureQuarantine, procedureNextDate, procedureReminderAt, procedureWorkPause, resolveVetProcedure, vetEventType, vetRecordType } from './vet-procedure';
 
 export { vetStatus } from './vet-dates';
 const source = { title: true, templateId: true, intervalDays: true, reminderDays: true, autoSchedule: true, quarantineDays: true } satisfies Prisma.VetRecordSelect;
 const include = {
   horse: { select: { id: true, name: true, status: true, healthStatus: true, quarantineUntil: true } },
   sourceVetRecord: { select: source },
-  predecessor: { select: { sourceVetRecord: { select: { title: true, type: true } }, sourceHealthLogId: true, procedureTitle: true } },
+  predecessor: { select: { sourceVetRecord: { select: { title: true, type: true,
+    procedure: { select: { id: true, workPauseDays: true } },
+  } }, sourceHealthLogId: true, procedureTitle: true } },
   followup: { select: { id: true, eventDate: true, status: true } },
 } satisfies Prisma.VetEventInclude;
 
@@ -57,7 +59,7 @@ export class VetCalendarService {
     ]);
     return { data: data.map(event => calendarEntry(event, now)), total };
   }
-  async create(dto: CreateVetEventDto, author?: string) {
+  async create(dto: CreateVetEventDto, author?: string, canWriteRecords = true) {
     const eventDate = clubDate(dto.eventDate);
     if (dto.status === 'completed' && eventDate > new Date()) throw new BadRequestException('Выполненная процедура не может быть в будущем');
     return serializable(this.prisma, async tx => {
@@ -66,6 +68,7 @@ export class VetCalendarService {
       const type = dto.type ?? (template && vetEventType(template.type));
       if (!type) throw new BadRequestException('Укажите тип процедуры');
       const completed = dto.status === 'completed';
+      if (completed && template && !canWriteRecords) throw new ForbiddenException('У вашей роли нет доступа к созданию ветзаписи');
       const nextDueDate = procedureNextDate(eventDate, dto.nextDueDate, completed ? settings.intervalDays : null, null);
       if (completed) {
         await applyCastration(tx, dto.horseId, type);
@@ -76,7 +79,7 @@ export class VetCalendarService {
         if (!author || !specialist) throw new BadRequestException('Укажите специалиста, выполнившего процедуру');
         const record = await tx.vetRecord.create({ data: {
           ...settings, horseId: dto.horseId, type: vetRecordType(type), title: template.title, performedAt: eventDate,
-          nextDueDate, specialist, notes: dto.notes?.trim() || null, createdById: author,
+          nextDueAt: nextDueDate, vetName: specialist, notes: dto.notes?.trim() || null, createdById: author,
         } });
         return calendarEntry(await tx.vetEvent.findUniqueOrThrow({ where: { id: record.id }, include }), new Date());
       }
@@ -87,7 +90,7 @@ export class VetCalendarService {
       return calendarEntry(event, new Date());
     });
   }
-  async complete(id: string, dto: CompleteVetEventDto, author?: string) {
+  async complete(id: string, dto: CompleteVetEventDto, author?: string, canWriteRecords = true) {
     return serializable(this.prisma, async tx => {
       const initial = await tx.vetEvent.findUnique({ where: { id } });
       if (!initial) throw new NotFoundException('Процедура не найдена');
@@ -104,16 +107,20 @@ export class VetCalendarService {
       const explicit = dto.nextDueDate !== undefined ? dto.nextDueDate : !changedTemplate ? savedDate : undefined;
       const legacy = previous && !settings.templateId && dto.intervalDays !== null ? nextVetDate(previous.type, eventDate) : null;
       const nextDueDate = procedureNextDate(eventDate, explicit, settings.intervalDays, legacy);
+      const title = template?.title ?? previous?.title ?? current.procedureTitle;
+      if (title && !canWriteRecords) throw new ForbiddenException('У вашей роли нет доступа к созданию ветзаписи');
       await applyCastration(tx, current.horseId, type);
       await applyProcedureQuarantine(tx, current.horseId, eventDate, settings.quarantineDays, eventDate);
-      const title = template?.title ?? previous?.title ?? current.procedureTitle;
       if (title) {
         const specialist = dto.performedBy?.trim() || current.performedBy;
         if (!author || !specialist) throw new BadRequestException('Укажите специалиста, выполнившего процедуру');
+        const procedure = changedTemplate ? null : previous?.procedure;
         // The record projection promotes this appointment in place, retaining its predecessor.
         await tx.vetRecord.create({ data: { ...settings, id, horseId: current.horseId,
           title, type: vetRecordType(type),
-          performedAt: eventDate, nextDueDate, specialist, notes: dto.notes?.trim() || current.notes, createdById: author } });
+          procedureId: procedure?.id,
+          workPauseUntil: procedure?.workPauseDays == null ? undefined : procedureWorkPause(eventDate, procedure.workPauseDays),
+          performedAt: eventDate, nextDueAt: nextDueDate, vetName: specialist, notes: dto.notes?.trim() || current.notes, createdById: author } });
         return calendarEntry(await tx.vetEvent.findUniqueOrThrow({ where: { id }, include }), eventDate);
       }
       const event = await tx.vetEvent.update({ where: { id }, data: { ...settings, type, procedureTitle: template?.title, status: 'completed', eventDate,

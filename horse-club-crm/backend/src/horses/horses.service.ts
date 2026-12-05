@@ -55,24 +55,19 @@ export type HorseDetailsResponse = HorseDetails & { currentBoardingContract: Hor
 export class HorsesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(query: HorsesQueryDto): Promise<PaginatedResult<Horse>> {
+  async findAll(query: HorsesQueryDto, vetOnly = false): Promise<PaginatedResult<Horse>> {
     const options = parseRefineQuery(
       query,
       ['id', 'name', 'maxDailyMinutes', 'minRestMinutes', 'breed', 'riderLevel', 'isUnavailable'],
       'name',
     );
-    const where: Prisma.HorseWhereInput = options.search
-      ? { OR: [
-          { name: { contains: options.search, mode: 'insensitive' } },
-          { breed: { contains: options.search, mode: 'insensitive' } },
-          { owner: { is: { OR: [
-            { name: { contains: options.search, mode: 'insensitive' } },
-            { firstName: { contains: options.search, mode: 'insensitive' } },
-            { lastName: { contains: options.search, mode: 'insensitive' } },
-          ] } } },
-        ] }
-      : {};
-    if (query.includeArchived !== 'true') where.deletedAt = null;
+    const where: Prisma.HorseWhereInput = {};
+    if (options.search) {
+      const search = { contains: options.search, mode: 'insensitive' as const };
+      where.OR = [{ name: search }, { breed: search }];
+      if (!vetOnly) where.OR.push({ owner: { is: { OR: [{ name: search }, { firstName: search }, { lastName: search }] } } });
+    }
+    if (vetOnly || query.includeArchived !== 'true') where.deletedAt = null;
     const orderBy = { [options.sort]: options.order } as Prisma.HorseOrderByWithRelationInput;
     const [total, data] = await this.prisma.$transaction([
       this.prisma.horse.count({ where }),
@@ -98,6 +93,15 @@ export class HorsesService {
     });
     return { ...horse, currentBoardingContract, boardingContracts: currentBoardingContract && !horse.boardingContracts.some(contract => contract.id === currentBoardingContract.id)
       ? [currentBoardingContract, ...horse.boardingContracts] : horse.boardingContracts };
+  }
+
+  async findVetSummary(id: string) {
+    const horse = await this.prisma.horse.findUnique({
+      where: { id, deletedAt: null },
+      select: { id: true, name: true, breed: true, healthStatus: true, quarantineUntil: true, sex: true, status: true, isUnavailable: true },
+    });
+    if (!horse) throw new NotFoundException('Лошадь не найдена');
+    return { ...horse, healthLogs: [], boardingContracts: [], currentBoardingContract: null, bookings: [] };
   }
 
   create(dto: CreateHorseDto): Promise<Horse> {

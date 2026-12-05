@@ -71,8 +71,8 @@ function VetPassport({ horseId, onClose }: { horseId: string; onClose: () => voi
 }
 
 export function VetRecordsJournal({ horseId, scope = 'horse' }: { horseId?: string; scope?: 'horse' | 'all' }) {
-  const { role, permissions } = useRoleAccess()
-  const manage = permissions.healthWrite && (isAdministrativeRole(role) || role === 'MANAGER')
+  const { role, permissions, canWriteVetRecords: manage } = useRoleAccess()
+  const manageHealth = permissions.healthWrite && (isAdministrativeRole(role) || role === 'MANAGER' || role === 'VET')
   const enabled = permissions.healthRead && (scope === 'all' || isHorseUuid(horseId))
   const [search, setSearch] = useSearchParams()
   const [localPage, setLocalPage] = useState(1)
@@ -105,11 +105,22 @@ export function VetRecordsJournal({ horseId, scope = 'horse' }: { horseId?: stri
   const refresh = () => { records.refresh(); void summaryQuery.refetch(); if (scope === 'horse') void horseQuery.refetch() }
   if (!enabled) return <Alert type="info" message="Журнал здоровья недоступен" />
   const remove = (r: VetRecord) => modal.confirm({ title: `Удалить «${r.title}»?`, content: 'Запись будет удалена из ветеринарной карты.', okText: 'Удалить', cancelText: 'Отмена', okButtonProps: { danger: true },
-    onOk: async () => { setDeleting(true); setDeleteError(undefined); try { await httpClient.delete(`${API_URL}/vet/records/${r.id}`); refresh(); void message.success('Ветзапись удалена') }
+    onOk: async () => { if (!isHorseUuid(r.id)) return; setDeleting(true); setDeleteError(undefined); try { await httpClient.delete(`${API_URL}/vet/records/${r.id}`); refresh(); void message.success('Ветзапись удалена') }
       catch (error) { const failure = toHttpError(error); setDeleteError(failure.message); throw error } finally { setDeleting(false) } } })
-  const actions = (r: VetRecord) => <Space wrap>{manage && <><Button size="small" onClick={() => setEditor(r)}>Редактировать</Button><Button size="small" onClick={() => setHealth(r.horse)}>Здоровье</Button></>}{manage && isAdministrativeRole(role) && <Button size="small" danger disabled={deleting} onClick={() => remove(r)}>Удалить</Button>}</Space>
+  const actions = (r: VetRecord) => <Space wrap>
+    {manage && <Button size="small" onClick={() => setEditor(r)}>Редактировать</Button>}
+    {manageHealth && <Button size="small" onClick={() => setHealth(r.horse)}>Здоровье</Button>}
+    {manage && <Button size="small" danger disabled={deleting} onClick={() => remove(r)}>Удалить</Button>}
+  </Space>
   const document = (r: VetRecord) => r.documentUrl && /^https?:\/\//i.test(r.documentUrl) ? <a href={r.documentUrl} target="_blank" rel="noopener noreferrer">Акт / скан</a> : '—'
-  const procedure = (r: VetRecord) => <><strong>{r.title}</strong><div>{recordTypes[r.type]}</div><div>{r.medication}</div>{r.notes && <Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>{r.notes}</Typography.Paragraph>}{r.cost != null && <div>{r.cost} ₽</div>}</>
+  const procedure = (r: VetRecord) => <><strong>{r.title}</strong><div>{recordTypes[r.type]}</div>
+    {(r.catalogMedication || r.medication) && <div>{r.catalogMedication?.name ?? r.medication}</div>}
+    {r.batchNumber && <div>Серия {r.batchNumber}</div>}
+    {r.workPauseUntil && new Date(r.workPauseUntil) > new Date() && <Tag className="crm-tag crm-tag--warning">
+      Пауза до {DateTime.fromISO(r.workPauseUntil, { zone: 'Europe/Moscow' }).toFormat('dd.MM.yyyy HH:mm')}
+    </Tag>}
+    {r.passportEntry && <Tag className="crm-tag crm-tag--success">В ветпаспорте</Tag>}
+    {r.notes && <Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>{r.notes}</Typography.Paragraph>}{r.cost != null && <div>{r.cost} ₽</div>}</>
   return <section aria-label="Ветзаписи" className="stable-section">
     <>
       {summaryQuery.isLoading && <p role="status">Загрузка сводки…</p>}
@@ -127,7 +138,7 @@ export function VetRecordsJournal({ horseId, scope = 'horse' }: { horseId?: stri
       {healthStatuses[horseQuery.data.data.healthStatus || 'HEALTHY']}
       {horseQuery.data.data.healthStatus === 'QUARANTINE' && horseQuery.data.data.quarantineUntil && ` до ${dateOnly(horseQuery.data.data.quarantineUntil)}`}
     </Tag>
-      {manage && <Button onClick={() => setHealth(horseQuery.data!.data)}>Карантин / больничный / здорова</Button>}<Button onClick={() => setPassport(horseId)}>Ветпаспорт / печать</Button></Space>}
+      {manageHealth && <Button onClick={() => setHealth(horseQuery.data!.data)}>Карантин / больничный / здорова</Button>}<Button onClick={() => setPassport(horseId)}>Ветпаспорт / печать</Button></Space>}
     {horseQuery.isError && scope === 'horse' && <Alert type="error" message="Не удалось загрузить статус здоровья" action={<Button onClick={() => void horseQuery.refetch()}>Повторить</Button>} />}
     <Space wrap>
       <Select aria-label="Тип ветзаписи" placeholder="Все типы" allowClear value={type} style={{ minWidth: 180 }} options={Object.entries(recordTypes).map(([value, label]) => ({ value, label }))} onChange={v => { setType(v); setPage(1) }} />

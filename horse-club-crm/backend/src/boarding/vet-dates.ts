@@ -1,4 +1,4 @@
-import type { VetRecordType } from '@prisma/client';
+import type { Prisma, VetRecordType } from '@prisma/client';
 import { DateTime } from 'luxon';
 
 export const VET_ZONE = 'Europe/Moscow';
@@ -7,6 +7,19 @@ export const VET_INTERVALS: Partial<Record<VetRecordType, number>> = {
 };
 export const clubDate = (value: string) => DateTime.fromISO(value, { zone: VET_ZONE }).toJSDate();
 export const clubDay = (value: Date) => DateTime.fromJSDate(value, { zone: VET_ZONE }).startOf('day');
+
+export const vetReminderPrefix = 'admin:digest:vet:';
+export const activeVetReminder = {
+  horse: { deletedAt: null },
+  OR: [{ autoSchedule: false }, { calendarEvent: { followup: { status: { not: 'completed' } } } }],
+} satisfies Prisma.VetRecordWhereInput;
+
+export async function vetReminderPending(prisma: Prisma.TransactionClient, key: string) {
+  const [id, timestamp] = key.slice(vetReminderPrefix.length).split(':');
+  const nextDueAt = new Date(Number(timestamp));
+  if (!Number.isFinite(+nextDueAt)) return false;
+  return Boolean(await prisma.vetRecord.findFirst({ where: { ...activeVetReminder, id, nextDueAt }, select: { id: true } }));
+}
 
 export function nextVetDate(type: VetRecordType, date: Date) {
   const days = VET_INTERVALS[type];

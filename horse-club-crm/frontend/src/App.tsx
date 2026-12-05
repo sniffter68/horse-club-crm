@@ -11,6 +11,7 @@ import { ClientCreate } from './pages/clients/create'
 import { ClientEdit } from './pages/clients/edit'
 import { HorseList } from './pages/horses/list'
 import { VetCalendarPage } from './pages/stable/vet'
+import { VetCatalogPage } from './pages/stable/vet-catalog'
 import { HorseCreate } from './pages/horses/create'
 import { HorseEdit } from './pages/horses/edit'
 import { ServiceList } from './pages/services/list'
@@ -82,6 +83,8 @@ const resources: ResourceProps[] = [
   { name: 'cash-desk', list: '/cash-desk', meta: { label: 'Касса' } },
   { name: 'payments', list: '/payments', meta: { label: 'Оплаты' } },
   { name: 'vet', list: '/vet', meta: { label: 'Ветеринарный журнал' } },
+  { name: 'vet/procedures', list: '/vet-procedures', meta: { label: 'Ветеринарные процедуры' } },
+  { name: 'vet/medications', list: '/vet-medications', meta: { label: 'Ветеринарные препараты' } },
   { name: 'financial-reports', list: '/financial-reports', meta: { label: 'Финансовые отчёты' } },
 ]
 function LoadingPage() {
@@ -92,6 +95,7 @@ function DashboardRoute() {
   if (isLoading) return <LoadingPage />
   if (role === 'STABLE_WORKER') return <Navigate to="/stable" replace />
   if (role === 'TRAINER') return <Navigate to="/trainer" replace />
+  if (role === 'VET') return <Navigate to="/vet" replace />
   return <AdminDashboardPage />
 }
 export default function App() {
@@ -209,6 +213,8 @@ export default function App() {
                 <Route path="financial-reports" element={<PermissionGate permission="financeRead"><FinancialReportsPage /></PermissionGate>} />
                 <Route path="finance" element={<PermissionGate permission="financeRead"><FinancialReportsPage /></PermissionGate>} />
                 <Route path="vet" element={<VetCalendarPage />} />
+                <Route path="vet-procedures" element={<VetCatalogPage key="procedures" resource="vet/procedures" />} />
+                <Route path="vet-medications" element={<VetCatalogPage key="medications" resource="vet/medications" />} />
                 <Route path="stable" element={<PermissionGate permission="boardingAccess"><StallMap /></PermissionGate>} />
                 <Route path="*" element={<Result status="404" title="404" subTitle="Страница не найдена" />} />
               </Route>

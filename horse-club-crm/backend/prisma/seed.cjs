@@ -1,9 +1,11 @@
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcrypt');
+const { seedVet } = require('./seed-vet.cjs');
 
 const prisma = new PrismaClient();
 
 async function main() {
+  await seedVet(prisma);
   const modules = ['SCHEDULE', 'STABLES', 'VETERINARY', 'CASHBOX', 'STAFF_PAYROLL'];
   await prisma.clubModuleSettings.createMany({ data: modules.map(module => ({ module })), skipDuplicates: true });
   await prisma.roleModulePermission.createMany({ data: ['ADMIN', 'MANAGER', 'TRAINER', 'STABLE_WORKER'].flatMap(role =>

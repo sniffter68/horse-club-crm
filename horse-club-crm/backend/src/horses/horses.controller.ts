@@ -1,11 +1,12 @@
 import {
   Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query,
-  Res, UseGuards,
+  Req, Res, UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import type { Horse } from '@prisma/client';
 import type { Response } from 'express';
+import type { AuthRequest } from '../auth/auth.types';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -13,7 +14,7 @@ import { HorsesQueryDto } from './dto/horses-query.dto';
 import { setRefineTotalHeaders } from '../common/refine';
 import { CreateHorseDto } from './dto/create-horse.dto';
 import { UpdateHorseDto } from './dto/update-horse.dto';
-import { HorsesService, type HorseDetailsResponse } from './horses.service';
+import { HorsesService } from './horses.service';
 import { ModuleAccessGuard, RequireModule } from '../auth/module-access.guard';
 
 @ApiTags('Horses')
@@ -24,17 +25,18 @@ export class HorsesController {
   constructor(private readonly horsesService: HorsesService) {}
 
   @Get()
-  @Roles(Role.ADMIN, Role.MANAGER, Role.TRAINER, Role.STABLE_WORKER)
-  async findAll(@Query() query: HorsesQueryDto, @Res({ passthrough: true }) res: Response): Promise<Horse[]> {
-    const { data, total } = await this.horsesService.findAll(query);
+  @Roles(Role.ADMIN, Role.MANAGER, Role.TRAINER, Role.STABLE_WORKER, Role.VET)
+  async findAll(@Query() query: HorsesQueryDto, @Res({ passthrough: true }) res: Response, @Req() req: AuthRequest) {
+    const vetOnly = req.user?.role === Role.VET;
+    const { data, total } = await this.horsesService.findAll(query, vetOnly);
     setRefineTotalHeaders(res, total);
-    return data;
+    return vetOnly ? data.map(({ id, name, breed, healthStatus, quarantineUntil }) => ({ id, name, breed, healthStatus, quarantineUntil })) : data;
   }
 
   @Get(':id')
-  @Roles(Role.ADMIN, Role.MANAGER, Role.TRAINER, Role.STABLE_WORKER)
-  findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<HorseDetailsResponse> {
-    return this.horsesService.findOne(id);
+  @Roles(Role.ADMIN, Role.MANAGER, Role.TRAINER, Role.STABLE_WORKER, Role.VET)
+  findOne(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: AuthRequest) {
+    return req.user?.role === Role.VET ? this.horsesService.findVetSummary(id) : this.horsesService.findOne(id);
   }
 
   @Post()

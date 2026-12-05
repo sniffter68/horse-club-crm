@@ -11,6 +11,7 @@ const resources: Record<string, SystemModule> = {
   lessons: 'SCHEDULE', schedule: 'SCHEDULE', 'lesson-history': 'SCHEDULE', bookings: 'SCHEDULE',
   stalls: 'STABLES', stable: 'STABLES', 'stall-map': 'STABLES', 'boarding-contracts': 'STABLES', boarding: 'STABLES',
   vet: 'VETERINARY', 'horse-health-logs': 'VETERINARY',
+  'vet/procedures': 'VETERINARY', 'vet/medications': 'VETERINARY', 'vet-procedures': 'VETERINARY', 'vet-medications': 'VETERINARY',
   payments: 'CASHBOX', 'cash-desk': 'CASHBOX', 'financial-reports': 'CASHBOX', finance: 'CASHBOX',
   staff: 'STAFF_PAYROLL', payroll: 'STAFF_PAYROLL', shifts: 'STAFF_PAYROLL', users: 'STAFF_PAYROLL',
 }

@@ -4,6 +4,7 @@ import { Alert, Button, Form, Select, Spin } from 'antd'
 import { CalendarOutlined, ClockCircleOutlined, HomeOutlined, MedicineBoxOutlined, MinusOutlined, PlusOutlined } from '@ant-design/icons'
 import { DateTime } from 'luxon'
 import { usePermissions } from '../../modulePermissions'
+import { useRoleAccess } from '../../access'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { CashDeskPaymentModal } from '../cash-desk/CashDeskPaymentModal'
@@ -44,6 +45,7 @@ function ShiftsDrawer({ shifts, onClose, onSaved }: { shifts: Shift[]; onClose: 
 
 export function QuickActions({ onSaved, shifts }: { onSaved: () => void; shifts: Shift[] }) {
   const permissions = usePermissions()
+  const { permissions: { healthWrite } } = useRoleAccess()
   const [action, setAction] = useState<string>()
   const close = () => setAction(undefined)
   const saved = () => { close(); onSaved() }
@@ -56,14 +58,14 @@ export function QuickActions({ onSaved, shifts }: { onSaved: () => void; shifts:
         <Button className="quick-action-warning" icon={<MinusOutlined aria-hidden />} onClick={() => setAction('expense')}>− Внести расход</Button>
       </>}
       {permissions.canWrite('STABLES') && <Button className="quick-action-info" icon={<HomeOutlined aria-hidden />} onClick={() => setAction('boarding')}>+ Заселить лошадь</Button>}
-      {permissions.canWrite('VETERINARY') && <Button className="quick-action-vet" icon={<MedicineBoxOutlined aria-hidden />} onClick={() => setAction('vet')}>Ветпроцедура</Button>}
+      {healthWrite && <Button className="quick-action-vet" icon={<MedicineBoxOutlined aria-hidden />} onClick={() => setAction('vet')}>Ветпроцедура</Button>}
       {permissions.canWrite('STAFF_PAYROLL') && <Button icon={<ClockCircleOutlined aria-hidden />} onClick={() => setAction('shift')}>Открыть / закрыть смену</Button>}
     </section>
     {action === 'lesson' && permissions.canWrite('SCHEDULE') && <QuickBookingModal onClose={close} onSaved={saved} />}
     {action === 'payment' && permissions.canWrite('CASHBOX') && <CashDeskPaymentModal variant="drawer" onClose={close} />}
     {action === 'expense' && permissions.canWrite('CASHBOX') && <ExpenseModal variant="drawer" onClose={close} />}
     {action === 'boarding' && permissions.canWrite('STABLES') && <QuickPlacement variant="drawer" context={{ kind: 'DASHBOARD', id: '', name: 'Клуб' }} onClose={close} onSaved={onSaved} />}
-    {action === 'vet' && permissions.canWrite('VETERINARY') && <VetEntry variant="drawer" onClose={close} onSaved={saved} />}
+    {action === 'vet' && healthWrite && <VetEntry variant="drawer" onClose={close} onSaved={saved} />}
     {action === 'shift' && permissions.canWrite('STAFF_PAYROLL') && <ShiftsDrawer shifts={shifts} onClose={close} onSaved={saved} />}
   </>
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSelect } from '@refinedev/antd'
-import { Alert, DatePicker, Form, Input, InputNumber, Select } from 'antd'
+import { Alert, Checkbox, DatePicker, Form, Input, InputNumber, Select } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { DateTime } from 'luxon'
@@ -10,8 +10,14 @@ import { StableEntryModal } from './shared'
 import { isHorseUuid } from './horseId'
 import { recordIntervals, recordTypes, vetSettings, type RecordType, type VetRecord, type VetSettings } from './vet-record-types'
 import { VetSettingsFields, VetTemplatePicker } from './vet-templates'
+import { VetCatalogPicker } from './vet-catalog'
 
-type Values = VetSettings & { horseId?: string; horseIds?: string[]; type: RecordType; title: string; performedAt: Dayjs; nextDueDate?: Dayjs | null; specialist: string; medication?: string; notes?: string; cost?: number | null; documentUrl?: string }
+type Values = VetSettings & {
+  horseId?: string; horseIds?: string[]; type: RecordType; title: string; performedAt: Dayjs; nextDueDate?: Dayjs | null;
+  specialist?: string; medication?: string; notes?: string; cost?: number | null; documentUrl?: string;
+  procedureId?: string | null; medicationId?: string | null; batchNumber?: string | null;
+  batchExpiresAt?: Dayjs | null; workPauseUntil?: Dayjs | null; passportEntry?: boolean;
+}
 const instant = (d: Dayjs) => toInstant(`${d.format('YYYY-MM-DD')}T12:00`)
 export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?: string; record?: VetRecord; onClose: () => void; onSaved: () => void }) {
   const [form] = Form.useForm<Values>()
@@ -22,6 +28,7 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
   const type: RecordType = Form.useWatch('type', form) || initialType
   const { selectProps } = useSelect({ resource: 'horses', optionLabel: 'name', optionValue: 'id', pagination: { pageSize: 100 }, queryOptions: { enabled: !horseId, retry: false } })
   const date = (s: string) => dayjs(DateTime.fromISO(s, { zone: 'Europe/Moscow' }).toISODate())
+  const dateTime = (s: string) => dayjs(DateTime.fromISO(s, { zone: 'Europe/Moscow' }).toFormat("yyyy-MM-dd'T'HH:mm:ss"))
   const today = dayjs(DateTime.now().setZone('Europe/Moscow').toISODate())
   const initialInterval = record?.intervalDays ?? (record?.templateId ? null : recordIntervals[initialType])
   const setDue = (days: number | null | undefined, performed: Dayjs = form.getFieldValue('performedAt') ?? today) => {
@@ -33,10 +40,16 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
       if (batch ? !values.horseIds?.length || values.horseIds.some(id => !isHorseUuid(id)) : !isHorseUuid(selectedHorseId)) throw new Error('Выберите лошадь из списка')
       if (record && !isHorseUuid(record.id)) throw new Error('Некорректный идентификатор ветзаписи')
       if (templateId && !isHorseUuid(templateId)) throw new Error('Некорректный идентификатор шаблона')
-      const { horseIds, performedAt, nextDueDate, ...fields } = values
+      const { horseIds, performedAt, nextDueDate, batchExpiresAt, workPauseUntil, specialist, ...fields } = values
+      if ([fields.procedureId, fields.medicationId].some(id => id != null && !isHorseUuid(id))) throw new Error('Выберите позицию из справочника')
       const performedInstant = record && performedAt.isSame(date(record.performedAt), 'day') ? record.performedAt
         : performedAt.isSame(today, 'day') ? new Date().toISOString() : instant(performedAt)
       const payload = { ...fields, ...vetSettings(fields), templateId, horseId: selectedHorseId, performedAt: performedInstant,
+        ...(fields.procedureId || record?.procedureId ? { vetName: specialist?.trim() || null } : { specialist }),
+        batchExpiresAt: batchExpiresAt ? batchExpiresAt.format('YYYY-MM-DD') : batchExpiresAt,
+        workPauseUntil: form.isFieldTouched('workPauseUntil')
+          ? workPauseUntil ? DateTime.fromISO(workPauseUntil.format('YYYY-MM-DDTHH:mm:ss'), { zone: 'Europe/Moscow' }).toUTC().toISO() : null
+          : undefined,
         nextDueDate: nextDueDate ? record?.nextDueDate && nextDueDate.isSame(date(record.nextDueDate), 'day')
           ? record.nextDueDate : instant(nextDueDate) : manualDue ? null : undefined,
         medication: values.medication || null, notes: values.notes || null, documentUrl: values.documentUrl || null, cost: values.cost ?? null }
@@ -65,6 +78,15 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
       setManualDue(false)
       setDue(settings.intervalDays)
     }} />
+    <Form.Item name="procedureId" label="Процедура из справочника" initialValue={record?.procedureId}>
+      <VetCatalogPicker resource="vet/procedures" current={record?.procedure} onItem={item => {
+        form.setFieldValue('title', item.name)
+        if (item.recordType && !templateId) {
+          form.setFieldsValue({ type: item.recordType, intervalDays: recordIntervals[item.recordType] ?? null })
+          if (!manualDue) setDue(recordIntervals[item.recordType])
+        }
+      }} />
+    </Form.Item>
     <Form.Item name="type" label="Тип процедуры" initialValue={initialType} rules={[{ required: true }]}><Select aria-label="Тип процедуры" options={Object.entries(recordTypes).filter(([key]) => !batch || ['VACCINATION', 'DEWORMING'].includes(key)).map(([value, label]) => ({ value, label }))}
       onChange={(next: RecordType) => {
         if (templateId) return
@@ -86,8 +108,21 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
       } })]}>
       <DatePicker locale={ruDatePicker} format="DD.MM.YYYY" style={{ width: '100%' }} onChange={() => setManualDue(true)} />
     </Form.Item>
-    <Form.Item name="specialist" label="Врач / коваль / лаборатория" initialValue={record?.specialist} rules={[{ required: true, whitespace: true, message: 'Укажите специалиста' }, { max: 200 }]}><Input maxLength={200} /></Form.Item>
-    <Form.Item name="medication" label="Препарат, дозировка, серия" initialValue={record?.medication}><Input maxLength={1000} /></Form.Item>
+    <Form.Item name="specialist" label="Врач / коваль / лаборатория" initialValue={record?.specialist} dependencies={['procedureId']}
+      rules={[({ getFieldValue }) => ({ required: !getFieldValue('procedureId'), whitespace: true, message: 'Укажите специалиста' }), { max: 200 }]}><Input maxLength={200} /></Form.Item>
+    <Form.Item name="medicationId" label="Препарат из справочника" initialValue={record?.medicationId}>
+      <VetCatalogPicker resource="vet/medications" current={record?.catalogMedication} />
+    </Form.Item>
+    <Form.Item name="medication" label="Препарат (свободный текст)" initialValue={record?.medication}><Input maxLength={1000} /></Form.Item>
+    <Form.Item name="batchNumber" label="Серия препарата" initialValue={record?.batchNumber}><Input maxLength={250} /></Form.Item>
+    <Form.Item name="batchExpiresAt" label="Срок годности" initialValue={record?.batchExpiresAt ? date(record.batchExpiresAt) : undefined}>
+      <DatePicker locale={ruDatePicker} format="DD.MM.YYYY" style={{ width: '100%' }} />
+    </Form.Item>
+    <Form.Item name="workPauseUntil" label="Пауза в работе до (Москва)" extra="Если не менять дату, CRM рассчитает паузу по справочнику."
+      initialValue={record?.workPauseUntil ? dateTime(record.workPauseUntil) : undefined}>
+      <DatePicker locale={ruDatePicker} showTime={{ format: 'HH:mm' }} format="DD.MM.YYYY HH:mm" style={{ width: '100%' }} />
+    </Form.Item>
+    <Form.Item name="passportEntry" valuePropName="checked" initialValue={record?.passportEntry ?? false}><Checkbox>Внесено в ветпаспорт</Checkbox></Form.Item>
     <Form.Item name="notes" label="Комментарий / ограничения нагрузки" initialValue={record?.notes}><Input.TextArea maxLength={10000} autoSize={{ minRows: 3, maxRows: 8 }} /></Form.Item>
     <Form.Item name="cost" label="Стоимость одной процедуры, ₽" initialValue={record?.cost == null ? null : Number(record.cost)}><InputNumber min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
     <Form.Item name="documentUrl" label="Ссылка на акт / скан" initialValue={record?.documentUrl} rules={[{ type: 'url', message: 'Укажите полную ссылку http:// или https://' }, { pattern: /^https?:\/\//i, message: 'Допустимы ссылки http:// и https://' }]}><Input maxLength={2000} /></Form.Item>

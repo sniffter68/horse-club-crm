@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 export const systemModules = Object.values(SystemModule);
 export function defaultModuleAccess(role: Role, module: SystemModule): AccessLevel {
   if (isAdministrativeRole(role) || role === Role.MANAGER) return AccessLevel.FULL;
+  if (role === Role.VET && module === SystemModule.VETERINARY) return AccessLevel.FULL;
   if (role === Role.TRAINER && module === SystemModule.SCHEDULE) return AccessLevel.FULL;
   if ((role === Role.TRAINER || role === Role.STABLE_WORKER) &&
     (module === SystemModule.STABLES || module === SystemModule.VETERINARY)) return AccessLevel.READ_ONLY;
