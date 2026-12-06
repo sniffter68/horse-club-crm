@@ -8,6 +8,10 @@ const { ValidationPipe } = require('@nestjs/common');
 const { VetRecordService, nextVetDate, vetDueStatus } = require('../dist/boarding/vet-record.service');
 const { CreateVetRecordDto, BatchVetRecordDto, VetRecordQueryDto } = require('../dist/boarding/vet-record.dto');
 const { VetRecordController } = require('../dist/boarding/vet-record.controller');
+const { VetSpecialistController } = require('../dist/boarding/vet-catalog.controller');
+const { PrismaService } = require('../dist/prisma/prisma.service');
+const { ModuleAccessGuard } = require('../dist/auth/module-access.guard');
+const { ModuleAccessService } = require('../dist/settings/module-access.service');
 const { JwtAuthGuard } = require('../dist/auth/guards/jwt-auth.guard');
 const { procedureNextDate, procedureReminderAt, resolveVetProcedure } = require('../dist/boarding/vet-procedure');
 const { VetTemplateDto } = require('../dist/boarding/vet-template.dto');
@@ -66,6 +70,75 @@ function fixture() {
     vetRecord: { create: async ({ data }) => { writes.push(data); return { id: 'record', ...data }; }, findUnique: async () => ({ ...dto, performedAt: new Date('2025-12-31T21:00Z'), nextDueAt: new Date('2026-02-14T21:00Z'), vetName: dto.specialist }), update: async ({ data }) => data } };
   return { service: new VetRecordService({ $transaction: async work => work(tx) }), writes, tx };
 }
+
+test('a linked specialist supplies the record name, and deactivation preserves historical links', async () => {
+  const { service, tx, writes } = fixture();
+  const specialistId = '00000000-0000-4000-8000-000000000002';
+  const selected = { name: 'Анна Ветрова', isActive: true };
+  tx.vetSpecialist = { findUnique: async () => selected };
+  const input = { ...dto, specialist: undefined, specialistId };
+  assert.deepEqual(await validate(plainToInstance(CreateVetRecordDto, input)), []);
+  assert.ok((await validate(plainToInstance(CreateVetRecordDto, { ...input, specialistId: 'invalid' }))).length);
+  assert.equal(plainToInstance(CreateVetRecordDto, { ...input, specialistId: '' }).specialistId, undefined);
+  await service.create(input, id);
+  assert.equal(writes[0].specialistId, specialistId);
+  assert.equal(writes[0].vetName, selected.name);
+  assert.equal((await service.update(id, { specialistId })).vetName, selected.name);
+  selected.isActive = false;
+  await assert.rejects(service.create(input, id), error => error.getStatus() === 404);
+  tx.vetRecord.findUnique = async () => writes[0];
+  assert.equal((await service.update(id, { specialistId, notes: 'Исправлено' })).vetName, selected.name);
+  assert.equal((await service.update(id, { specialistId: null })).vetName, selected.name);
+});
+
+test('specialist CRUD follows veterinary module and role permissions', async () => {
+  const data = { id, name: 'Анна Ветрова', role: 'VET', phone: '+79991234567' };
+  const prisma = {
+    $transaction: items => Promise.all(items),
+    vetSpecialist: {
+      findMany: async () => [data], count: async () => 1, findUniqueOrThrow: async () => data,
+      create: async ({ data }) => data, update: async ({ data }) => data, delete: async () => data,
+    },
+  };
+  let vetAccess = 'FULL';
+  const module = await Test.createTestingModule({ controllers: [VetSpecialistController], providers: [
+    RolesGuard, ModuleAccessGuard, { provide: PrismaService, useValue: prisma },
+    { provide: ModuleAccessService, useValue: { forRole: async role => [
+      { module: 'VETERINARY', isEnabled: true, accessLevel: role === 'VET' ? vetAccess : role === 'TRAINER' ? 'READ_ONLY' : 'FULL' },
+    ] } },
+  ] }).overrideGuard(JwtAuthGuard).useValue({ canActivate: context => {
+    const req = context.switchToHttp().getRequest();
+    req.user = { id, role: req.headers['x-role'] };
+    return !!req.user.role;
+  } }).overrideGuard(RoleAccessGuard).useValue({ canActivate: () => true }).compile();
+  const app = module.createNestApplication();
+  app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
+  await app.listen(0, '127.0.0.1');
+  const base = `${await app.getUrl()}/vet-specialists`;
+  const call = (path, method, role, body) => fetch(base + path, {
+    method, headers: { 'x-role': role, 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  try {
+    const list = await call('?_start=0&_end=20&active=true', 'GET', 'TRAINER');
+    assert.equal(list.status, 200);
+    assert.equal(list.headers.get('x-total-count'), '1');
+    assert.deepEqual(await list.json(), [data]);
+    assert.equal((await call('/invalid', 'GET', 'VET')).status, 400);
+    assert.equal((await call(`/${id}`, 'GET', 'VET')).status, 200);
+    for (const role of ['ADMIN', 'OWNER', 'VET']) {
+      assert.equal((await call('', 'POST', role, { name: data.name, role: 'VET' })).status, 201);
+      assert.equal((await call(`/${id}`, 'PATCH', role, { isActive: false })).status, 200);
+      assert.equal((await call(`/${id}`, 'DELETE', role)).status, 200);
+    }
+    assert.equal((await call('', 'POST', 'VET', { name: data.name, role: 'invalid' })).status, 400);
+    assert.equal((await call(`/${id}`, 'PATCH', 'MANAGER', { isActive: false })).status, 403);
+    vetAccess = 'READ_ONLY';
+    assert.equal((await call(`/${id}`, 'DELETE', 'VET')).status, 403);
+    vetAccess = 'HIDDEN';
+    assert.equal((await call('', 'GET', 'VET')).status, 403);
+  } finally { await app.close(); }
+});
 
 test('performed castration changes only stallions, including edits; teeth floating preserves explicit reminders', async () => {
   for (const sex of ['STALLION', 'MARE', 'GELDING', null]) {

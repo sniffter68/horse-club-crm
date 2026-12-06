@@ -13,6 +13,8 @@ const catalogProcedure = { id: '91000000-0000-4000-8000-000000000001', code: 'VA
   category: 'Вакцинация', recordType: 'VACCINATION', isActive: true, requiresVet: true, workPauseDays: 2 }
 const catalogMedication = { id: '91000000-0000-4000-8000-000000000002', name: 'Вакцина из справочника',
   category: 'Вакцины', isActive: true, rxOnly: true, dopingStatus: 'CHECK' }
+const catalogSpecialist = { id: '91000000-0000-4000-8000-000000000003', name: 'Анна Ветрова', role: 'VET',
+  phone: '+79991234567', contactNote: 'Связаться с клиникой', isActive: true }
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('horsecrm.access_token', 'cookie-session'); localStorage.setItem('horsecrm.role', 'ADMIN'); localStorage.setItem('horsecrm.email', 'qa@example.com') })
   await page.route('**/api/horses?*', route => route.fulfill({ json: [horse], headers: { 'x-total-count': '1' } }))
@@ -22,6 +24,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/vet/templates*', route => route.fulfill({ json: { data: initialTemplates, total: initialTemplates.length } }))
   await page.route('**/api/vet/procedures?*', route => route.fulfill({ json: [catalogProcedure], headers: { 'x-total-count': '1' } }))
   await page.route('**/api/vet/medications?*', route => route.fulfill({ json: [catalogMedication], headers: { 'x-total-count': '1' } }))
+  await page.route('**/api/vet-specialists?*', route => route.fulfill({ json: [catalogSpecialist], headers: { 'x-total-count': '1' } }))
   await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: { horse: { ...horse, vetRecords: [seed], vetEvents: [], healthLogs: [] }, generatedAt: '2026-10-18T09:00Z' } }))
 })
 
@@ -49,7 +52,7 @@ test('vet catalogs use drawer editing and write controls follow module access', 
   await expect(page.getByRole('button', { name: 'Редактировать', exact: true })).toHaveCount(0)
 })
 
-test('vet record picks a catalog procedure and medication and lets the backend calculate the pause', async ({ page }) => {
+test('vet record picks catalog entries and lets the backend calculate the pause', async ({ page }) => {
   let record: Record<string, unknown> | undefined
   await page.route('**/api/vet/records', route => {
     record = route.request().postDataJSON()
@@ -60,14 +63,58 @@ test('vet record picks a catalog procedure and medication and lets the backend c
   await choose(page, 'Лошадь', 'Валдай')
   await choose(page, 'Процедура из справочника', 'VAC-FLU · Вакцинация против гриппа')
   await choose(page, 'Препарат из справочника', catalogMedication.name)
+  await choose(page, 'Специалист из справочника', 'Анна Ветрова · Ветеринарный врач')
   const drawer = page.getByRole('dialog', { name: 'Добавить ветеринарную запись' })
   await drawer.getByLabel('Серия препарата').fill('A-42')
   await drawer.getByRole('checkbox', { name: 'Внесено в ветпаспорт' }).check()
   await drawer.getByRole('button', { name: 'Сохранить ветзапись' }).click()
   await expect(drawer).toBeHidden()
   expect(record).toMatchObject({ procedureId: catalogProcedure.id, medicationId: catalogMedication.id, type: 'VACCINATION',
-    batchNumber: 'A-42', passportEntry: true })
+    specialistId: catalogSpecialist.id, vetName: catalogSpecialist.name, batchNumber: 'A-42', passportEntry: true })
   expect(record).not.toHaveProperty('workPauseUntil')
+})
+
+test('both A4 forms preview selected fields and print in the chosen orientation', async ({ page }) => {
+  const record = { ...seed, id: '92000000-0000-4000-8000-000000000001', type: 'VACCINATION', specialist: catalogSpecialist.name, catalogSpecialist,
+    catalogMedication: { ...catalogMedication, dopingStatus: 'CONTROLLED' }, batchNumber: 'A-42',
+    batchExpiresAt: '2027-01-01T10:00Z', workPauseUntil: '2099-01-01T10:00Z', passportEntry: true }
+  await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: {
+    horse: { ...horse, stallNumber: '5', vetRecords: [record, seed], vetEvents: [], healthLogs: [] },
+    generatedAt: '2026-10-18T09:00Z',
+  } }))
+  await page.route('**/api/stalls/map*', route => route.fulfill({ json: [] }))
+  await page.goto('/vet-print')
+  const search = page.waitForRequest(request => new URL(request.url()).searchParams.get('q') === 'Вал')
+  await page.getByRole('combobox', { name: 'Или выберите лошадь' }).fill('Вал')
+  await search
+  await choose(page, 'Или выберите лошадь', horse.name)
+  const sign = page.getByRole('article', { name: 'Табличка на денник' })
+  await expect(sign.getByText('Денник № 5')).toBeVisible()
+  await expect(sign.getByText(catalogSpecialist.phone)).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Контакты', exact: true }).uncheck()
+  await expect(sign.getByText(catalogSpecialist.phone)).toHaveCount(0)
+  const portraitPdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
+  expect(portraitPdf).toMatch(/\/MediaBox \[0 0 59[4-7](?:\.\d+)? 84[0-3](?:\.\d+)?\]/)
+  await page.getByRole('radio', { name: 'Веткарта лошади' }).check()
+  const card = page.getByRole('article', { name: 'Веткарта лошади' })
+  for (const [field, content] of [
+    ['Ветеринарные врачи', catalogSpecialist.name], ['Ковали', seed.specialist], ['Серия препарата', 'Серия: A-42'],
+    ['Срок годности', 'Годен до 01.01.2027'], ['Допинг-статус', 'Допинг-статус: Контролируемое'],
+    ['Пауза в работе', 'Пауза в работе до'], ['Отметка ветпаспорта', 'Внесено в ветпаспорт'],
+  ] as const) {
+    const text = card.getByText(content).first()
+    await expect(text).toBeVisible()
+    await page.getByRole('checkbox', { name: field, exact: true }).uncheck()
+    await expect(text).toHaveCount(0)
+  }
+  await page.getByRole('radio', { name: 'Альбомная' }).check()
+  await page.emulateMedia({ media: 'print' })
+  await expect(card).toHaveCSS('page', 'vetLandscape')
+  await expect(card).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Печать', exact: true })).toBeHidden()
+  await expect(page.locator('.vet-print-controls').first()).toBeHidden()
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
+  expect(pdf).toMatch(/\/MediaBox \[0 0 84[0-3](?:\.\d+)? 59[4-7](?:\.\d+)?\]/)
 })
 
 const scheduledRecord = {

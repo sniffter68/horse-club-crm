@@ -14,7 +14,7 @@ import { VetCatalogPicker } from './vet-catalog'
 
 type Values = VetSettings & {
   horseId?: string; horseIds?: string[]; type: RecordType; title: string; performedAt: Dayjs; nextDueDate?: Dayjs | null;
-  specialist?: string; medication?: string; notes?: string; cost?: number | null; documentUrl?: string;
+  specialist?: string; specialistId?: string | null; medication?: string; notes?: string; cost?: number | null; documentUrl?: string;
   procedureId?: string | null; medicationId?: string | null; batchNumber?: string | null;
   batchExpiresAt?: Dayjs | null; workPauseUntil?: Dayjs | null; passportEntry?: boolean;
 }
@@ -41,11 +41,11 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
       if (record && !isHorseUuid(record.id)) throw new Error('Некорректный идентификатор ветзаписи')
       if (templateId && !isHorseUuid(templateId)) throw new Error('Некорректный идентификатор шаблона')
       const { horseIds, performedAt, nextDueDate, batchExpiresAt, workPauseUntil, specialist, ...fields } = values
-      if ([fields.procedureId, fields.medicationId].some(id => id != null && !isHorseUuid(id))) throw new Error('Выберите позицию из справочника')
+      if ([fields.procedureId, fields.medicationId, fields.specialistId].some(id => id != null && !isHorseUuid(id))) throw new Error('Выберите позицию из справочника')
       const performedInstant = record && performedAt.isSame(date(record.performedAt), 'day') ? record.performedAt
         : performedAt.isSame(today, 'day') ? new Date().toISOString() : instant(performedAt)
       const payload = { ...fields, ...vetSettings(fields), templateId, horseId: selectedHorseId, performedAt: performedInstant,
-        ...(fields.procedureId || record?.procedureId ? { vetName: specialist?.trim() || null } : { specialist }),
+        ...(fields.procedureId || record?.procedureId || fields.specialistId ? { vetName: specialist?.trim() || null } : { specialist }),
         batchExpiresAt: batchExpiresAt ? batchExpiresAt.format('YYYY-MM-DD') : batchExpiresAt,
         workPauseUntil: form.isFieldTouched('workPauseUntil')
           ? workPauseUntil ? DateTime.fromISO(workPauseUntil.format('YYYY-MM-DDTHH:mm:ss'), { zone: 'Europe/Moscow' }).toUTC().toISO() : null
@@ -108,8 +108,11 @@ export function VetRecordForm({ horseId, record, onClose, onSaved }: { horseId?:
       } })]}>
       <DatePicker locale={ruDatePicker} format="DD.MM.YYYY" style={{ width: '100%' }} onChange={() => setManualDue(true)} />
     </Form.Item>
-    <Form.Item name="specialist" label="Врач / коваль / лаборатория" initialValue={record?.specialist} dependencies={['procedureId']}
-      rules={[({ getFieldValue }) => ({ required: !getFieldValue('procedureId'), whitespace: true, message: 'Укажите специалиста' }), { max: 200 }]}><Input maxLength={200} /></Form.Item>
+    <Form.Item name="specialistId" label="Специалист из справочника" initialValue={record?.specialistId}>
+      <VetCatalogPicker resource="vet-specialists" current={record?.catalogSpecialist} onItem={item => form.setFieldValue('specialist', item.name)} />
+    </Form.Item>
+    <Form.Item name="specialist" label="Врач / коваль / лаборатория" initialValue={record?.specialist || undefined} dependencies={['procedureId', 'specialistId']}
+      rules={[({ getFieldValue }) => ({ required: !getFieldValue('procedureId') && !getFieldValue('specialistId'), whitespace: true, message: 'Укажите специалиста' }), { max: 200 }]}><Input maxLength={200} /></Form.Item>
     <Form.Item name="medicationId" label="Препарат из справочника" initialValue={record?.medicationId}>
       <VetCatalogPicker resource="vet/medications" current={record?.catalogMedication} />
     </Form.Item>

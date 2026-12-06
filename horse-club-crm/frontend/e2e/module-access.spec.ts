@@ -32,7 +32,7 @@ for (const width of [1280, 375]) test(`toggle veterinary, block direct URL and r
   await page.getByRole('dialog', { name: 'Отключить модуль?' }).getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(switcher).not.toBeChecked()
   if (width < 1000) await page.getByRole('button', { name: 'Открыть меню навигации' }).click()
-  await expect(page.getByRole('link', { name: 'Ветеринарный журнал', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Ветеринария', exact: true })).toHaveCount(0)
   if (width < 1000) await page.keyboard.press('Escape')
   await page.goto('/vet'); await expect(page.getByText('Раздел недоступен или отключен в настройках клуба')).toBeVisible()
   await page.screenshot({ path: info.outputPath(`blocked-${width}.png`), fullPage: true })

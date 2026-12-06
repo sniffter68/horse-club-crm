@@ -1,5 +1,5 @@
 import { PartialType } from '@nestjs/swagger';
-import { DopingStatus } from '@prisma/client';
+import { DopingStatus, SpecialistRole } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, ValidateIf } from 'class-validator';
 import { RefineQueryDto } from '../common/dto/refine-query.dto';
@@ -36,3 +36,14 @@ export class VetMedicationCatalogDto extends CatalogEntryDto {
 
 export class UpdateVetProcedureCatalogDto extends PartialType(VetProcedureCatalogDto, { skipNullProperties: false }) {}
 export class UpdateVetMedicationCatalogDto extends PartialType(VetMedicationCatalogDto, { skipNullProperties: false }) {}
+
+export class VetSpecialistDto {
+  @Transform(trim) @IsString() @MinLength(1) @MaxLength(200) name!: string;
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @IsEnum(SpecialistRole) role!: SpecialistRole;
+  @Transform(trim) @IsOptional() @IsString() @MaxLength(100) phone?: string | null;
+  @Transform(trim) @IsOptional() @IsString() @MaxLength(4000) contactNote?: string | null;
+  @Transform(raw) @ValidateIf(supplied) @IsBoolean() isActive?: boolean;
+}
+
+export class UpdateVetSpecialistDto extends PartialType(VetSpecialistDto, { skipNullProperties: false }) {}

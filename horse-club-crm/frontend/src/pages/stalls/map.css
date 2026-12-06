@@ -29,11 +29,6 @@
 html[data-theme='dark'] .stall-warning { color: var(--crm-beige); }
 .stall-assignment { display: flex; flex-direction: column; gap: 12px; margin: 20px 0; }
 .stall-unplaced { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.stall-sign { color: #241e1c; background: #fff; padding: 24px; }
-.stall-sign h1 { font: bold 48px Georgia, serif; overflow-wrap: anywhere; margin: 20px 0; }
-.stall-sign table { width: 100%; border-collapse: collapse; }
-.stall-sign caption { caption-side: top; font-weight: bold; text-align: left; padding-bottom: 8px; }
-.stall-sign th, .stall-sign td { border: 1px solid #724c39; padding: 10px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stall-sign-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 700px) {
   .stall-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -41,18 +36,4 @@ html[data-theme='dark'] .stall-warning { color: var(--crm-beige); }
   .stall-aisle-header { font-size: 11px; }
   .stall-tile { padding: 10px; font-size: 12px; }
   .stall-horse-name { font-size: 20px; }
-  .stall-sign { padding: 8px; }
-}
-@media print {
-  @page { size: A4; margin: 15mm; }
-  body:has(.stall-sign) * { visibility: hidden !important; }
-  body:has(.stall-sign) .stall-sign, body:has(.stall-sign) .stall-sign * { visibility: visible !important; }
-  body:has(.stall-sign) .ant-modal-root, body:has(.stall-sign) .ant-modal-wrap,
-  body:has(.stall-sign) .ant-modal, body:has(.stall-sign) .ant-modal-content,
-  body:has(.stall-sign) .ant-modal-body { position: static !important; width: auto !important; height: auto !important; max-height: none !important; overflow: visible !important; transform: none !important; padding: 0 !important; margin: 0 !important; }
-  body:has(.stall-sign) #root, body:has(.stall-sign) .ant-modal-mask,
-  body:has(.stall-sign) .ant-modal-header, body:has(.stall-sign) .ant-modal-footer,
-  body:has(.stall-sign) .ant-modal-close, body:has(.stall-sign) .ant-modal-wrap:not(:has(.stall-sign)) { display: none !important; }
-  .stall-sign { padding: 0; font-size: 14pt; }
-  .stall-sign tr { break-inside: avoid; }
 }

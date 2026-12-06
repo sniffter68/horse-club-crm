@@ -33,7 +33,7 @@ export const dataProvider = {
     }
 
     for (const filter of filters ?? []) {
-      if (['vet/procedures', 'vet/medications'].includes(resource) && 'field' in filter && filter.field === 'active' && filter.operator === 'eq') {
+      if (['vet/procedures', 'vet/medications', 'vet-specialists'].includes(resource) && 'field' in filter && filter.field === 'active' && filter.operator === 'eq') {
         params.set('active', String(filter.value))
         continue
       }

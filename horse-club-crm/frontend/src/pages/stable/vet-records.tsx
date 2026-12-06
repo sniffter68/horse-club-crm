@@ -1,6 +1,5 @@
 import { isAdministrativeRole } from '../../administrativeRole'
 import { useState } from 'react'
-import './vet-print.css'
 import { useCustom } from '@refinedev/core'
 import { useSelect } from '@refinedev/antd'
 import { Alert, App, Button, Card, DatePicker, Form, List, Modal, Select, Space, Tag, Timeline, Typography } from 'antd'
@@ -20,6 +19,7 @@ import { useStableList } from './useStableList'
 import { isHorseUuid } from './horseId'
 import { VetRecordForm } from './vet-record-form'
 import { dueLabels, healthStatuses, recordTypes, type HealthStatus, type RecordType, type VetBucket, type VetHorse, type VetRecord, type VetReminder, type VetSummary } from './vet-record-types'
+import { VetPrint } from './vet-print'
 import { vetTypes } from './types'
 
 function HealthEditor({ horse, onClose, onSaved }: { horse: VetHorse; onClose: () => void; onSaved: () => void }) {
@@ -33,10 +33,6 @@ function HealthEditor({ horse, onClose, onSaved }: { horse: VetHorse; onClose: (
     {status === 'QUARANTINE' && <Form.Item name="quarantineUntil" label="Карантин до (необязательно)" initialValue={horse.quarantineUntil ? dayjs(DateTime.fromISO(horse.quarantineUntil, { zone: 'Europe/Moscow' }).toISODate()) : undefined}><DatePicker locale={ruDatePicker} format="DD.MM.YYYY" /></Form.Item>}
   </StableEntryModal>
 }
-interface Passport { horse: VetHorse & { vetRecords: VetRecord[]; vetEvents: { id: string; type: string; eventDate: string; status: string; notes?: string; sourceVetRecordId?: string; sourceHealthLogId?: string }[]; healthLogs: { id: string; type: string; occurredAt: string; notes?: string }[] }; generatedAt: string }
-const legacyTypes: Record<string, string> = { ...recordTypes, ...vetTypes, INSPECTION: 'Осмотр' }
-const legacyStatuses: Record<string, string> = { scheduled: 'Запланировано', completed: 'Выполнено', overdue: 'Просрочено' }
-
 function DueTag({ record }: { record: VetRecord }) {
   if (!record.nextDueDate) return <span>—</span>
   const { text, color } = dueLabels[record.dueStatus ?? 'current']
@@ -46,27 +42,8 @@ function DueTag({ record }: { record: VetRecord }) {
   </Space>
 }
 function VetPassport({ horseId, onClose }: { horseId: string; onClose: () => void }) {
-  const { query } = useCustom<Passport>({ url: `${API_URL}/vet/horses/${horseId}/passport`, method: 'get', errorNotification: false, queryOptions: { retry: false } })
-  const data = query.data?.data
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }))
-    const a = document.createElement('a'); a.href = url; a.download = `vet-passport-${horseId}.json`; a.click(); URL.revokeObjectURL(url)
-  }
-  return <Modal open title="Ветеринарная карта" width={1000} onCancel={onClose} footer={<Space wrap><Button onClick={onClose}>Закрыть</Button><Button disabled={!data || query.isFetching} onClick={download}>Экспорт JSON</Button><Button type="primary" disabled={!data || query.isFetching} onClick={() => window.print()}>Печать веткарты</Button></Space>}>
-    {query.isError && <Alert type="error" message="Не удалось загрузить веткарту" action={<Button onClick={() => void query.refetch()}>Повторить</Button>} />}
-    {query.isLoading && <Typography.Paragraph role="status">Загрузка веткарты…</Typography.Paragraph>}
-    {data && <article className="vet-print-root">
-      <Typography.Title level={2}>Ветеринарная карта: {data.horse.name}</Typography.Title>
-      <p>Порода: {data.horse.breed || '—'} · Год рождения: {data.horse.birthYear || '—'} · {data.horse.ownerType === 'private' ? 'Частная лошадь' : 'Лошадь клуба'}</p>
-      <p>Статус: {healthStatuses[data.horse.healthStatus]}{data.horse.quarantineUntil && ` · Карантин до ${dateOnly(data.horse.quarantineUntil)}`}</p>
-      <p>Сформировано: {dateOnly(data.generatedAt)} · Московское время · Внутренняя учётная карта клуба</p>
-      <table className="vet-passport-table"><thead><tr><th>Дата</th><th>Процедура / препарат</th><th>Специалист</th><th>Следующий срок</th><th>Примечания</th></tr></thead>
-        <tbody>{data.horse.vetRecords.map(r => <tr key={r.id}><td>{dateOnly(r.performedAt)}</td><td>{recordTypes[r.type]}: {r.title}<br />{r.medication}{r.cost != null && <div>{r.cost} ₽</div>}{r.documentUrl && <a href={r.documentUrl} target="_blank" rel="noopener noreferrer"> Документ</a>}</td><td>{r.specialist}</td><td><DueTag record={r} /></td><td>{r.notes}</td></tr>)}</tbody></table>
-      {!data.horse.vetRecords.length && <p>Ветзаписей пока нет.</p>}
-      <Typography.Title level={4}>Ранее внесённые процедуры и назначения</Typography.Title>
-      {data.horse.vetEvents.filter(e => !e.sourceVetRecordId && !e.sourceHealthLogId).map(e => <p key={e.id}>{dateOnly(e.eventDate)} · {legacyTypes[e.type] || 'Процедура'} · {legacyStatuses[e.status] || 'Назначение'}{e.notes && ` · ${e.notes}`}</p>)}
-      {data.horse.healthLogs.map(e => <p key={e.id}>{dateOnly(e.occurredAt)} · {legacyTypes[e.type] || 'Процедура'} · {e.notes}</p>)}
-    </article>}
+  return <Modal open title="Ветеринарная карта" width={1100} onCancel={onClose} footer={null}>
+    <VetPrint kind="passport" horseId={horseId} allowExport />
   </Modal>
 }
 

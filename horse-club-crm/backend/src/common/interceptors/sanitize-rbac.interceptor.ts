@@ -11,7 +11,7 @@ import type { Observable } from 'rxjs';
 import { from } from 'rxjs';
 import { map, switchMap } from 'rxjs/operators';
 import type { AuthRequest } from '../../auth/auth.types';
-import { TRAINER_HIDDEN_FIELDS } from '../decorators/sanitize-trainer-fields.decorator';
+import { TRAINER_HIDDEN_FIELDS, VET_SPECIALIST_CONTACTS } from '../decorators/sanitize-trainer-fields.decorator';
 import { RoleAccessService } from '../../auth/role-access.service';
 import { ModuleAccessService } from '../../settings/module-access.service';
 
@@ -49,22 +49,24 @@ export class SanitizeRbacInterceptor implements NestInterceptor {
     const fields = [...new Set(['medicalNotes', 'preferences', 'birthDate', 'email', 'phone', 'vkUserId', 'vkId', 'vkScreenName',
       'baseRate', 'price', 'monthlyRate', 'payments', 'membership', 'memberships', 'recognizedRevenue', 'revenueRecognitions', 'pricePerLesson', 'totalPrice',
       'membershipId', 'operations', 'transactions', 'passwordHash', ...(extraFields ?? [])])];
-    if (!this.access) return next.handle().pipe(map((value: unknown) => this.sanitize(value, fields)));
+    const specialistContacts = this.reflector.get<'catalog' | 'record'>(VET_SPECIALIST_CONTACTS, context.getClass());
+    if (!this.access) return next.handle().pipe(map((value: unknown) => this.sanitize(value, fields, specialistContacts)));
     return from(this.access.permissions(request.user.role)).pipe(switchMap(permissions => {
       let hidden = fields;
       if (permissions.financeRead) hidden = hidden.filter(field => !['price', 'monthlyRate', 'payments', 'membership', 'memberships', 'membershipId', 'operations', 'recognizedRevenue', 'revenueRecognitions', 'pricePerLesson', 'totalPrice'].includes(field));
       if (!permissions.healthRead) hidden = [...hidden, 'healthLogs', 'vetEvents', 'vetRecords', 'healthStatus', 'quarantineUntil', 'lastShoeingAt', 'lastVaccinationAt', 'lastDewormingAt', 'lastVetCheckAt', 'lastDentistAt'];
       if (!permissions.boardingAccess) hidden = [...hidden, 'boardingContracts', 'currentBoardingContract'];
-      return next.handle().pipe(map((value: unknown) => this.sanitize(value, hidden)));
+      return next.handle().pipe(map((value: unknown) => this.sanitize(value, hidden, permissions.healthRead ? specialistContacts : undefined)));
     }));
   }
 
-  private sanitize(value: unknown, fields: readonly string[]): unknown {
-    if (Array.isArray(value)) return value.map((item) => this.sanitize(item, fields));
+  private sanitize(value: unknown, fields: readonly string[], specialistContacts?: 'catalog' | 'record'): unknown {
+    if (Array.isArray(value)) return value.map((item) => this.sanitize(item, fields, specialistContacts));
     if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
     const result: JsonObject = Object.fromEntries(Object.entries(value as JsonObject)
-      .filter(([key]) => !fields.includes(key))
-      .map(([key, item]) => [key, this.sanitize(item, fields)]));
+      .filter(([key]) => !fields.includes(key) || (key === 'phone' && specialistContacts === 'catalog'))
+      .map(([key, item]) => [key, this.sanitize(item, fields, specialistContacts === 'record'
+        ? key === 'catalogSpecialist' ? 'catalog' : 'record' : undefined)]));
     // Preserve collection shape for existing read-only screens without exposing records.
     for (const key of ['payments', 'memberships', 'operations', 'transactions', 'healthLogs', 'vetEvents', 'vetRecords', 'boardingContracts', 'bookings', 'lessons']) {
       if (fields.includes(key) && Array.isArray((value as JsonObject)[key])) result[key] = [];

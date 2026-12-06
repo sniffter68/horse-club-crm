@@ -13,7 +13,8 @@ export { nextVetDate, vetDueStatus, VET_INTERVALS } from './vet-dates';
 const horse = { select: { id: true, name: true, healthStatus: true, quarantineUntil: true } } satisfies Prisma.HorseDefaultArgs;
 const include = { horse, createdBy: { select: { id: true, email: true } },
   procedure: { select: { id: true, code: true, name: true } },
-  catalogMedication: { select: { id: true, name: true } },
+  catalogMedication: { select: { id: true, name: true, dopingStatus: true } },
+  catalogSpecialist: { select: { id: true, name: true, role: true, phone: true, contactNote: true } },
   calendarEvent: { select: { followup: { select: { id: true, eventDate: true, reminderAt: true, status: true } } } },
 } satisfies Prisma.VetRecordInclude;
 
@@ -80,7 +81,7 @@ export class VetRecordService {
     return recordReminder(record, new Date());
   }
   private async data(tx: Prisma.TransactionClient, dto: CreateVetRecordDto | UpdateVetRecordDto, current?: VetRecord) {
-    const { specialist, vetName, nextDueDate, nextDueAt, batchExpiresAt, workPauseUntil, ...fields } = dto;
+    const { specialist, specialistId, vetName, nextDueDate, nextDueAt, batchExpiresAt, workPauseUntil, ...fields } = dto;
     const { settings, template, changedTemplate } = await resolveVetProcedure(tx, dto, current);
     const procedureId = dto.procedureId === undefined ? current?.procedureId : dto.procedureId;
     const changedProcedure = Boolean(procedureId && procedureId !== current?.procedureId);
@@ -89,6 +90,12 @@ export class VetRecordService {
     if (dto.medicationId && dto.medicationId !== current?.medicationId) {
       const medication = await tx.vetMedication.findUnique({ where: { id: dto.medicationId } });
       if (!medication?.isActive) throw new NotFoundException('Активный препарат не найден');
+    }
+    let selectedName: string | undefined;
+    if (specialistId && specialistId !== current?.specialistId) {
+      const selected = await tx.vetSpecialist.findUnique({ where: { id: specialistId }, select: { name: true, isActive: true } });
+      if (!selected?.isActive) throw new NotFoundException('Активный специалист не найден');
+      selectedName = selected.name;
     }
     const performedAt = dto.performedAt ? clubDate(dto.performedAt) : current?.performedAt;
     const type = dto.type ?? template?.type ?? (changedProcedure && procedure ? catalogRecordType(procedure.code) : current?.type);
@@ -105,7 +112,9 @@ export class VetRecordService {
       : current?.workPauseUntil;
     if (pause && pause < performedAt) throw new BadRequestException('Пауза не может закончиться до проведения процедуры');
     return { ...fields, ...settings, type, title, performedAt, nextDueAt: nextDue,
-      vetName: vetName === undefined ? specialist ?? current?.vetName ?? null : vetName,
+      specialistId,
+      vetName: vetName === undefined ? specialist ?? selectedName ?? current?.vetName ?? null
+        : vetName ?? selectedName ?? (specialistId ? current?.vetName ?? null : null),
       batchExpiresAt: batchExpiresAt ? clubDate(batchExpiresAt) : batchExpiresAt,
       workPauseUntil: pause };
   }

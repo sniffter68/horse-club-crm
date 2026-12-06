@@ -12,6 +12,7 @@ import { ClientEdit } from './pages/clients/edit'
 import { HorseList } from './pages/horses/list'
 import { VetCalendarPage } from './pages/stable/vet'
 import { VetCatalogPage } from './pages/stable/vet-catalog'
+import { VetPrintPage } from './pages/stable/vet-print-page'
 import { HorseCreate } from './pages/horses/create'
 import { HorseEdit } from './pages/horses/edit'
 import { ServiceList } from './pages/services/list'
@@ -82,9 +83,11 @@ const resources: ResourceProps[] = [
   { name: 'users', list: '/users', create: '/users/new', meta: { label: 'Пользователи' } },
   { name: 'cash-desk', list: '/cash-desk', meta: { label: 'Касса' } },
   { name: 'payments', list: '/payments', meta: { label: 'Оплаты' } },
-  { name: 'vet', list: '/vet', meta: { label: 'Ветеринарный журнал' } },
-  { name: 'vet/procedures', list: '/vet-procedures', meta: { label: 'Ветеринарные процедуры' } },
-  { name: 'vet/medications', list: '/vet-medications', meta: { label: 'Ветеринарные препараты' } },
+  { name: 'vet', list: '/vet', meta: { label: 'Ветжурнал' } },
+  { name: 'vet/procedures', list: '/vet-procedures', meta: { label: 'Процедуры' } },
+  { name: 'vet/medications', list: '/vet-medications', meta: { label: 'Препараты' } },
+  { name: 'vet-specialists', list: '/vet-specialists', meta: { label: 'Специалисты' } },
+  { name: 'vet-print', list: '/vet-print', meta: { label: 'Печать бланков А4' } },
   { name: 'financial-reports', list: '/financial-reports', meta: { label: 'Финансовые отчёты' } },
 ]
 function LoadingPage() {
@@ -215,6 +218,8 @@ export default function App() {
                 <Route path="vet" element={<VetCalendarPage />} />
                 <Route path="vet-procedures" element={<VetCatalogPage key="procedures" resource="vet/procedures" />} />
                 <Route path="vet-medications" element={<VetCatalogPage key="medications" resource="vet/medications" />} />
+                <Route path="vet-specialists" element={<VetCatalogPage key="specialists" resource="vet-specialists" />} />
+                <Route path="vet-print" element={<VetPrintPage />} />
                 <Route path="stable" element={<PermissionGate permission="boardingAccess"><StallMap /></PermissionGate>} />
                 <Route path="*" element={<Result status="404" title="404" subTitle="Страница не найдена" />} />
               </Route>

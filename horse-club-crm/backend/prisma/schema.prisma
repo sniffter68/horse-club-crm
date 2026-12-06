@@ -1159,6 +1159,24 @@ model VetMedication {
   @@unique([category, name])
 }
 
+enum SpecialistRole {
+  VET
+  FARRIER
+  CLINIC
+}
+
+model VetSpecialist {
+  id          String         @id @default(uuid()) @db.Uuid
+  name        String
+  role        SpecialistRole
+  phone       String?
+  contactNote String?
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @db.Timestamptz(6)
+  records     VetRecord[]
+}
+
 model VetRecord {
   id String @id @default(uuid()) @db.Uuid
   horseId String @db.Uuid
@@ -1174,6 +1192,8 @@ model VetRecord {
   autoSchedule Boolean @default(true)
   quarantineDays Int?
   vetName String? @map("specialist")
+  specialistId String? @db.Uuid
+  catalogSpecialist VetSpecialist? @relation(fields: [specialistId], references: [id], onDelete: Restrict)
   medication String?
   procedureId String? @db.Uuid
   procedure VetProcedure? @relation(fields: [procedureId], references: [id], onDelete: Restrict)
@@ -1198,6 +1218,7 @@ model VetRecord {
   @@index([templateId])
   @@index([procedureId])
   @@index([medicationId])
+  @@index([specialistId])
   @@index([horseId, workPauseUntil])
 }
 

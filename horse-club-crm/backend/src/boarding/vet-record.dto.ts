@@ -19,6 +19,7 @@ export class CreateVetRecordDto extends VetProcedureDto {
   @IsUUID() horseId!: string;
   @Transform(empty) @IsOptional() @IsUUID() procedureId?: string | null;
   @Transform(empty) @IsOptional() @IsUUID() medicationId?: string | null;
+  @Transform(empty) @IsOptional() @IsUUID() specialistId?: string | null;
   @Transform(empty) @ValidateIf((dto: CreateVetRecordDto, value: unknown) => (!dto.templateId && !dto.procedureId) || value !== undefined)
   @IsEnum(VetRecordType) type?: VetRecordType;
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
@@ -28,7 +29,7 @@ export class CreateVetRecordDto extends VetProcedureDto {
   @IsOptional() @IsISO8601({ strict: true }) nextDueDate?: string | null;
   @IsOptional() @IsISO8601({ strict: true }) nextDueAt?: string | null;
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
-  @ValidateIf((dto: CreateVetRecordDto, value: unknown) => value !== undefined || (!dto.procedureId && dto.vetName === undefined))
+  @ValidateIf((dto: CreateVetRecordDto, value: unknown) => value !== undefined || (!dto.procedureId && !dto.specialistId && dto.vetName === undefined))
   @IsString() @MinLength(1) @MaxLength(200) specialist?: string;
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsOptional() @IsString() @MinLength(1) @MaxLength(200) vetName?: string | null;

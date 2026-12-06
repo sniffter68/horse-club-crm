@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { RequirePermission, RoleAccessGuard } from '../auth/role-access.guard';
 import { AuthUser } from '../auth/auth.types';
+import { VetSpecialistContacts } from '../common/decorators/sanitize-trainer-fields.decorator';
 import { BatchVetRecordDto, CreateVetRecordDto, HorseHealthDto, UpdateVetRecordDto, VetRecordQueryDto, VetSummaryQueryDto } from './vet-record.dto';
 import { VetRecordService } from './vet-record.service';
 import { VetTemplateDto } from './vet-template.dto';
@@ -15,6 +16,7 @@ import { VetTemplateDto } from './vet-template.dto';
 @UseGuards(JwtAuthGuard, ModuleAccessGuard, RolesGuard, RoleAccessGuard) @RequirePermission('healthRead')
 @Roles(Role.ADMIN, Role.VET, Role.MANAGER, Role.TRAINER, Role.STABLE_WORKER) @RequireModule('VETERINARY')
 @Controller('vet')
+@VetSpecialistContacts('record')
 export class VetRecordController {
   constructor(private readonly service: VetRecordService) {}
   @Get('templates') templates() { return this.service.templates(); }

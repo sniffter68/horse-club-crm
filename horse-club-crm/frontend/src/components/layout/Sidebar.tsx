@@ -7,6 +7,7 @@ import {
   BulbOutlined,
   CalendarOutlined,
   CreditCardOutlined,
+  MedicineBoxOutlined,
   HomeOutlined,
   LogoutOutlined,
   MenuOutlined,
@@ -38,7 +39,8 @@ function toMenuItems(resources: TreeMenuItem[]): NonNullable<MenuProps['items']>
 const menuCategories = [
   { key: 'category-lessons', label: 'Занятия', icon: <CalendarOutlined />, resources: ['lessons', 'lesson-history'] },
   { key: 'category-clients', label: 'Клиенты и финансы', icon: <CreditCardOutlined />, resources: ['clients', 'memberships', 'pricing-plans', 'payments', 'cash-desk', 'financial-reports'] },
-  { key: 'category-horses', label: 'Лошади и постой', icon: <HomeOutlined />, resources: ['horses', 'stall-map', 'vet', 'vet/procedures', 'vet/medications', 'horse-health-logs', 'stalls', 'boarding-contracts'] },
+  { key: 'category-horses', label: 'Лошади и постой', icon: <HomeOutlined />, resources: ['horses', 'stall-map', 'stalls', 'boarding-contracts'] },
+  { key: 'category-vet', label: 'Ветеринария', icon: <MedicineBoxOutlined />, resources: ['vet', 'vet/procedures', 'vet/medications', 'vet-specialists', 'vet-print', 'horse-health-logs'] },
   { key: 'category-club', label: 'Клуб и команда', icon: <TeamOutlined />, resources: ['staff', 'services', 'arenas'] },
   { key: 'category-admin', label: 'Администрирование', icon: <SettingOutlined />, resources: ['users', 'settings'] },
 ] as const
@@ -82,7 +84,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
     (item.name !== 'cash-desk' || isAdministrativeRole(role) || role === 'MANAGER') &&
     (item.name !== 'payments' || role !== 'TRAINER') &&
     (item.name !== 'dashboard' || isAdministrativeRole(role) || role === 'MANAGER') &&
-    (!['vet', 'vet/procedures', 'vet/medications', 'horse-health-logs'].includes(item.name) || permissions.healthRead) &&
+    (moduleForResource(item.name) !== 'VETERINARY' || permissions.healthRead) &&
     (!['stalls', 'stall-map', 'boarding-contracts'].includes(item.name) || permissions.boardingAccess) &&
     (item.name !== 'financial-reports' || permissions.financeRead),
   )

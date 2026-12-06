@@ -7,9 +7,10 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { ModuleAccessGuard, RequireModule } from '../auth/module-access.guard';
 import { RequirePermission, RoleAccessGuard } from '../auth/role-access.guard';
+import { VetSpecialistContacts } from '../common/decorators/sanitize-trainer-fields.decorator';
 import { parseRefineQuery, setRefineTotalHeaders } from '../common/refine';
 import { PrismaService } from '../prisma/prisma.service';
-import { UpdateVetMedicationCatalogDto, UpdateVetProcedureCatalogDto, VetCatalogQueryDto, VetMedicationCatalogDto, VetProcedureCatalogDto } from './vet-catalog.dto';
+import { UpdateVetMedicationCatalogDto, UpdateVetProcedureCatalogDto, UpdateVetSpecialistDto, VetCatalogQueryDto, VetMedicationCatalogDto, VetProcedureCatalogDto, VetSpecialistDto } from './vet-catalog.dto';
 import { catalogRecordType } from './vet-procedure';
 
 function catalogError(error: unknown): never {
@@ -99,5 +100,48 @@ export class VetCatalogController {
   @Delete('medications/:id') @Roles(Role.ADMIN, Role.VET) @RequirePermission('healthWrite')
   deleteMedication(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.prisma.vetMedication.delete({ where: { id } }).catch(catalogError);
+  }
+}
+
+@ApiTags('Veterinary specialists') @ApiBearerAuth()
+@UseGuards(JwtAuthGuard, ModuleAccessGuard, RolesGuard, RoleAccessGuard)
+@RequireModule('VETERINARY') @RequirePermission('healthRead') @Controller('vet-specialists')
+@VetSpecialistContacts('catalog')
+export class VetSpecialistController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get()
+  async list(@Query() query: VetCatalogQueryDto, @Res({ passthrough: true }) res: Response) {
+    const { skip, take, sort, order, search } = parseRefineQuery(query, ['name', 'role']);
+    const where: Prisma.VetSpecialistWhereInput = {
+      isActive: query.active === undefined ? undefined : query.active === 'true',
+      name: search ? { contains: search, mode: 'insensitive' } : undefined,
+    };
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.vetSpecialist.findMany({ where, orderBy: [{ [sort]: order }, { id: 'asc' }], skip, take }),
+      this.prisma.vetSpecialist.count({ where }),
+    ]);
+    setRefineTotalHeaders(res, total);
+    return data;
+  }
+
+  @Get(':id')
+  find(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.prisma.vetSpecialist.findUniqueOrThrow({ where: { id } }).catch(catalogError);
+  }
+
+  @Post() @Roles(Role.ADMIN, Role.OWNER, Role.VET) @RequirePermission('healthWrite')
+  create(@Body() data: VetSpecialistDto) {
+    return this.prisma.vetSpecialist.create({ data }).catch(catalogError);
+  }
+
+  @Patch(':id') @Roles(Role.ADMIN, Role.OWNER, Role.VET) @RequirePermission('healthWrite')
+  update(@Param('id', new ParseUUIDPipe()) id: string, @Body() data: UpdateVetSpecialistDto) {
+    return this.prisma.vetSpecialist.update({ where: { id }, data }).catch(catalogError);
+  }
+
+  @Delete(':id') @Roles(Role.ADMIN, Role.OWNER, Role.VET) @RequirePermission('healthWrite')
+  remove(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.prisma.vetSpecialist.delete({ where: { id } }).catch(catalogError);
   }
 }
