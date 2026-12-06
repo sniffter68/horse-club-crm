@@ -27,7 +27,7 @@ export const dopingLabels = { PROHIBITED: 'Запрещённое', CONTROLLED: 
 export const vetPrintTitles = { stall: 'Табличка на денник', passport: 'Веткарта лошади' }
 export type VetPrintKind = keyof typeof vetPrintTitles
 export interface VetRecord extends VetSettings {
-  id: string; horseId: string; horse: VetHorse; type: RecordType; title: string; performedAt: string; nextDueDate?: string | null
+  id: string; horseId: string; horse: VetHorse; type: RecordType; title: string; performedAt: string; nextDueDate?: string | null; nextDueAt?: string | null
   specialist: string; medication?: string | null; notes?: string | null; cost?: string | null; documentUrl?: string | null
   specialistId?: string | null; catalogSpecialist?: VetSpecialist | null
   procedureId?: string | null; procedure?: { id: string; name: string; code: string } | null

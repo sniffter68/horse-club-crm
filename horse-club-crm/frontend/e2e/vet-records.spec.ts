@@ -85,7 +85,9 @@ test('both A4 forms preview selected fields and print in the chosen orientation'
   await page.route('**/api/stalls/map*', route => route.fulfill({ json: [] }))
   await page.goto('/vet-print')
   const search = page.waitForRequest(request => new URL(request.url()).searchParams.get('q') === 'Вал')
-  await page.getByRole('combobox', { name: 'Или выберите лошадь' }).fill('Вал')
+  const horseSelect = page.getByRole('combobox', { name: 'Или выберите лошадь' })
+  await horseSelect.click()
+  await horseSelect.pressSequentially('Вал')
   await search
   await choose(page, 'Или выберите лошадь', horse.name)
   const sign = page.getByRole('article', { name: 'Табличка на денник' })
@@ -115,6 +117,82 @@ test('both A4 forms preview selected fields and print in the chosen orientation'
   await expect(page.locator('.vet-print-controls').first()).toBeHidden()
   const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
   expect(pdf).toMatch(/\/MediaBox \[0 0 84[0-3](?:\.\d+)? 59[4-7](?:\.\d+)?\]/)
+})
+
+test('A4 batch print applies presets, keeps each horse on one page and supports a blank form', async ({ page }) => {
+  const secondId = '3b241101-e2bb-4255-8caf-4136c566a963'
+  const secondOwnerId = '3b241101-e2bb-4255-8caf-4136c566a965'
+  const secondHorse = { ...horse, id: secondId, name: 'Ладога', ownerId: secondOwnerId }
+  const active = { ...seed, type: 'VACCINATION', catalogSpecialist, workPauseUntil: '2099-01-01T10:00Z',
+    nextDueDate: null, nextDueAt: '2099-03-01T09:00Z', catalogMedication: { ...catalogMedication, dopingStatus: 'CONTROLLED' } }
+  const farrier = { ...seed, id: '93000000-0000-4000-8000-000000000001',
+    catalogSpecialist: { ...catalogSpecialist, name: 'Павел Коваль', role: 'FARRIER', phone: '+79991234568' } }
+  const expired = { ...seed, horseId: secondId, workPauseUntil: '2020-01-01T00:00Z' }
+  const history = Array.from({ length: 60 }, (_, index) => ({ ...expired, id: `history-${index}` }))
+  const passport = (entry: typeof horse, vetRecords: unknown[]) => ({
+    horse: { ...entry, vetRecords, vetEvents: [], healthLogs: [] }, generatedAt: '2026-10-18T09:00Z',
+  })
+  await page.route('**/api/horses?*', route => route.fulfill({ json: [horse, secondHorse], headers: { 'x-total-count': '2' } }))
+  await page.route('**/api/vet/records?*', route => route.fulfill({ json: { data: [active, expired], total: 2 } }))
+  await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: passport(horse, [active, farrier]) }))
+  await page.route(`**/api/vet/horses/${secondId}/passport*`, route => route.fulfill({ json: passport(secondHorse, history) }))
+  await page.route(`**/api/clients/${secondOwnerId}`, route => route.fulfill({ json: { name: 'Алексей Орлов', phone: '+79991234570' } }))
+  await page.route('**/api/stalls/map*', route => route.fulfill({ json: [{
+    id: '3b241101-e2bb-4255-8caf-4136c566a964', horseId, number: '5', zone: 'MAIN', warnings: [],
+    horse: { ...horse, owner: { name: 'Ольга Соколова', phone: '+79991234569' } },
+  }] }))
+  await page.goto('/vet-print')
+  const sheets = page.locator('.vet-print-root')
+  const pdfPageCount = async () => ((await page.pdf({ preferCSSPageSize: true })).toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length
+  await expect(sheets).toHaveCount(1)
+  await expect(sheets.getByText('Кличка', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Выбрать всех' }).click()
+  await expect(sheets).toHaveCount(2)
+  await expect(sheets.nth(1).getByRole('heading', { name: 'Ладога' })).toBeVisible()
+  await expect(sheets.nth(1).getByText('+79991234570', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Ветврач', exact: true }).click()
+  await expect(sheets.first().getByText(catalogSpecialist.phone).first()).toBeVisible()
+  await expect(sheets.first().getByText('+79991234568').first()).toBeVisible()
+  await expect(sheets.first().getByText('Чип: Не указан', { exact: false })).toBeVisible()
+  await expect(sheets.nth(1).locator('tbody tr')).toHaveCount(60)
+  expect(await pdfPageCount()).toBe(2)
+  await page.getByRole('radio', { name: 'Альбомная' }).check()
+  expect(await pdfPageCount()).toBe(2)
+  await page.emulateMedia({ media: 'print' })
+  expect(await sheets.evaluateAll(elements => elements.every(sheet =>
+    (sheet.firstElementChild?.getBoundingClientRect().bottom ?? Infinity) <= sheet.getBoundingClientRect().bottom + 1
+  ))).toBe(true)
+  await page.emulateMedia({ media: 'screen' })
+
+  await page.getByRole('button', { name: 'Конюх', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: 'Допинг-статус', exact: true })).not.toBeChecked()
+  await expect(sheets.first().getByRole('link', { name: 'Карточка лошади в CRM' })).toHaveAttribute('href', `${new URL(page.url()).origin}/horses?horseId=${horseId}`)
+  await expect(sheets.first().locator('.vet-print-qr svg')).toBeVisible()
+  await expect(sheets.first().locator('.vet-print-qr svg path[fill="#000000"]')).toHaveCount(1)
+  await expect(sheets.first().locator('.vet-print-qr')).toHaveCSS('border-top-width', '16px')
+  await expect(sheets.first().locator('.vet-print-pause strong')).toHaveText('01.01.2099, 13:00')
+  await expect(sheets.first().locator('.vet-print-pause')).toHaveCSS('border-top-style', 'double')
+  await page.getByRole('checkbox', { name: 'QR-код карточки лошади' }).uncheck()
+  await expect(page.getByText('Пользовательский', { exact: true })).toBeVisible()
+  await expect(sheets.first().locator('.vet-print-qr')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Только с активной паузой в работе' }).click()
+  await expect(sheets).toHaveCount(1)
+  await expect(sheets.getByRole('heading', { name: 'Валдай' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Выезд / Старты' }).click()
+  await expect(sheets.getByText('Ольга Соколова', { exact: false })).toBeVisible()
+  await expect(sheets.getByText(catalogSpecialist.phone)).toBeVisible()
+  await expect(sheets.getByText('01.03.2099', { exact: false })).toBeVisible()
+  await expect(sheets.getByRole('heading', { name: 'Допинг-статус препаратов' })).toBeVisible()
+  await expect(sheets.getByText('Павел Коваль')).toHaveCount(0)
+  await page.getByRole('switch', { name: 'Пустой бланк' }).check()
+  await expect(sheets.getByText('Номер паспорта', { exact: true })).toBeVisible()
+  await expect(sheets.getByText('Валдай', { exact: false })).toHaveCount(0)
+  expect(await pdfPageCount()).toBe(1)
+  await page.getByRole('switch', { name: 'Пустой бланк' }).uncheck()
+  await expect(sheets.getByRole('heading', { name: /Валдай/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Снять выбор' }).click()
+  await expect(sheets.getByText('Кличка', { exact: true })).toBeVisible()
 })
 
 const scheduledRecord = {

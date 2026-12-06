@@ -6,6 +6,7 @@
 }
 .vet-print-controls legend { font-weight: 600; margin-bottom: 8px; }
 .vet-print-controls .ant-form { max-width: 480px; }
+.vet-print-blank-control { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
 .vet-print-options {
   display: grid;
   gap: 8px 16px;
@@ -20,8 +21,8 @@
   overflow-wrap: anywhere;
   padding: clamp(12px, 3vw, 32px);
 }
-.vet-print-portrait { max-width: 210mm; }
-.vet-print-landscape { max-width: 297mm; }
+.vet-print-portrait { max-width: 210mm; --vet-print-width: 186mm; --vet-print-height: 273mm; }
+.vet-print-landscape { max-width: 297mm; --vet-print-width: 273mm; --vet-print-height: 186mm; }
 .vet-print-root h1 { font: bold 1.8em Georgia, serif; margin: 0 0 .5em; }
 .vet-print-stall h1 { font-size: 2.6em; }
 .vet-print-root h2 { font-size: 1.15em; margin: 1em 0 .4em; }
@@ -31,6 +32,29 @@
 .vet-print-root a { color: inherit; text-decoration: underline; }
 .vet-print-text { white-space: pre-wrap; }
 .vet-print-contact { margin: .6em 0; }
+.vet-print-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.vet-print-qr { flex: none; border: 16px solid #fff; print-color-adjust: exact; }
+.vet-print-qr svg { display: block; shape-rendering: crispEdges; }
+.vet-print-pause { border: 3px double currentColor; padding: .4em .65em; font-weight: bold; }
+.vet-print-pause strong { font-size: 1.4em; display: inline-block; }
+.vet-print-blank-line { display: flex; align-items: baseline; gap: .6em; }
+.vet-print-blank-line span { flex: 1; min-width: 2em; border-bottom: 1px solid currentColor; }
+.vet-print-content { display: flow-root; }
+
+.vet-print-root.vet-print-measuring {
+  position: absolute;
+  left: -10000px;
+  box-sizing: border-box;
+  width: var(--vet-print-width);
+  height: calc(var(--vet-print-height) - 2mm);
+  border: 0;
+  margin: 0;
+  max-width: none;
+  padding: 0;
+  font: 10pt/1.35 Arial, sans-serif;
+}
+.vet-print-stall.vet-print-measuring { font-size: 13pt; }
+.vet-print-measuring .vet-print-content { position: static !important; transform: none !important; }
 
 @page vetPortrait { size: A4 portrait; margin: 12mm; }
 @page vetLandscape { size: A4 landscape; margin: 12mm; }
@@ -49,6 +73,22 @@
     padding: 0;
   }
   .vet-print-stall { font-size: 13pt; }
+  .vet-print-batch > .vet-print-root {
+    position: relative;
+    height: calc(var(--vet-print-height) - 2mm);
+    overflow: clip;
+  }
+  .vet-print-batch > .vet-print-root:not(:last-child) {
+    page-break-after: always;
+    break-after: page;
+  }
+  .vet-print-batch > .vet-print-root > .vet-print-content {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: var(--vet-print-width);
+    transform: scale(var(--vet-print-scale, 1));
+    transform-origin: top left;
+  }
   .vet-print-portrait { page: vetPortrait; }
   .vet-print-landscape { page: vetLandscape; }
   .vet-print-root th, .vet-print-root td { border-color: black; }
