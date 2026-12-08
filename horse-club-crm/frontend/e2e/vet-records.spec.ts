@@ -119,6 +119,45 @@ test('both A4 forms preview selected fields and print in the chosen orientation'
   expect(pdf).toMatch(/\/MediaBox \[0 0 84[0-3](?:\.\d+)? 59[4-7](?:\.\d+)?\]/)
 })
 
+test('horse card opens its club stall sign with print access alone', async ({ page }) => {
+  let veterinaryAccess = 'READ_ONLY'
+  await page.route('**/api/settings/my-permissions*', route => route.fulfill({ json: {
+    role: 'ADMIN', modules: [
+      { module: 'STABLES', isEnabled: true, accessLevel: 'FULL' },
+      { module: 'VETERINARY', isEnabled: true, accessLevel: veterinaryAccess },
+    ],
+  } }))
+  await page.route('**/api/settings/club-branding*', route => route.fulfill({ json: { logoUrl: null } }))
+  await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: {
+    horse: { ...horse, breed: 'Карачаевская', birthYear: 2019, feedingNotes: 'Завтрак: 1,5\nОбед: 2\nУжин: 1,5',
+      vetRecords: [], vetEvents: [], healthLogs: [] },
+    generatedAt: '2026-10-18T09:00Z',
+  } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/horses?horseId=${horseId}`)
+  const card = page.getByRole('dialog', { name: 'Карточка лошади' })
+  const button = card.getByRole('button', { name: 'Печать таблички на денник' })
+  await button.click()
+  const preview = page.getByRole('dialog', { name: 'Табличка на денник' })
+  const sign = preview.getByRole('article', { name: 'Табличка на денник' })
+  await expect(preview.getByRole('radio', { name: 'По образцу клуба' })).toBeChecked()
+  await expect(sign.locator('.club-stall-sign-details dd')).toHaveText([horse.name, 'Карачаевская', '2019'])
+  await expect(sign.locator('.club-stall-sign-meals dd')).toHaveText(['1,5', '2', '1,5'])
+  await expect(preview.getByRole('button', { name: 'Печать', exact: true })).toBeEnabled()
+  await expect(preview.getByRole('button', { name: 'Загрузить логотип' })).toHaveCount(0)
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
+  expect(pdf).toMatch(/\/MediaBox \[0 0 84[0-3](?:\.\d+)? 59[4-7](?:\.\d+)?\]/)
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
+  await preview.locator('.ant-modal-close').click()
+  await expect(card).toBeVisible()
+  await expect(button).toBeVisible()
+
+  veterinaryAccess = 'HIDDEN'
+  await page.reload()
+  await expect(card.getByRole('heading', { name: horse.name })).toBeVisible()
+  await expect(button).toHaveCount(0)
+})
+
 test('club stall sign prints the three meals and stores a shared logo for filled and blank A4 sheets', async ({ page }, info) => {
   const uploadedUrl = '/uploads/b87baad8-38e3-48ae-a7ea-aff91409e6a3.png'
   const image = Buffer.from(await page.evaluate(() => {

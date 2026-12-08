@@ -5,9 +5,10 @@ import { ProfileHeader, ProfileSection, ProfileFields } from '../cards/ProfileDe
 import { Link, useSearchParams } from 'react-router-dom'
 import { isUuid } from '../../uuid'
 import { useState } from 'react'
+import { PrinterOutlined } from '@ant-design/icons'
 import { HorseForm } from './form'
 import { CatalogEditAction } from '../catalogs/EditDrawer'
-import { Alert, Avatar, Empty, List, Space, Tabs, Tag, Typography } from 'antd'
+import { Alert, Avatar, Button, Empty, List, Space, Tabs, Tag, Typography } from 'antd'
 import { TableCellText } from '../../components/ConfigurableTable'
 import { money } from '../catalogs/format'
 import { CatalogList } from '../catalogs/shared'
@@ -24,6 +25,7 @@ import { horseStatuses } from '../stable/types'
 import { HorseIssues } from '../schedule/HorseIssues'
 import { useRoleAccess } from '../../access'
 import { sexes } from '../stalls/mapTypes'
+import { StallSign } from '../stalls/sign'
 
 function HorseStatusTag({ horse }: { horse: Horse }) {
   const quarantine = horse.status === 'quarantine' || horse.healthStatus === 'QUARANTINE'
@@ -39,6 +41,7 @@ export function HorseList() {
   const [searchParams] = useSearchParams()
   const linkedId = searchParams.get('horseId')
   const [selectedId, setSelectedId] = useState<string | undefined>(linkedId && isUuid(linkedId) ? linkedId : undefined)
+  const [printHorseId, setPrintHorseId] = useState<string>()
   return <>
     <CatalogList<Horse> resource="horses" onSearchSelect={setSelectedId} storageKey="horse_crm_horses_columns_v1" defaultHiddenColumns={['riderLevel', 'minRestMinutes', 'description']} title="Лошади" columns={[
       { key: 'name', fixed: 'left', width: 180, title: 'Кличка / Фото', sorter: true, render: (_: unknown, row) => <Space size={8}><Avatar shape="square" size={32} src={row.imageUrl ? <img src={getMediaUrl(row.imageUrl)} alt={row.name} /> : undefined}>{row.name.slice(0, 1)}</Avatar><CardLink onClick={() => setSelectedId(row.id)}>{row.name}</CardLink></Space> },
@@ -54,7 +57,15 @@ export function HorseList() {
     <DetailsModal<HorseDetails> resource="horses" id={selectedId} title="Карточка лошади" onClose={() => setSelectedId(undefined)} width={960}
       header={horse => <ProfileHeader title="Карточка лошади" name={horse.name}
         badges={horse.deletedAt ? <Tag>Лошадь в архиве</Tag> : <HorseStatusTag horse={horse} />}
-        actions={!horse.deletedAt && <><CatalogEditAction resource="horses" id={horse.id}><HorseForm action="edit" /></CatalogEditAction>{canManage && <HorseStatusEditor horse={horse} cardAction />}</>} />} >
+        actions={<>
+          {!horse.deletedAt && <>
+            <CatalogEditAction resource="horses" id={horse.id}><HorseForm action="edit" /></CatalogEditAction>
+            {canManage && <HorseStatusEditor horse={horse} cardAction />}
+          </>}
+          {permissions.healthRead && isUuid(horse.id) && <Button icon={<PrinterOutlined />} onClick={() => setPrintHorseId(horse.id)}>
+            Печать таблички на денник
+          </Button>}
+        </>} />} >
       {(horse, ready) => <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <ProfileSection title="Доступность для занятий"><Space wrap>
           {horseServiceSettings.filter(setting => horse[setting.key] !== false).map(setting => <Tag className="crm-tag crm-tag--success" key={setting.key}>{setting.title}</Tag>)}
@@ -107,5 +118,6 @@ export function HorseList() {
         </section>
       </Space>}
     </DetailsModal>
+    {permissions.healthRead && printHorseId && <StallSign horseId={printHorseId} onClose={() => setPrintHorseId(undefined)} />}
   </>
 }
