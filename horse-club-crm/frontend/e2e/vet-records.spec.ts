@@ -150,7 +150,7 @@ test('club stall sign prints the three meals and stores a shared logo for filled
   await page.route(`**${uploadedUrl}`, route => route.fulfill({ body: image, contentType: 'image/png' }))
   await page.route('**/api/stalls/map*', route => route.fulfill({ json: [] }))
   await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: {
-    horse: { ...horse, breed: 'Карачаевская', birthYear: 2019, feedingNotes: 'Утро: 1,5\nОбед: 2\nВечер: 1,5',
+    horse: { ...horse, breed: 'Карачаевская', birthYear: 2019, feedingNotes: '1,5\n2\n1,5',
       vetRecords: [], vetEvents: [], healthLogs: [] },
     generatedAt: '2026-10-18T09:00Z',
   } }))

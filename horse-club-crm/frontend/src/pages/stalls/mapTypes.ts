@@ -14,19 +14,44 @@ export interface MapStall {
   isUnavailable?: boolean; description?: string | null; contracts?: Array<{ status: string }>;
   rowPosition?: number | null;
 }
-const mealAliases: Record<string, string> = { завтрак: 'утро', обед: 'день', ужин: 'вечер' }
+export const feedingMealLabels = ['Завтрак', 'Обед', 'Ужин'] as const
+export const feedingNotesLabel = 'Сено, подкормки и особенности'
+const feedingNotesHeading = 'Примечания к кормлению:'
+const mealAliases: Record<string, string> = { утро: 'завтрак', день: 'обед', вечер: 'ужин' }
+export const isFeedingAmount = (value: string) => /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(value)
+
+export function serializeFeedingNotes(meals: string[], notes: string) {
+  const lines = feedingMealLabels.flatMap((label, index) => {
+    const value = meals[index]?.trim()
+    if (!value) return []
+    return [`${label}: ${isFeedingAmount(value) ? value.replace('.', ',') : value}`]
+  })
+  if (notes.trim()) lines.push(feedingNotesHeading, notes.trim())
+  return lines.join('\n') || null
+}
 
 export function feedingRows(notes: string | null) {
-  const rows = ['Утро', 'День', 'Вечер', 'Сено, подкормки и особенности'].map(label => ({ label, value: '' }))
+  const rows = [...feedingMealLabels, feedingNotesLabel].map(label => ({ label, value: '' }))
+  const lines = (notes ?? '').split(/\r?\n/)
+  const numericLines = lines.map(line => line.trim()).filter(Boolean)
+  if (numericLines.length === feedingMealLabels.length && numericLines.every(isFeedingAmount)) {
+    numericLines.forEach((value, index) => { rows[index].value = value })
+    return { rows, rest: '' }
+  }
   let active = -1
   const rest: string[] = []
-  for (const line of (notes ?? '').split('\n')) {
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() === feedingNotesHeading) {
+      rows[3].value = [rows[3].value, lines.slice(index + 1).join('\n')].filter(Boolean).join('\n')
+      break
+    }
     const match = line.match(/^\s*(Утро|Завтрак|День|Обед|Вечер|Ужин|Сено[^:]*|Подкормки[^:]*):\s*(.*)$/i)
     if (match) {
       const label = match[1].toLowerCase()
       active = rows.findIndex(row => row.label.toLowerCase() === (mealAliases[label] ?? label))
       if (active < 0) active = 3
-      rows[active].value += (rows[active].value ? '\n' : '') + (active === 3 ? `${match[1]}: ` : '') + match[2]
+      const prefix = active === 3 && label !== feedingNotesLabel.toLowerCase() ? `${match[1]}: ` : ''
+      rows[active].value += (rows[active].value ? '\n' : '') + prefix + match[2]
     } else if (active >= 0) rows[active].value += '\n' + line
     else if (line.trim()) rest.push(line)
   }

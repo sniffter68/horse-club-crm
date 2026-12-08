@@ -1,4 +1,4 @@
-import { feedingRows, type MapHorse } from '../stalls/mapTypes'
+import { feedingMealLabels, feedingRows, type MapHorse } from '../stalls/mapTypes'
 import type { Passport } from './vet-print-data'
 
 export function ClubStallSign({ horse, logo }: { horse?: Passport['horse'] | MapHorse | null; logo?: string }) {
@@ -22,7 +22,7 @@ export function ClubStallSign({ horse, logo }: { horse?: Passport['horse'] | Map
       </header>
       <h2>Кормление</h2>
       <dl className="club-stall-sign-meals">
-        {(['Завтрак', 'Обед', 'Ужин'] as const).map((label, index) => {
+        {feedingMealLabels.map((label, index) => {
           const value = meals[index].value.trim()
           return <div key={label}>
             <dt>{label}</dt>

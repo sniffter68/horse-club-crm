@@ -415,6 +415,10 @@ html[data-theme='dark'] .vk-invite-code { color: var(--crm-beige); }
 html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); border-color: var(--crm-hairline); }
 .quick-boarding-actions { margin-block: 12px; }
 .horse-feeding { padding: 16px; border: 1px solid var(--crm-hairline); border-radius: 16px; background: var(--crm-paper); }
+.horse-feeding-meals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 8px 16px; }
+.horse-feeding-values { margin-block: 0 12px; }
+.horse-feeding-values dt { font-weight: 600; }
+.horse-feeding-values dd { margin: 0; font-variant-numeric: tabular-nums; }
 .horse-feeding-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 .horse-feeding-actions { margin-top: 16px; }
 .quick-boarding-primary.ant-btn-primary { background: var(--crm-saddle); border-color: var(--crm-saddle); color: #fff; }
