@@ -242,6 +242,31 @@ const client = { id: id(1), name: 'Анна Орлова', firstName: 'Анна'
 const trainer = { id: id(2), name: 'Мария' }
 const service = { id: id(3), title: 'Разовая тренировка', name: 'Разовая тренировка', price: '1500', durationMinutes: 60, maxCapacity: 1, allowMembership: false }
 
+test('completion lets the operator replace an exhausted membership with a newly purchased one', async ({ page }) => {
+  const state = await setup(page, 0)
+  const old = { id: id(60), title: 'Старый абонемент', type: 'fixed_lessons' as const, status: 'exhausted' as const,
+    totalLessons: 4, remainedLessons: 0, validUntil: '2026-11-20T08:00:00Z' }
+  const renewed = { ...old, id: id(61), title: 'Новый абонемент', status: 'active', remainedLessons: 4,
+    validFrom: '2026-10-20T07:30:00Z', serviceId: service.id }
+  state.lesson!.service = { ...service, allowMembership: true }
+  state.lesson!.bookings[0].membership = old
+  state.lesson!.startTime = '2026-10-20T07:00:00Z'
+  state.lesson!.endTime = '2026-10-20T08:00:00Z'
+  await page.route(`**/api/clients/${client.id}`, route => route.fulfill({ json: {
+    ...client, memberships: [old, renewed, { ...renewed, id: id(62), serviceId: id(63), title: 'Другая услуга' }],
+  } }))
+  await page.goto('/schedule')
+  await page.locator('.fc-event').first().click()
+  await page.getByRole('button', { name: 'Отметить присутствие' }).click()
+  const complete = page.getByRole('dialog', { name: 'Занятие состоялось' })
+  await expect(complete).toContainText('привязанный абонемент недоступен для списания')
+  await complete.getByRole('button', { name: 'Выбрать другой абонемент' }).click()
+  await choose(page, complete, `Абонемент для ${client.name}`, 'Новый абонемент')
+  await complete.getByRole('button', { name: 'Завершить занятие' }).click()
+  await expect(complete).not.toBeVisible()
+  expect(state.posts).toEqual([{ payRemaining: false, membershipReplacements: [{ bookingId: id(5), membershipId: renewed.id }] }])
+})
+
 test('trainer can be replaced inside cash payment before receipt is posted', async ({ page }) => {
   const state = await setup(page, 0)
   const replacement = { ...trainer, id: id(99), name: 'Ольга' }

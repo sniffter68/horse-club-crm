@@ -6,6 +6,21 @@ mock.method(require('../dist/bookings/booking-rules.service').BookingRulesServic
 
 const { LessonStatus, MembershipOpType, Prisma } = require('@prisma/client');
 const { LessonsService } = require('../dist/lessons/lessons.service');
+const { CompleteLessonDto } = require('../dist/lessons/dto/lesson-payment.dto');
+const { plainToInstance } = require('class-transformer');
+const { validateSync } = require('class-validator');
+
+test('lesson completion validates membership replacement IDs and rejects duplicate participants', () => {
+  const bookingId = 'c0f707c1-9955-48a1-9096-92eb67a1caad';
+  const membershipId = '8d9f7495-d40a-49ba-bce3-9ad15c18b852';
+  const validate = membershipReplacements => validateSync(plainToInstance(CompleteLessonDto, { membershipReplacements }));
+
+  assert.deepEqual(validate([{ bookingId, membershipId }]), []);
+  assert.ok(validate([{ bookingId, membershipId: 'invalid' }]).length);
+  assert.ok(validate([{ bookingId, membershipId }, { bookingId: bookingId.toUpperCase(), membershipId }]).length);
+  assert.ok(validate([null]).length);
+  assert.ok(validate([[]]).length);
+});
 
 const scheduled = {
   id: 'lesson-1',

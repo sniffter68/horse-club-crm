@@ -716,14 +716,21 @@ export class LessonsService {
     if (!ALLOWED_FINAL_STATUSES.has(newStatus)) {
       throw new BadRequestException('Недопустимый статус занятия');
     }
+    const replacements = new Map(payment.membershipReplacements?.map(row => [row.bookingId.toLowerCase(), row.membershipId.toLowerCase()]));
+    if (replacements.size && (newStatus !== 'COMPLETED' || !actor || trainerUpdate || telegramSender))
+      throw new BadRequestException('Заменить абонемент можно при завершении занятия в расписании');
 
     return this.runSerializable(async (tx) => {
       const lesson = await tx.lesson.findUnique({
         where: { id: lessonId },
         select: {
-          trainerId: true, status: true, cancelledAt: true, cost: true, prepaymentAmount: true, finalPaymentAmount: true, startTime: true, serviceId: true,
+          trainerId: true, status: true, cancelledAt: true, cost: true, prepaymentAmount: true, finalPaymentAmount: true, startTime: true, serviceId: true, pricePerPerson: true,
           service: { select: { allowMembership: true } },
-          bookings: { where: { status: { in: ['scheduled', 'completed', 'no_show'] } }, select: { id: true, clientId: true, membership: { select: { clientId: true } }, membershipId: true, costAmount: true, prepaymentAmount: true, finalPaymentAmount: true, isPaid: true, client: { select: { name: true } }, payments: { where: { status: 'PAID' }, select: { amount: true } } } },
+          bookings: { where: { status: { in: ['scheduled', 'completed', 'no_show'] } }, select: {
+            id: true, clientId: true, membershipId: true, costAmount: true, prepaymentAmount: true, finalPaymentAmount: true, isPaid: true,
+            membership: { select: { clientId: true, type: true, status: true, deletedAt: true, cancelledAt: true, remainedLessons: true, validFrom: true, validUntil: true } },
+            client: { select: { name: true } }, payments: { where: { status: 'PAID' }, select: { amount: true } },
+          } },
           operations: {
             where: {
               type: { in: [MembershipOpType.DEBIT, MembershipOpType.REFUND] },
@@ -778,12 +785,43 @@ export class LessonsService {
         await tx.$queryRaw`SELECT assert_financial_period_open(${lesson.startTime}::timestamptz)::text`;
       }
 
+      if (replacements.size && (!lesson.service.allowMembership || lesson.pricePerPerson != null || lesson.status !== 'SCHEDULED'))
+        throw new ConflictException('Для этого занятия нельзя заменить абонемент');
+      if (replacements.size && [...replacements.keys()].some(id => !lesson.bookings.some(booking => booking.id === id)))
+        throw new BadRequestException('Участник занятия не найден');
+
       // Один абонемент может быть указан в нескольких bookings одного урока.
       // Дедупликация не допускает второго списания, а сортировка задаёт единый
       // порядок advisory-lock и предотвращает взаимные блокировки.
       const resolvedMembershipIds: Array<string | null> = [];
       for (const booking of lesson.bookings) {
         let membershipId = booking.membershipId;
+        const replacementId = replacements.get(booking.id);
+        if (replacementId && actor) {
+          if (!membershipId || membershipId === replacementId)
+            throw new ConflictException('Выберите другой абонемент для участника');
+          const current = booking.membership;
+          const now = new Date();
+          if (current?.type === 'fixed_lessons' && current.status === 'active' && !current.cancelledAt && !current.deletedAt
+            && current.remainedLessons > 0 && current.validFrom <= now && current.validUntil >= now)
+            throw new ConflictException('Уже привязанный абонемент доступен для списания');
+          if (booking.payments.length || money(booking.prepaymentAmount).gt(0) || money(booking.finalPaymentAmount).gt(0)
+            || lesson.operations.some(op => op.type === 'DEBIT' && (op.attendeeClientId === booking.clientId
+              || (!op.attendeeClientId && op.membershipId === membershipId))))
+            throw new ConflictException('По этому участнику уже проведена оплата или списание');
+          const replacement = await tx.membership.findUnique({ where: { id: replacementId } });
+          if (!replacement || !await canUseMembership(tx, replacement, booking.clientId))
+            throw new BadRequestException('У клиента нет доступа к выбранному абонементу');
+          if (replacement.type !== 'fixed_lessons' || (replacement.serviceId && replacement.serviceId !== lesson.serviceId))
+            throw new BadRequestException('Выбранный абонемент не подходит для услуги');
+
+          // The ledger validates dates, status and balance before debiting below.
+          await tx.booking.update({ where: { id: booking.id }, data: { membershipId: replacementId, financialActorId: actor.id } });
+          await tx.payment.updateMany({ where: { bookingId: booking.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+          await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'LESSON_MEMBERSHIP_REPLACED',
+            actorId: actor.id, actorName: actor.email, details: { lessonId, bookingId: booking.id, previousMembershipId: membershipId, membershipId: replacementId } } });
+          membershipId = replacementId;
+        }
         if (
           !membershipId && lesson.cost == null &&
           lesson.service.allowMembership &&

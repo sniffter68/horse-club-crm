@@ -8,6 +8,61 @@ const { MembershipLedgerService } = require('../dist/memberships/membership-ledg
 const { LessonsService } = require('../dist/lessons/lessons.service');
 const { CashDeskService } = require('../dist/payments/cash-desk.service');
 
+test('PostgreSQL replaces an exhausted pass on completion and debits each group participant once', {
+  skip: process.env.RUN_MEMBERSHIP_SALE_TESTS !== '1', timeout: 60000,
+}, async () => {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
+  assert.match(url.searchParams.get('schema'), /^membership_sale_check_\d+$/);
+  const p = new PrismaClient();
+  try {
+    const actor = await p.user.create({ data: { email: `${randomUUID()}@replace.test`, passwordHash: 'test', role: 'ADMIN' } });
+    const first = await p.client.create({ data: { name: 'Renewed rider' } });
+    const second = await p.client.create({ data: { name: 'Other group rider' } });
+    const trainer = await p.trainer.create({ data: { name: 'Group trainer' } });
+    const service = await p.service.create({ data: { name: 'Group lesson', durationMinutes: 60, price: 1500, allowMembership: true } });
+    const memberships = new MembershipsService(p);
+    const sell = clientId => memberships.create({ clientId, serviceId: service.id, totalLessons: 4, totalPrice: 6000,
+      paymentMethod: 'CARD', validUntil: '2099-12-31T20:59:59Z', requestId: randomUUID() }, actor);
+    const old = await sell(first.id);
+    const other = await sell(second.id);
+    const startTime = new Date(Date.now() - 7200000);
+    const endTime = new Date(+startTime + 3600000);
+    const lesson = await p.lesson.create({ data: { trainerId: trainer.id, serviceId: service.id, startTime, endTime,
+      bookings: { create: [old, other].map(m => ({
+        clientId: m.clientId, membershipId: m.id, trainerId: trainer.id, startTime, endTime, legacyLessonBinding: true,
+      })) } }, include: { bookings: true } });
+    const booking = lesson.bookings.find(row => row.clientId === first.id);
+    await p.membership.update({ where: { id: old.id }, data: { remainingUnits: 0, remainedLessons: 0 } });
+    const renewed = await sell(first.id);
+    const lessons = new LessonsService(p, new MembershipLedgerService(p));
+    const completion = membershipId => ({ membershipReplacements: [{ bookingId: booking.id, membershipId }] });
+
+    await assert.rejects(lessons.updateLessonStatus(lesson.id, 'COMPLETED', {}, actor), { status: 409 });
+    await assert.rejects(lessons.updateLessonStatus(lesson.id, 'COMPLETED', completion(other.id), actor), { status: 400 });
+    const failing = p.$extends({ query: { membershipOp: { async create({ args, query }) {
+      if (args.data.membershipId === renewed.id) throw new Error('debit unavailable');
+      return query(args);
+    } } } });
+    await assert.rejects(new LessonsService(failing, new MembershipLedgerService(failing))
+      .updateLessonStatus(lesson.id, 'COMPLETED', completion(renewed.id), actor), /debit unavailable/);
+    assert.equal((await p.booking.findUniqueOrThrow({ where: { id: booking.id } })).membershipId, old.id);
+    assert.equal(await p.membershipOp.count({ where: { lessonId: lesson.id, type: 'DEBIT' } }), 0);
+
+    await Promise.all([1, 2].map(() => lessons.updateLessonStatus(lesson.id, 'COMPLETED', completion(renewed.id), actor)));
+    const completed = await lessons.findOne(lesson.id);
+    assert.equal(completed.status, 'COMPLETED');
+    assert.equal(completed.paymentStatus, 'PAID_BY_MEMBERSHIP');
+    assert.deepEqual(completed.bookings.map(b => b.membershipId).sort(), [renewed.id, other.id].sort());
+    const debits = await p.membershipOp.findMany({ where: { lessonId: lesson.id, type: 'DEBIT' } });
+    assert.deepEqual(debits.map(d => d.membershipId).sort(), [renewed.id, other.id].sort());
+    const balances = await p.membership.findMany({ where: { id: { in: [renewed.id, old.id, other.id] } } });
+    assert.equal(balances.find(m => m.id === old.id).remainedLessons, 0);
+    assert.ok(balances.filter(m => m.id !== old.id).every(m => m.remainedLessons === 3));
+    assert.equal(await p.cashAuditLog.count({ where: { action: 'LESSON_MEMBERSHIP_REPLACED', details: { path: ['lessonId'], equals: lesson.id } } }), 1);
+  } finally { await p.$disconnect(); }
+});
+
 test('PostgreSQL concurrent completion/unlink refunds once and cancellation reverses the append-only settlement', {
   skip: process.env.RUN_MEMBERSHIP_SALE_TESTS !== '1', timeout: 60000,
 }, async () => {

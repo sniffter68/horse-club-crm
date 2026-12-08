@@ -3,11 +3,13 @@ import { paymentMethods, type ReceiptMethod } from '../payments/methods'
 import { LessonTrainerField } from './LessonTrainerField'
 import { isUuid } from '../../uuid'
 import { useRef, useState } from 'react'
-import { Alert, App, Button, Descriptions, Form, InputNumber, Modal, Radio, Space, Tag, Typography } from 'antd'
+import { Alert, App, Button, Descriptions, Form, InputNumber, Modal, Radio, Select, Space, Tag, Typography } from 'antd'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { usePermissions } from '../../modulePermissions'
-import type { Lesson, LessonMoney } from './types'
+import type { ClientWithMemberships, Lesson, LessonMoney, MembershipSummary } from './types'
 import { lessonBalance, rubles } from './lessonPaymentSummary'
+import { isMembershipActive } from '../memberships/activity'
+import { personName } from '../cards/format'
 
 export function LessonGroupSummary({ lesson }: { lesson: LessonMoney }) {
   if (lesson.pricePerPerson == null) return null
@@ -75,6 +77,44 @@ export function LessonPriceFields({ price, perPerson = false }: { price?: number
   </>
 }
 
+function LessonMembershipReplacement({ booking, serviceId, value, disabled, onChange }: {
+  booking: Lesson['bookings'][number]
+  serviceId: string
+  value?: string
+  disabled: boolean
+  onChange: (membershipId: string | undefined) => void
+}) {
+  const [memberships, setMemberships] = useState<MembershipSummary[]>()
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string>()
+  const clientName = personName(booking.client)
+
+  async function load() {
+    if (loading || disabled) return
+    setLoading(true)
+    setError(undefined)
+    try {
+      if (!isUuid(booking.client.id)) throw new Error('Некорректный идентификатор клиента')
+      const { data } = await httpClient.get<ClientWithMemberships>(`${API_URL}/clients/${booking.client.id}`)
+      setMemberships(data.memberships.filter(m => isUuid(m.id) && m.id !== booking.membership?.id
+        && m.type === 'fixed_lessons' && m.remainedLessons > 0 && isMembershipActive(m)
+        && (!m.serviceId || m.serviceId === serviceId)))
+    } catch (cause) { setError(toHttpError(cause).message) }
+    finally { setLoading(false) }
+  }
+
+  return <Space direction="vertical" style={{ width: '100%' }}>
+    <Alert type="warning" showIcon message={`${clientName}: привязанный абонемент недоступен для списания`} />
+    {error && <Alert type="error" showIcon message={error} />}
+    {!memberships?.length
+      ? <Button disabled={disabled} loading={loading} onClick={() => void load()}>{memberships ? 'Обновить список абонементов' : 'Выбрать другой абонемент'}</Button>
+      : <Select aria-label={`Абонемент для ${clientName}`} style={{ width: '100%' }} disabled={disabled} allowClear
+        value={value} onChange={onChange} placeholder="Выберите абонемент"
+        options={memberships.map(m => ({ value: m.id, label: `${m.title || m.pricingPlan?.name || 'Абонемент'} · Осталось: ${m.remainedLessons}` }))} />}
+    {memberships?.length === 0 && <Typography.Text type="secondary">У клиента нет действующих абонементов для этой услуги.</Typography.Text>}
+  </Space>
+}
+
 export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Lesson; onClose: (lesson: Lesson) => void; onSaved: (lesson: Lesson) => void }) {
   const modules = usePermissions()
   const { message } = App.useApp()
@@ -84,18 +124,32 @@ export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Less
   const [method, setMethod] = useState<ReceiptMethod | 'DEBT'>('DEBT')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const [replacements, setReplacements] = useState<Record<string, string | undefined>>({})
   const busyRef = useRef(false)
-  const { cost, prepayment, remaining } = lessonBalance(lesson)
-  const oneOff = lesson.bookings.some(b => !b.membership)
+  const { cost, prepayment, remaining } = lessonBalance(currentLesson)
+  const oneOff = currentLesson.bookings.some(b => !b.membership)
+  const unavailable = currentLesson.status === 'SCHEDULED' && currentLesson.service.allowMembership && currentLesson.pricePerPerson == null
+    ? currentLesson.bookings.filter(b => b.membership && (!isMembershipActive(b.membership)
+      || b.membership.type === 'deposit' || b.membership.type === 'boarding'))
+    : []
   const canPay = !modules.isEnabled('CASHBOX') || modules.canWrite('CASHBOX')
   async function save() {
     if (busyRef.current || trainerBusy || !modules.canWrite('SCHEDULE')) return
     if (!isUuid(lesson.id)) { setError('Некорректный идентификатор занятия'); return }
+    const membershipReplacements = unavailable.flatMap(({ id: bookingId }) => {
+      const membershipId = replacements[bookingId]
+      return membershipId ? [{ bookingId, membershipId }] : []
+    })
+    if (membershipReplacements.some(row => !isUuid(row.bookingId) || !isUuid(row.membershipId))) {
+      setError('Выберите корректный абонемент для участника')
+      return
+    }
     busyRef.current = true; setBusy(true); setError(undefined)
     try {
       const { data } = await httpClient.post<Lesson>(`${API_URL}/lessons/${lesson.id}/complete`, {
         payRemaining: oneOff && remaining > 0 && method !== 'DEBT',
         ...(oneOff && remaining > 0 && method !== 'DEBT' ? { paymentMethod: method } : {}),
+        ...(membershipReplacements.length ? { membershipReplacements } : {}),
       })
       window.dispatchEvent(new Event('cash-desk-paid'))
       void message.success('Занятие завершено')
@@ -108,6 +162,9 @@ export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Less
     onCancel={() => { if (!busy && !trainerBusy) onClose(currentLesson) }} onOk={() => void save()}>
     {error && <Alert type="error" showIcon message={error} />}
     <LessonTrainerField lesson={currentLesson} disabled={busy} onSaved={setCurrentLesson} onBusyChange={setTrainerBusy} />
+    {modules.canWrite('SCHEDULE') && unavailable.map(booking => <LessonMembershipReplacement key={booking.id} booking={booking}
+      serviceId={currentLesson.service.id} value={replacements[booking.id]} disabled={busy || trainerBusy}
+      onChange={membershipId => setReplacements(previous => ({ ...previous, [booking.id]: membershipId }))} />)}
     {oneOff ? <>
       <LessonGroupSummary lesson={lesson} />
       <Descriptions column={1} items={[

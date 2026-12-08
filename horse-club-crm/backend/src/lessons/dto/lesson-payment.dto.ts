@@ -1,7 +1,7 @@
 import { acceptedPaymentMethods } from '../../payments/payment-channels';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsNumber, IsOptional, Max, Min } from 'class-validator';
+import { ArrayUnique, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 import { PaymentMethod } from '@prisma/client';
 
 export class LessonPriceDto {
@@ -28,7 +28,24 @@ export class LessonPriceDto {
   prepaymentMethod?: PaymentMethod;
 }
 
+class LessonMembershipReplacementDto {
+  @IsUUID()
+  bookingId!: string;
+
+  @IsUUID()
+  membershipId!: string;
+}
+
 export class CompleteLessonDto {
+  @ApiPropertyOptional({ type: [LessonMembershipReplacementDto] })
+  @IsOptional()
+  @IsArray()
+  @IsObject({ each: true })
+  @ArrayUnique((item?: LessonMembershipReplacementDto) => typeof item?.bookingId === 'string' ? item.bookingId.toLowerCase() : undefined)
+  @ValidateNested({ each: true })
+  @Type(() => LessonMembershipReplacementDto)
+  membershipReplacements?: LessonMembershipReplacementDto[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
