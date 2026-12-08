@@ -99,6 +99,80 @@ test.beforeEach(async ({ page }) => {
 })
 
 const saleClientId = '00000000-0000-4000-8000-000000000021'
+
+for (const width of [1366, 1440]) test(`refund confirms a manual amount and refreshes the client card at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 })
+  const membershipId = '00000000-0000-4000-8000-000000000093'
+  let refunded = false
+  let requests = 0
+  await page.route('**/api/clients?*', route => route.fulfill({ json: [{ ...client, id: saleClientId }], headers: { 'x-total-count': '1' } }))
+  await page.route(`**/api/clients/${saleClientId}`, route => route.fulfill({ json: {
+    ...client, id: saleClientId, boardingContracts: [], payments: [], bookings: [], memberships: [{
+      id: membershipId, title: 'Клубный тариф', type: 'fixed_lessons', isActive: !refunded,
+      cancelledAt: refunded ? '2026-12-08T10:00:00Z' : null,
+      deletedAt: refunded ? '2026-12-08T10:00:00Z' : null,
+      totalLessons: 8, remainedLessons: refunded ? 0 : 4, validUntil: '2099-12-31T12:00:00Z', pricingPlan: null,
+      payments: [{ status: 'PAID', amount: '8000' }, { status: 'PENDING', amount: '1000' }],
+    }],
+  } }))
+  await page.route(`**/api/memberships/${membershipId}/refund-cancel`, route => {
+    requests++
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().postDataJSON()).toEqual({ amount: 2750.5, paymentMethod: 'CASH', reason: 'Отказ клиента' })
+    refunded = true
+    return route.fulfill({ status: 201, json: { membership: { id: membershipId, remainedLessons: 0 }, expense: { amount: '2750.50' } } })
+  })
+
+  await page.goto('/clients')
+  await page.getByRole('button', { name: 'Анна Орлова', exact: true }).first().click()
+  const card = page.getByRole('dialog', { name: 'Карточка клиента' })
+  const trigger = card.getByRole('button', { name: 'Возврат и аннулирование', exact: true })
+  await expect(trigger).toBeVisible()
+  expect(await card.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Возврат и аннулирование' })
+  await expect(dialog).toContainText('Клубный тариф')
+  await expect(dialog).toContainText(/Справочный остаток.*4\s?000/)
+  expect(await dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+  const amount = dialog.getByRole('spinbutton', { name: 'Сумма возврата (руб.)' })
+  await expect(amount).toHaveValue('')
+  await amount.fill('0')
+  const confirm = dialog.getByRole('button', { name: 'Вернуть и аннулировать' })
+  await confirm.click()
+  await expect(dialog.getByText('Введите сумму больше нуля', { exact: false })).toBeVisible()
+  expect(requests).toBe(0)
+  await amount.fill('2750,50')
+  await dialog.getByRole('combobox', { name: 'Способ возврата' }).click()
+  await page.locator('.ant-select-dropdown:visible').getByText('Наличные', { exact: true }).click()
+  await dialog.getByRole('textbox', { name: 'Причина / комментарий' }).fill('  Отказ клиента  ')
+  await confirm.click()
+  await expect(page.getByText('Возврат оформлен. Абонемент аннулирован')).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toHaveCount(0)
+  await card.getByRole('button', { name: 'Показать завершённые (1)' }).click()
+  await expect(card.getByText('Аннулирован', { exact: true })).toBeVisible()
+  await expect(card.getByText('0 / 8 шт.', { exact: true })).toBeVisible()
+  expect(requests).toBe(1)
+})
+
+test('active membership has no refund action when cashbox permission is read-only', async ({ page }) => {
+  await page.route('**/api/settings/my-permissions*', route => route.fulfill({ json: { role: 'ADMIN', modules: [
+    { module: 'SCHEDULE', accessLevel: 'FULL', isEnabled: true },
+    { module: 'CASHBOX', accessLevel: 'READ_ONLY', isEnabled: true },
+  ] } }))
+  await page.route('**/api/clients?*', route => route.fulfill({ json: [{ ...client, id: saleClientId }], headers: { 'x-total-count': '1' } }))
+  await page.route(`**/api/clients/${saleClientId}`, route => route.fulfill({ json: {
+    ...client, id: saleClientId, boardingContracts: [], payments: [], bookings: [], memberships: [{
+      id: '00000000-0000-4000-8000-000000000093', title: 'Клубный тариф', isActive: true,
+      totalLessons: 8, remainedLessons: 4, validUntil: '2099-12-31T12:00:00Z', pricingPlan: null, payments: [],
+    }],
+  } }))
+  await page.goto('/clients')
+  await page.getByRole('button', { name: 'Анна Орлова', exact: true }).first().click()
+  const card = page.getByRole('dialog', { name: 'Карточка клиента' })
+  await expect(card.getByText('Клубный тариф', { exact: true })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Возврат и аннулирование', exact: true })).toHaveCount(0)
+})
 for (const width of [1280, 390]) test(`client columns persist visibility and order at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 })
   await page.goto('/clients')

@@ -81,7 +81,7 @@ export async function correctPayment(tx: Prisma.TransactionClient, current: Paym
   }
   if (current.membershipId && !difference.isZero()) {
     const membership = await tx.membership.findUniqueOrThrow({ where: { id: current.membershipId } });
-    if (membership.type === 'deposit') {
+    if (membership.type === 'deposit' && !membership.cancelledAt) {
       if (membership.remainingUnits.plus(difference).lt(0)) throw new ConflictException('Средства абонемента уже использованы');
       await tx.membership.update({ where: { id: membership.id }, data: { remainingUnits: { increment: difference }, initialUnits: { increment: difference } } });
     }

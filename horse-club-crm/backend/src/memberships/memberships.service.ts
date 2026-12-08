@@ -1,5 +1,5 @@
 import { isAdministrativeRole } from '../auth/administrative-role';
-import { receiptAmounts } from '../payments/payment-channels';
+import { paymentChannel, receiptAmounts } from '../payments/payment-channels';
 import { membershipLessonPrice } from '../payments/accrual.math';
 import { refundService, serviceRefundQuote } from '../payments/service-refund';
 import type { CancelServiceDto } from '../payments/dto/cancel-service.dto';
@@ -15,6 +15,7 @@ import { archiveTransaction } from '../common/archive-transaction';
 import { parseRefineQuery, type PaginatedResult } from '../common/refine';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateMembershipDto } from './dto/create-membership.dto';
+import type { RefundCancelMembershipDto } from './dto/refund-cancel-membership.dto';
 
 const membershipInclude = { client: true, pricingPlan: true, members: { include: { client: { select: { id: true, name: true, firstName: true, lastName: true } } } } } satisfies Prisma.MembershipInclude;
 const membershipDetailsInclude = {
@@ -39,7 +40,7 @@ const membershipDetailsInclude = {
     },
   },
   payments: {
-    select: { id: true, amount: true, status: true, paidAt: true, description: true, createdAt: true },
+    select: { id: true, amount: true, status: true, paidAt: true, description: true, createdAt: true, archivedAt: true },
     orderBy: { createdAt: 'desc' as const },
   },
 } satisfies Prisma.MembershipInclude;
@@ -205,11 +206,86 @@ export class MembershipsService {
     }
   }
 
+  async refundCancel(id: string, dto: RefundCancelMembershipDto, actor: AuthUser) {
+    const amount = new Prisma.Decimal(dto.amount);
+    if (!amount.isFinite() || amount.lt(0.01) || amount.gt('9999999999.99') || amount.decimalPlaces() > 2)
+      throw new BadRequestException('Укажите положительную сумму возврата с точностью до копеек');
+
+    return archiveTransaction(this.prisma, async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id.toLowerCase()}, 0))::text`;
+      const membership = await tx.membership.findUnique({ where: { id }, include: membershipInclude });
+      if (!membership) throw new NotFoundException('Абонемент не найден');
+      if (membership.cancelledAt || membership.deletedAt) throw new ConflictException('Абонемент уже аннулирован');
+      if (!this.withActive(membership).isActive) throw new ConflictException('Возврат доступен только для активного абонемента');
+
+      const receipts = await tx.payment.findMany({
+        where: { membershipId: id, status: 'PAID', archivedAt: null },
+        select: { method: true },
+      });
+      const channels = new Set(receipts.map(receipt => paymentChannel(receipt.method)));
+      const originalChannel = channels.size === 1 ? [...channels][0]
+        : channels.size === 0 && membership.paymentMethod ? paymentChannel(membership.paymentMethod) : undefined;
+      const paymentMethod = dto.paymentMethod ?? originalChannel;
+      if (!paymentMethod || paymentMethod === 'UNSPECIFIED') throw new BadRequestException('Укажите способ возврата');
+
+      const now = new Date();
+      const reason = dto.reason?.trim();
+      const cancellationReason = 'Возврат и аннулирование абонемента';
+      const updated = await tx.membership.update({
+        where: { id },
+        data: { remainedLessons: 0, remainingUnits: 0, status: 'exhausted', cancelledAt: now, deletedAt: now },
+        include: membershipInclude,
+      });
+      const bookings = await tx.booking.findMany({
+        where: { membershipId: id, status: 'scheduled', OR: [
+          { lessonId: null }, { lesson: { status: 'SCHEDULED', deletedAt: null } },
+        ] },
+        select: { id: true, lessonId: true },
+      });
+      const bookingIds = bookings.map(booking => booking.id);
+      const lessonIds = [...new Set(bookings.flatMap(booking => booking.lessonId ? [booking.lessonId] : []))];
+      if (bookingIds.length) {
+        // Detach cancelled participants so a shared lesson keeps only its remaining riders.
+        await tx.booking.updateMany({
+          where: { id: { in: bookingIds } },
+          data: { status: 'cancelled_club', cancellationReason, membershipId: null, lessonId: null,
+            financialActorId: actor.id, clientConfirmed: false, clientCancellationRequested: false },
+        });
+      }
+      if (lessonIds.length) {
+        await tx.lesson.updateMany({
+          where: { id: { in: lessonIds }, status: 'SCHEDULED', bookings: { none: { status: { in: ['scheduled', 'completed', 'no_show'] } } } },
+          data: { status: 'CANCELLED', cancelledAt: now, deletedAt: now, financialActorId: actor.id },
+        });
+      }
+      await tx.payment.updateMany({
+        where: { status: 'PENDING', archivedAt: null, OR: [{ membershipId: id }, { bookingId: { in: bookingIds } }] },
+        data: { status: 'CANCELLED' },
+      });
+
+      const title = membership.serviceTitle || membership.title || membership.pricingPlan?.name || 'Индивидуальный абонемент';
+      const clientName = membership.client?.name || [membership.client?.lastName, membership.client?.firstName].filter(Boolean).join(' ') || 'Не указан';
+      const description = `Возврат за абонемент «${title.slice(0, 50)}» (клиент: ${clientName.slice(0, 50)}, обнулено: ${membership.remainedLessons} зан.).`
+        + (reason ? ` Комментарий: ${reason}` : '');
+      const shift = await tx.cashShift.findFirst({ where: { cashierId: actor.id, closedAt: null, archivedAt: null } });
+      const expense = await tx.expense.create({ data: {
+        cashboxType: 'MAIN', amount, category: 'OTHER', operationType: 'REFUND', paymentMethod,
+        description, date: now, createdById: actor.id, shiftId: shift?.id,
+      } });
+      await tx.cashAuditLog.create({ data: {
+        requestId: randomUUID(), action: 'MEMBERSHIP_REFUND_CANCELLED', actorId: actor.id, actorName: actor.email,
+        details: { membershipId: id, expenseId: expense.id, clientId: membership.clientId, amount: amount.toFixed(2), paymentMethod,
+          remainingUnits: membership.remainingUnits.toString(), remainedLessons: membership.remainedLessons, bookingIds, lessonIds, reason: reason ?? null },
+      } });
+      return { membership: this.withActive(updated), expense };
+    });
+  }
+
   async remove(id: string, dto?: CancelServiceDto, actor?: AuthUser) {
     return archiveTransaction(this.prisma, async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 0))::text`;
-      await refundService(tx, 'memberships', id, dto, actor);
-      await tx.membership.update({ where: { id }, data: { deletedAt: new Date(), cancelledAt: new Date(), status: 'exhausted' } });
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id.toLowerCase()}, 0))::text`;
+      if (await refundService(tx, 'memberships', id, dto, actor))
+        await tx.membership.update({ where: { id }, data: { deletedAt: new Date(), cancelledAt: new Date(), status: 'exhausted' } });
       return { id, softDeleted: true, message: 'Абонемент аннулирован и перенесен в архив' };
     });
   }

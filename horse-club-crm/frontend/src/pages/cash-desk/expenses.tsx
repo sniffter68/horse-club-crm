@@ -146,7 +146,7 @@ export function ExpenseHistory({ from, to, shiftId, refresh, admin, writable }: 
         { key: 'method', title: 'Способ оплаты', render: (_, row) => <Tag>{channelLabel(row.paymentMethod)}</Tag> },
         { key: 'amount', title: 'Сумма', render: (_, row) => <Typography.Text type="danger">−{currency(row.amount)}</Typography.Text> },
         { key: 'author', title: 'Автор записи', render: (_, row) => row.createdBy.email },
-        ...(writable ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Space wrap>{(row.category !== 'SALARY' || isOwner) && <Button title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => setEditing(row)}>Изменить</Button>}{admin && <Button danger title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => cancel(row)}>Удалить расход</Button>}</Space> }] : []),
+        ...(writable ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Expense) => row.operationType === 'REFUND' || row.refundPaymentId ? <Tag>Возврат по услуге</Tag> : row.isEncashment ? <Tag>Инкассация</Tag> : <Space wrap>{(row.category !== 'SALARY' || isOwner) && <Button title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => setEditing(row)}>Изменить</Button>}{admin && <Button danger title={periods.reason(row.date)} disabled={cancelling || periods.isClosed(row.date)} onClick={() => cancel(row)}>Удалить расход</Button>}</Space> }] : []),
       ]} />
     {editing && <ExpenseModal variant="drawer" expense={editing} onClose={() => setEditing(undefined)} />}
   </Card>

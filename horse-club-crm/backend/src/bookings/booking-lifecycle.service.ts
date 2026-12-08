@@ -46,7 +46,7 @@ export class BookingLifecycleService {
               sourceMembershipOpId: null, transactionType: { in: ['usage', 'penalty_cancellation'] } } });
             if (!charge) throw new BookingValidationError('BOOKING_STATE_CONFLICT', 'Не найдено исходное списание для возврата');
             const priorRefund = await tx.ledgerTransaction.findFirst({ where: { bookingId: id, membershipId: membership.id, transactionType: 'refund' } });
-            if (!priorRefund) {
+            if (!priorRefund && !membership.cancelledAt) {
               await tx.membership.update({ where: { id: membership.id }, data: { remainingUnits: { increment: charge.amount.abs() },
                 ...(membership.status === 'exhausted' ? { status: membership.validTo < new Date() ? 'expired' : 'active' } : {}) } });
               await tx.ledgerTransaction.create({ data: { clientId: initial.clientId, ownerClientId: membership.clientId,

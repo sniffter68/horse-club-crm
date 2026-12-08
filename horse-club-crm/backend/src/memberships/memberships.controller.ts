@@ -3,7 +3,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/auth.types';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ModuleAccessGuard, RequireModule } from '../auth/module-access.guard';
+import { ModuleAccessGuard, RequireAdditionalModule, RequireModule } from '../auth/module-access.guard';
 import { Role } from '@prisma/client';
 import type { Response } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -13,6 +13,7 @@ import { MembershipQueryDto } from './dto/membership-query.dto';
 import { setRefineTotalHeaders } from '../common/refine';
 import { CreateMembershipDto } from './dto/create-membership.dto';
 import { MembershipMemberDto } from './dto/membership-member.dto';
+import { RefundCancelMembershipDto } from './dto/refund-cancel-membership.dto';
 import { MembershipsService, type MembershipResponse } from './memberships.service';
 
 @RequireModule('SCHEDULE')
@@ -43,6 +44,12 @@ export class MembershipsController {
   @Roles(Role.ADMIN, Role.MANAGER)
   cancel(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: CancelServiceDto, @CurrentUser() actor: AuthUser) {
     return this.membershipsService.remove(id, dto, actor);
+  }
+
+  @Post(':id/refund-cancel')
+  @RequireAdditionalModule('CASHBOX', 'FULL')
+  refundCancel(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: RefundCancelMembershipDto, @CurrentUser() actor: AuthUser) {
+    return this.membershipsService.refundCancel(id, dto, actor);
   }
 
   @Delete(':id')

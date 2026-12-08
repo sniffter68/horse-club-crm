@@ -28,6 +28,7 @@ const paymentSummarySelect = {
   paidAt: true,
   description: true,
   createdAt: true,
+  archivedAt: true,
 } satisfies Prisma.PaymentSelect;
 
 const clientMembershipSelect = {

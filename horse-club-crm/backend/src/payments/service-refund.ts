@@ -55,7 +55,7 @@ export async function serviceRefundQuote(tx: Prisma.TransactionClient, source: R
 export async function refundService(tx: Prisma.TransactionClient, source: RefundSource, id: string,
   dto: Partial<CancelServiceDto> | undefined, actor: AuthUser | undefined) {
   const quote = await serviceRefundQuote(tx, source, id);
-  if (quote.cancelled) return;
+  if (quote.cancelled) return false;
   if (!actor) throw new ForbiddenException('Для отмены требуется пользователь');
   if (quote.paid.gt(0) && typeof dto?.refund !== 'boolean') throw new BadRequestException('Укажите, требуется ли возврат оплаченной услуги');
   if (dto?.refund && quote.amount.gt(0)) {
@@ -82,4 +82,5 @@ export async function refundService(tx: Prisma.TransactionClient, source: Refund
     details: { source, id, refund: Boolean(dto?.refund), amount: dto?.refund ? quote.amount.toFixed(2) : '0.00',
       retained: dto?.refund ? quote.paid.minus(quote.amount).toFixed(2) : quote.paid.toFixed(2),
       reason: dto?.reason?.trim() || 'Причина не указана', refundMethod: dto?.refundMethod ?? quote.refundMethod ?? null } } });
+  return true;
 }

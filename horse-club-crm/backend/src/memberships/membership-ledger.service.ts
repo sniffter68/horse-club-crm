@@ -267,12 +267,13 @@ export class MembershipLedgerService {
 
     const membership = await tx.membership.findUnique({
       where: { id: membershipId },
-      select: { id: true, clientId: true },
+      select: { id: true, clientId: true, cancelledAt: true },
     });
     if (!membership) {
       throw new NotFoundException('Абонемент не найден');
     }
 
+    if (membership.cancelledAt) return;
     attendeeClientId ??= membership.clientId ?? undefined;
     let priorDebit = await tx.membershipOp.findFirst({
       where: { membershipId, lessonId, type: 'DEBIT', attendeeClientId: attendeeClientId ?? null },

@@ -2,6 +2,7 @@ import { HistoryOutlined } from '@ant-design/icons'
 import { DateTime } from 'luxon'
 import { ProfileHeader, ProfileSection, ProfileFields } from '../cards/ProfileDetails'
 import { SharedMembershipAccess, type SharedMember } from '../memberships/SharedMembershipAccess'
+import { MembershipRefundModal } from '../memberships/MembershipRefundModal'
 import { deferredBalance } from '../memberships/deferredBalance'
 import { ArchiveAction } from './ArchiveAction'
 import { ClientForm } from './form'
@@ -36,7 +37,7 @@ type ClientMembership = {
     booking: { startTime: string; serviceType?: string | null; trainer: { name: string } } | null }>
   totalPrice?: string | number; pricePerLesson?: string | number; recognizedRevenue?: string | number;
   ownerClientId?: string | null; isShared?: boolean; ownerName?: string; members?: SharedMember[]
-  deletedAt?: string | null
+  deletedAt?: string | null; cancelledAt?: string | null; title?: string
   id: string
   totalLessons: number
   remainedLessons: number
@@ -180,12 +181,15 @@ export function ClientList() {
           <MembershipVisibility key={client.id} memberships={client.memberships}>{visible =>
             <List<ClientMembership> dataSource={visible} renderItem={membership => <List.Item>
               <div style={{ width: '100%' }}>
-                <Space style={{ width: '100%', justifyContent: 'space-between' }} align="start">
-                  <Typography.Text strong>{membership.pricingPlan?.name || 'Индивидуальный абонемент'}</Typography.Text>
-                  <Tag color={membership.isActive ? 'green' : 'default'}>{membership.deletedAt ? 'В архиве' : membership.isActive ? 'Активен' : 'Неактивен'}</Tag>
+                <Space wrap style={{ width: '100%', justifyContent: 'space-between' }} align="start">
+                  <Typography.Text strong>{membership.title || membership.pricingPlan?.name || 'Индивидуальный абонемент'}</Typography.Text>
+                  <Tag color={membership.isActive ? 'green' : 'default'}>{membership.cancelledAt ? 'Аннулирован' : membership.deletedAt ? 'В архиве' : membership.isActive ? 'Активен' : 'Неактивен'}</Tag>
                 </Space>
                 {membership.isShared ? <Tag className="crm-tag crm-tag--accent" style={{ whiteSpace: 'normal' }}>Доступен семейный абонемент: {membership.ownerName} (ост. {membership.remainedLessons} зан.)</Tag> : <>
-                  <ArchiveAction resource="memberships" id={membership.id} archived={Boolean(membership.deletedAt)} />
+                  <Space wrap>
+                    <MembershipRefundModal membership={membership} onChanged={() => void query.refetch()} />
+                    <ArchiveAction resource="memberships" id={membership.id} archived={Boolean(membership.deletedAt || membership.cancelledAt)} />
+                  </Space>
                   <SharedMembershipAccess membershipId={membership.id} ownerClientId={client.id} members={membership.members} active={membership.isActive} onChanged={() => void query.refetch()} />
                 </>}
                 {membership.type === 'deposit' ? <Typography.Paragraph>Остаток депозита: {money(membership.remainingUnits)}</Typography.Paragraph> : <Progress

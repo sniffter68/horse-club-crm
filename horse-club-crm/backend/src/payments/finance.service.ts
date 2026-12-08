@@ -124,7 +124,8 @@ export class FinanceService {
       const existing = await tx.expense.findUnique({ where: { id } });
       if (!existing) throw new NotFoundException('Расход не найден');
       await tx.$queryRaw`SELECT assert_financial_period_open(${existing.date}::timestamptz)::text`;
-      if (existing.archivedAt || existing.isEncashment || existing.refundPaymentId) throw new ConflictException('Архивные расходы и инкассацию нельзя отменить');
+      if (existing.operationType === 'REFUND' || existing.refundPaymentId) throw new ConflictException('Возврат по услуге нельзя отменить отдельно');
+      if (existing.archivedAt || existing.isEncashment) throw new ConflictException('Архивные расходы и инкассацию нельзя отменить');
       if (existing.cancelledAt) return existing;
       if (existing.shiftId && await tx.cashShift.findFirst({ where: { id: existing.shiftId, closedAt: { not: null } } })) {
         throw new ConflictException('Нельзя отменить расход закрытой смены');

@@ -27,7 +27,7 @@ function run(args) {
     run(['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
     // Financial summaries are schema-wide. Each suite owns its fixtures and
     // must not observe another suite's sales, closings or deferred balances.
-    for (const file of ['membership-sale', 'membership-accrual', 'lesson-membership']) {
+    for (const file of ['membership-sale', 'membership-accrual', 'lesson-membership', 'membership-refund']) {
       if (file !== 'membership-sale') {
         await admin.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);
         await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);

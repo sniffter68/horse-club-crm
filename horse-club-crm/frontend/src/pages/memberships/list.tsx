@@ -18,10 +18,11 @@ import { CardLink, DetailsModal } from '../cards/shared'
 import { ConfigurableTable } from '../../components/ConfigurableTable'
 import { usePermissions } from '../../modulePermissions'
 import { useCatalogPermissions } from '../catalogs/permissions'
+import { MembershipRefundModal } from './MembershipRefundModal'
 
 type Membership = {
   members?: SharedMember[]
-  deletedAt?: string | null;
+  deletedAt?: string | null; cancelledAt?: string | null;
   serviceTitle?: string; pricePerLesson?: string | number; totalPrice?: string | number; paymentMethod?: string;
   id: string; totalLessons: number; remainedLessons: number; validUntil: string; isActive: boolean;
   client: { id: string; name: string; firstName: string; lastName: string } | null;
@@ -87,7 +88,10 @@ export function MembershipList() {
     </RefineList>
     <DetailsModal<MembershipDetails> resource="memberships" id={selectedId} title="Карточка абонемента" onClose={() => setSelectedId(undefined)}>
       {membership => <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <ArchiveAction resource="memberships" id={membership.id} archived={Boolean(membership.deletedAt)} onChanged={() => setSelectedId(undefined)} />
+        <Space wrap>
+          <MembershipRefundModal membership={membership} />
+          <ArchiveAction resource="memberships" id={membership.id} archived={Boolean(membership.deletedAt || membership.cancelledAt)} onChanged={() => setSelectedId(undefined)} />
+        </Space>
         <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
           { key: 'client', label: 'Клиент', children: membership.client ? personName(membership.client) : '—' },
           { key: 'plan', label: 'Услуга / тариф', children: membership.serviceTitle || membership.pricingPlan?.name || 'Индивидуальный' },
@@ -97,7 +101,7 @@ export function MembershipList() {
           { key: 'deferred', label: 'Переходит на следующий месяц', children: money(deferredBalance(membership)) },
           { key: 'method', label: 'Способ оплаты', children: paymentMethods.find(option => option.value === membership.paymentMethod)?.label ?? '—' },
           { key: 'validUntil', label: 'Действует до', children: dateOnly(membership.validUntil) },
-          { key: 'status', label: 'Статус', children: <Tag color={membership.isActive ? 'green' : 'default'}>{membership.isActive ? 'Активен' : 'Неактивен'}</Tag> },
+          { key: 'status', label: 'Статус', children: <Tag color={membership.isActive ? 'green' : 'default'}>{membership.cancelledAt ? 'Аннулирован' : membership.isActive ? 'Активен' : 'Неактивен'}</Tag> },
         ]} />
         <Progress percent={membership.totalLessons ? Math.round(membership.remainedLessons / membership.totalLessons * 100) : 0}
           format={() => `${membership.remainedLessons} / ${membership.totalLessons} занятий`} />
