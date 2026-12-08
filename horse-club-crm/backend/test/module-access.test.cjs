@@ -52,8 +52,10 @@ const api = () => request(app.getHttpServer());
 
 test('authorized print readers see the club logo and only administrators can change it', async () => {
   const endpoint = '/settings/club-branding';
+  const management = '/settings/club-branding/manage';
   const logoUrl = '/uploads/b87baad8-38e3-48ae-a7ea-aff91409e6a3.png';
   await api().get(endpoint).set('x-role', 'STABLE_WORKER').expect(200, { logoUrl: null });
+  await api().get(management).set('x-role', 'STABLE_WORKER').expect(403);
   saved = [{ role: 'TRAINER', module: 'VETERINARY', accessLevel: 'HIDDEN' }];
   await api().get(endpoint).set('x-role', 'TRAINER').expect(403);
   await api().patch(endpoint).set('x-role', 'VET').send({ logoUrl }).expect(403);
@@ -61,6 +63,9 @@ test('authorized print readers see the club logo and only administrators can cha
   await api().patch(endpoint).set('x-role', 'ADMIN').send({ logoUrl: 'https://example.test/logo.png' }).expect(400);
   await api().patch(endpoint).set('x-role', 'OWNER').send({ logoUrl }).expect(200, { logoUrl });
   await api().get(endpoint).set('x-role', 'STABLE_WORKER').expect(200, { logoUrl });
+  await api().patch('/settings/modules/toggle').set('x-role', 'ADMIN').send({ module: 'VETERINARY', isEnabled: false }).expect(200);
+  await api().get(endpoint).set('x-role', 'STABLE_WORKER').expect(403);
+  await api().get(management).set('x-role', 'OWNER').expect(200, { logoUrl });
   await api().patch(endpoint).set('x-role', 'ADMIN').send({ logoUrl: null }).expect(200, { logoUrl: null });
 });
 

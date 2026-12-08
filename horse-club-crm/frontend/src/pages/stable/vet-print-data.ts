@@ -1,8 +1,6 @@
 import { useCustom } from '@refinedev/core'
-import { useState } from 'react'
-import { getMediaUrl } from '../../apiUrl'
 import { dataProvider } from '../../dataProvider'
-import { API_URL, httpClient, toHttpError } from '../../httpClient'
+import { API_URL, httpClient } from '../../httpClient'
 import type { MapHorse } from '../stalls/mapTypes'
 import { isHorseUuid } from './horseId'
 import type { VetHorse, VetRecord } from './vet-record-types'
@@ -19,43 +17,6 @@ export type Passport = { horse: VetHorse & {
   vetEvents: (LegacyEntry & { eventDate: string; status: string; sourceVetRecordId?: string; sourceHealthLogId?: string })[];
   healthLogs: (LegacyEntry & { occurredAt: string })[];
 }; generatedAt: string }
-
-type ClubBranding = { logoUrl: string | null }
-const brandingUrl = `${API_URL}/settings/club-branding`
-
-export function useStallSignLogo(enabled: boolean) {
-  const { query } = useCustom<ClubBranding>({ url: brandingUrl, method: 'get', errorNotification: false,
-    queryOptions: { enabled, retry: false } })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function save(file: File | null) {
-    if (busy) return
-    setError('')
-    if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024)) {
-      setError('Выберите непустое изображение JPG, PNG или WebP размером до 5 МБ.')
-      return
-    }
-    setBusy(true)
-    try {
-      let logoUrl: string | null = null
-      if (file) {
-        const body = new FormData()
-        body.append('file', file)
-        const { data } = await httpClient.post<{ url: string }>(`${API_URL}/upload/image`, body)
-        logoUrl = data.url
-      }
-      await httpClient.patch<ClubBranding>(brandingUrl, { logoUrl })
-      await query.refetch({ throwOnError: true })
-    } catch (failure) {
-      setError(toHttpError(failure).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return { query, url: getMediaUrl(query.data?.data.logoUrl), busy, error, save }
-}
 
 export function activeWorkPause(records: readonly Pick<VetRecord, 'workPauseUntil'>[], now: number) {
   let latest: string | undefined

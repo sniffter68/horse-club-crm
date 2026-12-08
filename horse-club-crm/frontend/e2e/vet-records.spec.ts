@@ -158,6 +158,41 @@ test('horse card opens its club stall sign with print access alone', async ({ pa
   await expect(button).toHaveCount(0)
 })
 
+test('club settings saves the shared print logo with the veterinary module disabled', async ({ page }) => {
+  const uploadedUrl = '/uploads/6be2bfbc-51cf-4531-9900-8d0b040bc1c7.png'
+  const image = Buffer.from(await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]), 'base64')
+  let logoUrl: string | null = null
+  let veterinaryEnabled = false
+  await page.route('**/api/settings/my-permissions*', route => route.fulfill({ json: {
+    role: 'ADMIN', modules: [{ module: 'VETERINARY', isEnabled: veterinaryEnabled, accessLevel: 'FULL' }],
+  } }))
+  await page.route('**/api/settings/club-schedule*', route => route.fulfill({ json: { openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [] } }))
+  await page.route(/\/api\/settings\/club-branding(?:\/manage)?(?:\?|$)/, route => {
+    if (route.request().method() === 'PATCH') logoUrl = route.request().postDataJSON().logoUrl
+    else if (!veterinaryEnabled && !new URL(route.request().url()).pathname.endsWith('/manage')) return route.fulfill({ status: 403 })
+    return route.fulfill({ json: { logoUrl } })
+  })
+  await page.route('**/api/upload/image', route => route.fulfill({ status: 201, json: { url: uploadedUrl } }))
+  await page.route(`**${uploadedUrl}`, route => route.fulfill({ body: image, contentType: 'image/png' }))
+  await page.goto('/settings')
+  await page.getByRole('tab', { name: 'Логотип клуба' }).click()
+  await expect(page.getByText('Логотип ещё не загружен')).toBeVisible()
+  await page.getByLabel('Файл логотипа клуба').setInputFiles({ name: 'club.png', mimeType: 'image/png', buffer: image })
+  await expect(page.getByRole('img', { name: 'Текущий логотип клуба' })).toBeVisible()
+  expect(logoUrl).toBe(uploadedUrl)
+
+  veterinaryEnabled = true
+  await page.route('**/api/stalls/map*', route => route.fulfill({ json: [] }))
+  await page.goto('/vet-print')
+  await page.getByRole('radio', { name: 'По образцу клуба' }).check()
+  await expect(page.getByRole('article', { name: 'Табличка на денник' }).getByRole('img', { name: 'Логотип клуба' })).toBeVisible()
+
+  await page.goto('/settings?tab=branding')
+  await page.getByRole('button', { name: 'Убрать логотип' }).click()
+  await expect(page.getByText('Логотип ещё не загружен')).toBeVisible()
+  expect(logoUrl).toBeNull()
+})
+
 test('club stall sign prints the three meals and stores a shared logo for filled and blank A4 sheets', async ({ page }, info) => {
   const uploadedUrl = '/uploads/b87baad8-38e3-48ae-a7ea-aff91409e6a3.png'
   const image = Buffer.from(await page.evaluate(() => {

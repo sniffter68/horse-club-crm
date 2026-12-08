@@ -50,9 +50,11 @@ export class SettingsController {
   @RequireModule('VETERINARY')
   getClubBranding() { return this.settingsService.getClubBranding(); }
 
+  @Get('club-branding/manage')
+  @Roles(Role.ADMIN)
+  getClubBrandingForManagement() { return this.settingsService.getClubBranding(); }
+
   @Patch('club-branding')
-  @UseGuards(ModuleAccessGuard)
-  @RequireModule('VETERINARY')
   @Roles(Role.ADMIN)
   updateClubBranding(@Body() dto: UpdateClubBrandingDto) { return this.settingsService.updateClubBranding(dto); }
 

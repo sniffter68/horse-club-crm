@@ -7,7 +7,9 @@ import { dateOnly, dateTime } from '../cards/format'
 import { feedingRows, sexes, zones, type MapStall } from '../stalls/mapTypes'
 import { isHorseUuid } from './horseId'
 import { horseStatuses, vetTypes } from './types'
-import { activeWorkPause, usePrintOwnerContacts, usePrintPassports, useStallSignLogo, type Passport, type PrintOwner } from './vet-print-data'
+import { activeWorkPause, usePrintOwnerContacts, usePrintPassports, type Passport, type PrintOwner } from './vet-print-data'
+import { ClubLogoUploader } from '../settings/ClubLogoUploader'
+import { useClubBranding } from '../settings/useClubBranding'
 import { defaultPrintFields, fieldLabels, fieldsByKind, type PrintField, type PrintFields, type StallPrintLayout } from './vet-print-settings'
 import { ClubStallSign } from './stall-sign-template'
 import { dopingLabels, dueLabels, healthStatuses, recordTypes, specialistRoles, vetPrintTitles, type SpecialistRole, type VetPrintKind, type VetRecord } from './vet-record-types'
@@ -257,8 +259,7 @@ export function VetPrint({ kind, horseId, horseIds, stall, stalls, allowExport =
   const [localLayout, setLocalLayout] = useState<StallPrintLayout>('detailed')
   const layout = stallLayout ?? localLayout
   const clubTemplate = kind === 'stall' && layout === 'club'
-  const logo = useStallSignLogo(clubTemplate && permissions.healthRead)
-  const logoPicker = useRef<HTMLInputElement>(null)
+  const logo = useClubBranding({ enabled: clubTemplate && permissions.healthRead })
   const [localFields, setLocalFields] = useState(() => defaultPrintFields(kind))
   const fields = selectedFields ?? localFields
   const query = usePrintPassports(ids, permissions.healthRead && !blankSheet)
@@ -310,19 +311,7 @@ export function VetPrint({ kind, horseId, horseIds, stall, stalls, allowExport =
         {logo.query.isError && <Alert type="warning" message="Не удалось загрузить логотип клуба"
           action={<Button onClick={() => void logo.query.refetch()}>Повторить</Button>} />}
         {isAdministrativeRole(role) && permissions.healthWrite && <fieldset><legend>Логотип клуба</legend>
-          <Space wrap>
-            <input ref={logoPicker} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Файл логотипа клуба"
-              disabled={logo.busy} onChange={event => {
-                const file = event.currentTarget.files?.[0]
-                event.currentTarget.value = ''
-                if (file) void logo.save(file)
-              }} />
-            <Button disabled={logo.query.isLoading} loading={logo.busy} onClick={() => logoPicker.current?.click()}>
-              {logo.url ? 'Заменить логотип' : 'Загрузить логотип'}
-            </Button>
-            {logo.url && <Button disabled={logo.busy} onClick={() => void logo.save(null)}>Убрать логотип</Button>}
-          </Space>
-          {logo.error && <Alert type="error" showIcon message={logo.error} />}
+          <ClubLogoUploader logo={logo} />
         </fieldset>}
       </> : <>
         <fieldset><legend>Ориентация А4</legend>

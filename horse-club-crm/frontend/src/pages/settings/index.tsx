@@ -10,12 +10,14 @@ import { OperationalReset } from './OperationalReset'
 import { VkIntegration } from './VkIntegration'
 import { ClubScheduleSettings } from './ClubScheduleSettings'
 import { ClubNotificationsSettings } from './ClubNotificationsSettings'
+import { ClubBrandingSettings } from './ClubBrandingSettings'
 
 export function SettingsPage() {
   const { data: role } = usePermissions<Role>({})
   const [params, setParams] = useSearchParams()
   return <Tabs activeKey={params.get('tab') ?? 'schedule'} onChange={tab => setParams({ tab })} items={[
     { key: 'schedule', label: 'Режим работы', children: <ClubScheduleSettings /> },
+    ...(isAdministrativeRole(role) ? [{ key: 'branding', label: 'Логотип клуба', children: <ClubBrandingSettings /> }] : []),
     ...((isAdministrativeRole(role) || role === 'MANAGER') ? [{ key: 'payment-methods', label: 'Способы оплаты', children: <ClubPaymentSettings /> }] : []),
     ...((isAdministrativeRole(role) || role === 'MANAGER') ? [{ key: 'notifications', label: 'Уведомления', children: <ClubNotificationsSettings /> }] : []),
     ...(isAdministrativeRole(role) ? [{ key: 'vk', label: 'Интеграция VK', children: <VkIntegration /> }] : []),
