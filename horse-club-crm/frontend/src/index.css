@@ -512,7 +512,8 @@ html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); borde
 @media (max-width: 576px) { .stable-dashboard { padding: 16px; } .stable-section .ant-picker-range { max-width: 100%; } }
 
 .cash-desk-header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; padding: 12px 24px; }
-.cashbox-header-link { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 8px 12px; border: 1px solid var(--crm-border); border-radius: 12px; color: inherit; cursor: pointer; }
+.cashbox-header-link { display: flex; gap: 10px; align-items: baseline; white-space: nowrap; padding: 8px 12px; border: 1px solid var(--crm-border); border-radius: 12px; color: inherit; cursor: pointer; }
+.cashbox-header-link > .club-icon { align-self: center; }
 .cashbox-header-link:hover { background: var(--crm-paper); color: var(--crm-saddle); }
 .cashbox-header-link:focus-visible { outline: 2px solid var(--crm-saddle); outline-offset: 3px; }
 .cash-desk-change { padding: 20px; margin-bottom: 20px; border: 1px solid var(--color-border, #E4DAD0); border-radius: 16px; font-variant-numeric: tabular-nums; }
@@ -697,10 +698,17 @@ html[data-theme='dark'] .dashboard-quick-actions .ant-btn-default { color: var(-
 .crm-list-toolbar .ant-form-item { margin: 0; min-width: 0; max-width: 100%; }
 .crm-list-toolbar .ant-form-item:first-child { flex: 1 1 220px; }
 .crm-list-toolbar .ant-form-item:first-child .ant-select { width: 100%; }
-.cash-desk-header { flex: none; min-height: 44px; padding: 4px var(--crm-page-gutter); gap: 8px; }
+.cash-desk-header { flex: none; min-height: 44px; padding: 4px var(--crm-page-gutter); gap: 8px; container-type: inline-size; }
 .cashbox-header-widget { min-width: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
-.cashbox-header-link { padding: 3px 8px; gap: 4px 8px; border-radius: 8px; }
-.cashbox-header-link strong { text-align: right; }
+.cashbox-header-link { padding: 3px 8px; gap: 8px; border-radius: 8px; }
+@container (max-width: 320px) {
+  .cashbox-header-link { padding-inline: 6px; gap: 4px; font-size: 11px; }
+  .cashbox-header-link > .club-icon { width: 16px; height: 16px; }
+}
+@container (max-width: 300px) {
+  .cashbox-header-link { padding-inline: 4px; }
+  .cashbox-header-link > .club-icon { display: none; }
+}
 .cash-summary-section, .cash-metrics { gap: var(--crm-section-gap); }
 .cash-journal-filters { gap: var(--crm-section-gap); }
 .demo-banner { display: flex; flex: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-height: 36px; padding: 4px 16px; border-bottom: 1px solid var(--crm-border); background: var(--crm-paper); font-size: 12px; }
@@ -716,8 +724,7 @@ html[data-theme='dark'] .dashboard-quick-actions .ant-btn-default { color: var(-
 .clients-table .ant-btn.client-name { font-size: 14px; line-height: 24px; }
 @media (min-width: 1024px) {
   .cash-desk-header { flex-wrap: nowrap; }
-  .cashbox-header-widget.ant-space { display: flex; flex: 1; gap: 8px !important; flex-wrap: nowrap; }
-  .cashbox-header-link { white-space: nowrap; }
+  .cashbox-header-widget.ant-space { display: flex; flex: 1; gap: 8px !important; }
   .cashbox-header-funds { font-size: 11px; }
   .staff-page > h2.ant-typography { display: inline-block; font-size: 22px; margin: 0 12px 8px 0; }
   .staff-page > .ant-typography + .ant-typography { display: inline-block; margin-bottom: 8px; }

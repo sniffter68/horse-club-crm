@@ -50,7 +50,8 @@ export function CashboxHeaderWidget() {
       ['MAIN', 'Основная касса', month?.main],
       ['BOARDING', 'Касса постоя', month?.boarding],
     ] as const).map(([type, label, activity]) => <Link key={type} className="cashbox-header-link crm-card-link" to={`/payments?cashboxType=${type}`}>
-      <span className="club-icon-label"><ClubIcon name="wallet" />{label} (за месяц)</span>
+      <ClubIcon name="wallet" />
+      <span>{label} (за месяц)</span>
       {activity ? <><strong>{currency(activity.net)}</strong><span>{activity.operationsCount.toLocaleString('ru-RU')} оп.</span></> : '—'}
     </Link>)}
     <div className="cashbox-header-funds">

@@ -211,6 +211,27 @@ for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain
   await expect(cards.nth(1)).toContainText(/1\s100\s000,00/)
   await expect(page.getByTestId('header-cash')).toHaveText(await cards.first().locator('.ant-statistic-content').innerText())
   await expect(page.getByTestId('header-bank')).toHaveText(/150\s000,00/)
+  const headerLinks = page.locator('.cashbox-header-link')
+  const checkHeaderAlignment = async () => {
+    await expect(headerLinks).toHaveCount(2)
+    for (const link of await headerLinks.all()) {
+      await expect(link.locator('strong')).toBeVisible()
+      expect(await link.evaluate(element => {
+        const [label, amount, count] = Array.from(element.querySelectorAll(':scope > span, :scope > strong')).map(child => {
+          const range = document.createRange()
+          range.selectNodeContents(child)
+          return range.getBoundingClientRect()
+        })
+        const bounds = element.getBoundingClientRect()
+        return {
+          aligned: Math.abs(label.top - amount.top) < 1 && Math.abs(label.top - count.top) < 1,
+          fits: bounds.left >= 0 && bounds.right <= innerWidth
+            && [label, amount, count].every(text => text.left >= bounds.left && text.right <= bounds.right),
+        }
+      })).toEqual({ aligned: true, fits: true })
+    }
+  }
+  await checkHeaderAlignment()
   const funds = page.locator('.cashbox-header-funds')
   await expect(funds).toContainText('Карта владельца')
   await expect(funds).toContainText('Расчётный счёт')
@@ -239,6 +260,15 @@ for (const width of [1440, 1280, 1024, 390]) test(`balances and turnover contain
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await cards.first().scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath('cash-metrics.png'), animations: 'disabled' })
+  if (width === 390) {
+    await page.setViewportSize({ width: 320, height: 844 })
+    await checkHeaderAlignment()
+    await page.locator('.cash-desk-header').evaluate(header => header.setAttribute('dir', 'rtl'))
+    await checkHeaderAlignment()
+    await page.setViewportSize({ width: 640, height: 844 })
+    await page.locator('.cash-desk-header').evaluate(header => { (header as HTMLElement).style.zoom = '2' })
+    await checkHeaderAlignment()
+  }
 })
 
 for (const width of [1440, 390]) test(`journal filters, empty state, retry and read only at ${width}px`, async ({ page }) => {
