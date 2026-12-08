@@ -29,6 +29,7 @@ export const fieldLabels = {
 
 export type PrintField = keyof typeof fieldLabels
 export type PrintFields = ReadonlySet<PrintField>
+export type StallPrintLayout = 'detailed' | 'club'
 
 const commonFields: PrintField[] = ['identity', 'passport', 'ownership', 'contacts', 'vets', 'farriers', 'clinics',
   'health', 'pause', 'medication', 'doping', 'batch', 'expiry', 'passportEntry', 'notes']

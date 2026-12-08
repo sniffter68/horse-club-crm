@@ -119,6 +119,65 @@ test('both A4 forms preview selected fields and print in the chosen orientation'
   expect(pdf).toMatch(/\/MediaBox \[0 0 84[0-3](?:\.\d+)? 59[4-7](?:\.\d+)?\]/)
 })
 
+test('club stall sign prints the three meals and stores a shared logo for filled and blank A4 sheets', async ({ page }, info) => {
+  const uploadedUrl = '/uploads/b87baad8-38e3-48ae-a7ea-aff91409e6a3.png'
+  const image = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 144
+    const ctx = canvas.getContext('2d')!
+    const gradient = ctx.createLinearGradient(0, 0, 0, 144)
+    gradient.addColorStop(0, '#254884')
+    gradient.addColorStop(1, '#982d32')
+    ctx.fillStyle = gradient
+    ctx.beginPath()
+    ctx.arc(72, 72, 70, 0, 2 * Math.PI)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.font = 'bold 24px Arial'
+    ctx.textAlign = 'center'
+    ctx.fillText('КЛУБ', 72, 80)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }), 'base64')
+  let logoUrl: string | null = null
+  await page.route('**/api/settings/club-branding*', route => {
+    if (route.request().method() === 'PATCH') logoUrl = route.request().postDataJSON().logoUrl
+    return route.fulfill({ json: { logoUrl } })
+  })
+  await page.route('**/api/upload/image', route => {
+    expect(route.request().method()).toBe('POST')
+    return route.fulfill({ status: 201, json: { url: uploadedUrl } })
+  })
+  await page.route(`**${uploadedUrl}`, route => route.fulfill({ body: image, contentType: 'image/png' }))
+  await page.route('**/api/stalls/map*', route => route.fulfill({ json: [] }))
+  await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: {
+    horse: { ...horse, breed: 'Карачаевская', birthYear: 2019, feedingNotes: 'Утро: 1,5\nОбед: 2\nВечер: 1,5',
+      vetRecords: [], vetEvents: [], healthLogs: [] },
+    generatedAt: '2026-10-18T09:00Z',
+  } }))
+  await page.goto('/vet-print')
+  await page.getByRole('radio', { name: 'По образцу клуба' }).check()
+  await choose(page, 'Или выберите лошадь', horse.name)
+  const sign = page.getByRole('article', { name: 'Табличка на денник' })
+  await expect(sign.locator('.club-stall-sign-details dd')).toHaveText([horse.name, 'Карачаевская', '2019'])
+  await expect(sign.locator('.club-stall-sign-meals dt')).toHaveText(['Завтрак', 'Обед', 'Ужин'])
+  await expect(sign.locator('.club-stall-sign-meals dd')).toHaveText(['1,5', '2', '1,5'])
+  await page.getByLabel('Файл логотипа клуба').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: image })
+  await expect(sign.getByRole('img', { name: 'Логотип клуба' })).toBeVisible()
+  expect(logoUrl).toBe(uploadedUrl)
+  await sign.screenshot({ path: info.outputPath('club-stall-sign.png') })
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
+  expect(pdf).toMatch(/\/MediaBox \[0 0 84[0-3](?:\.\d+)? 59[4-7](?:\.\d+)?\]/)
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
+
+  await page.reload()
+  await page.getByRole('radio', { name: 'По образцу клуба' }).check()
+  await expect(sign.getByRole('img', { name: 'Логотип клуба' })).toBeVisible()
+  await expect(sign.locator('.club-stall-sign-meals dd')).toHaveText(['', '', ''])
+  await page.getByRole('button', { name: 'Убрать логотип' }).click()
+  await expect(sign.getByRole('img', { name: 'Логотип клуба' })).toHaveCount(0)
+  expect(logoUrl).toBeNull()
+})
+
 test('A4 batch print applies presets, keeps each horse on one page and supports a blank form', async ({ page }) => {
   const secondId = '3b241101-e2bb-4255-8caf-4136c566a963'
   const secondOwnerId = '3b241101-e2bb-4255-8caf-4136c566a965'

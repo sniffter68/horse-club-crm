@@ -41,6 +41,29 @@
 .vet-print-blank-line span { flex: 1; min-width: 2em; border-bottom: 1px solid currentColor; }
 .vet-print-content { display: flow-root; }
 
+.club-stall-sign { container-type: inline-size; color: black; background: white; font-family: Arial, sans-serif; }
+.club-stall-sign-frame { display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box;
+  min-block-size: 61cqw; padding: 3cqw 5cqw; border: 1.5px solid currentColor; }
+.club-stall-sign-header { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: 5cqw; }
+.club-stall-sign-logo { width: 76%; aspect-ratio: 1; justify-self: center; }
+.club-stall-sign-logo img { width: 100%; height: 100%; object-fit: contain; print-color-adjust: exact; }
+.club-stall-sign-details, .club-stall-sign-meals { margin: 0; text-align: center; }
+.club-stall-sign-details { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.5cqw 2cqw; }
+.club-stall-sign-details > div { display: flex; flex-direction: column-reverse; justify-content: end; min-inline-size: 0; }
+.club-stall-sign-name { grid-column: 1 / -1; }
+.club-stall-sign-details dt, .club-stall-sign-meals dt { font-weight: 700; text-transform: uppercase; }
+.club-stall-sign-details dt { font-size: clamp(8px, 2cqw, 18px); }
+.club-stall-sign-details dd { margin: 0; line-height: 1.1; font-size: clamp(14px, 4.5cqw, 44px); border-block-end: 1px solid currentColor; }
+.club-stall-sign-name dd { font-size: clamp(18px, 6cqw, 56px); }
+.vet-print-root .club-stall-sign h2 { margin: 0; text-align: center; font-size: clamp(16px, 4.5cqw, 46px);
+  font-weight: 800; line-height: 1.15; text-transform: uppercase; }
+.club-stall-sign-meals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2cqw; }
+.club-stall-sign-meals > div { display: grid; grid-template-rows: auto 1fr; }
+.club-stall-sign-meals dt { font-size: clamp(10px, 2.8cqw, 25px); }
+.club-stall-sign-meals dd { display: grid; place-items: center; min-block-size: 22cqw; padding: 1cqw;
+  margin: 0; border: 1.5px solid currentColor; border-radius: 2cqw; white-space: pre-wrap; font-size: clamp(11px, 2.8cqw, 30px); }
+.club-stall-sign-meals .club-stall-sign-amount { font-size: clamp(20px, 8cqw, 76px); }
+
 .vet-print-root.vet-print-measuring {
   position: absolute;
   left: -10000px;

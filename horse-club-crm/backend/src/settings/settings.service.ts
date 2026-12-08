@@ -7,6 +7,7 @@ import type { UpdateClubScheduleDto } from './dto/update-club-schedule.dto';
 import { scheduleWeekDays } from './club-schedule';
 import type { UpdateNotificationsDto } from './dto/update-notifications.dto';
 import type { UpdateStallRiskDto } from './dto/update-stall-risk.dto';
+import type { UpdateClubBrandingDto } from './dto/update-club-branding.dto';
 
 const SCHEDULE_ID = 1;
 
@@ -31,6 +32,14 @@ export class SettingsService {
   updateStallRisk(dto: UpdateStallRiskDto) {
     return this.prisma.clubSchedule.upsert({ where: { id: 1 }, create: { id: 1, ...dto }, update: dto,
       select: { stallRiskAdjacent: true, stallRiskOpposite: true } });
+  }
+
+  async getClubBranding() {
+    return await this.prisma.clubBranding.findUnique({ where: { id: 1 }, select: { logoUrl: true } }) ?? { logoUrl: null };
+  }
+
+  updateClubBranding({ logoUrl }: UpdateClubBrandingDto) {
+    return this.prisma.clubBranding.upsert({ where: { id: 1 }, create: { logoUrl }, update: { logoUrl }, select: { logoUrl: true } });
   }
 
   async getSchedule() {

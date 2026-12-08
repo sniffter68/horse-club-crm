@@ -14,8 +14,12 @@ const { JwtAuthGuard } = require('../dist/auth/guards/jwt-auth.guard');
 const { RolesGuard } = require('../dist/auth/guards/roles.guard');
 const { VetRecordController } = require('../dist/boarding/vet-record.controller');
 const { VetRecordService } = require('../dist/boarding/vet-record.service');
-let app, settings = [], saved = [];
+let app, settings = [], saved = [], clubBranding;
 const prisma = {
+  clubBranding: {
+    findUnique: async () => clubBranding ?? null,
+    upsert: async ({ update }) => clubBranding = update,
+  },
   clubModuleSettings: {
     findMany: async () => settings,
     upsert: async ({ create }) => { settings = [...settings.filter(r => r.module !== create.module), create]; return create; },
@@ -31,7 +35,7 @@ const service = new ModuleAccessService(prisma);
 before(async () => {
   const module = await Test.createTestingModule({ controllers: [SettingsController, VetRecordController], providers: [
     RolesGuard, ModuleAccessGuard, { provide: ModuleAccessService, useValue: service },
-    { provide: SettingsService, useValue: {} }, { provide: RoleAccessService, useValue: new RoleAccessService(prisma) },
+    { provide: SettingsService, useValue: new SettingsService(prisma) }, { provide: RoleAccessService, useValue: new RoleAccessService(prisma) },
     { provide: VetRecordService, useValue: { list: async () => ({ data: [] }), summary: async () => ({}), health: async () => ({}) } },
   ] }).overrideGuard(JwtAuthGuard).useValue({ canActivate(context) {
     const req = context.switchToHttp().getRequest();
@@ -43,8 +47,22 @@ before(async () => {
   await app.init();
 });
 after(async () => { await app?.close(); });
-beforeEach(() => { settings = []; saved = []; });
+beforeEach(() => { settings = []; saved = []; clubBranding = undefined; });
 const api = () => request(app.getHttpServer());
+
+test('authorized print readers see the club logo and only administrators can change it', async () => {
+  const endpoint = '/settings/club-branding';
+  const logoUrl = '/uploads/b87baad8-38e3-48ae-a7ea-aff91409e6a3.png';
+  await api().get(endpoint).set('x-role', 'STABLE_WORKER').expect(200, { logoUrl: null });
+  saved = [{ role: 'TRAINER', module: 'VETERINARY', accessLevel: 'HIDDEN' }];
+  await api().get(endpoint).set('x-role', 'TRAINER').expect(403);
+  await api().patch(endpoint).set('x-role', 'VET').send({ logoUrl }).expect(403);
+  await api().patch(endpoint).set('x-role', 'ADMIN').send({}).expect(400);
+  await api().patch(endpoint).set('x-role', 'ADMIN').send({ logoUrl: 'https://example.test/logo.png' }).expect(400);
+  await api().patch(endpoint).set('x-role', 'OWNER').send({ logoUrl }).expect(200, { logoUrl });
+  await api().get(endpoint).set('x-role', 'STABLE_WORKER').expect(200, { logoUrl });
+  await api().patch(endpoint).set('x-role', 'ADMIN').send({ logoUrl: null }).expect(200, { logoUrl: null });
+});
 
 test('default matrix contains all eight roles and five enabled modules', async () => {
   const result = await api().get('/settings/modules').set('x-role', 'ADMIN').expect(200);

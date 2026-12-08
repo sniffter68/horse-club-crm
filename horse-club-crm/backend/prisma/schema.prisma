@@ -1053,6 +1053,11 @@ model ClubPaymentSettings {
   enableBankAccount Boolean @default(false)
 }
 
+model ClubBranding {
+  id      Int     @id @default(1)
+  logoUrl String?
+}
+
 model ClubSchedule {
   id            Int      @id @default(1)
   stallRiskAdjacent Boolean @default(true)

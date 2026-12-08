@@ -16,6 +16,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/auth.types';
 import { UpdateRoleAccessDto } from './dto/update-role-access.dto';
 import { UpdateStallRiskDto } from './dto/update-stall-risk.dto';
+import { UpdateClubBrandingDto } from './dto/update-club-branding.dto';
 
 @ApiTags('Settings')
 @ApiBearerAuth()
@@ -43,6 +44,17 @@ export class SettingsController {
   @RequireModule('STABLES')
   @Roles(Role.ADMIN, Role.MANAGER)
   updateStallRisk(@Body() dto: UpdateStallRiskDto) { return this.settingsService.updateStallRisk(dto); }
+
+  @Get('club-branding')
+  @UseGuards(ModuleAccessGuard)
+  @RequireModule('VETERINARY')
+  getClubBranding() { return this.settingsService.getClubBranding(); }
+
+  @Patch('club-branding')
+  @UseGuards(ModuleAccessGuard)
+  @RequireModule('VETERINARY')
+  @Roles(Role.ADMIN)
+  updateClubBranding(@Body() dto: UpdateClubBrandingDto) { return this.settingsService.updateClubBranding(dto); }
 
   @Get('modules')
   @Roles(Role.ADMIN, Role.MANAGER)

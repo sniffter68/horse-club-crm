@@ -8,13 +8,14 @@ import { zones, type MapStall } from '../stalls/mapTypes'
 import { isHorseUuid } from './horseId'
 import { VetPrint } from './vet-print'
 import { usePrintHorseSelection, type PrintHorseOption } from './vet-print-data'
-import { defaultPrintFields, printPresets, type PrintPreset } from './vet-print-settings'
+import { defaultPrintFields, printPresets, type PrintPreset, type StallPrintLayout } from './vet-print-settings'
 import { vetPrintTitles, type VetPrintKind } from './vet-record-types'
 
 export function VetPrintPage() {
   const { permissions } = useRoleAccess()
   const [kind, setKind] = useState<VetPrintKind>('stall')
   const [preset, setPreset] = useState<PrintPreset>()
+  const [stallLayout, setStallLayout] = useState<StallPrintLayout>('detailed')
   const [fields, setFields] = useState(() => defaultPrintFields('stall'))
   const [horses, setHorses] = useState<PrintHorseOption[]>([])
   const [stallId, setStallId] = useState<string>()
@@ -78,6 +79,7 @@ export function VetPrintPage() {
               onClick={() => {
                 setPreset(key)
                 setKind(option.kind)
+                setStallLayout('detailed')
                 setFields(new Set(option.fields))
               }}>{option.title}</Button>
           })}
@@ -114,6 +116,7 @@ export function VetPrintPage() {
         <label htmlFor="vet-print-blank">Пустой бланк</label></div>
     </div>
     <VetPrint kind={kind} horseIds={horses.map(horse => horse.value)} stalls={stalls} stall={stall}
+      stallLayout={stallLayout} onStallLayoutChange={layout => { setStallLayout(layout); setPreset(undefined) }}
       blank={blank} selectionPending={!!bulkSelection} stallsLoading={query.isLoading} fields={fields} onFieldsChange={next => {
         setFields(next)
         setPreset(undefined)

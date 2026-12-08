@@ -7,8 +7,9 @@ import { dateOnly, dateTime } from '../cards/format'
 import { feedingRows, sexes, zones, type MapStall } from '../stalls/mapTypes'
 import { isHorseUuid } from './horseId'
 import { horseStatuses, vetTypes } from './types'
-import { activeWorkPause, usePrintOwnerContacts, usePrintPassports, type Passport, type PrintOwner } from './vet-print-data'
-import { defaultPrintFields, fieldLabels, fieldsByKind, type PrintField, type PrintFields } from './vet-print-settings'
+import { activeWorkPause, usePrintOwnerContacts, usePrintPassports, useStallSignLogo, type Passport, type PrintOwner } from './vet-print-data'
+import { defaultPrintFields, fieldLabels, fieldsByKind, type PrintField, type PrintFields, type StallPrintLayout } from './vet-print-settings'
+import { ClubStallSign } from './stall-sign-template'
 import { dopingLabels, dueLabels, healthStatuses, recordTypes, specialistRoles, vetPrintTitles, type SpecialistRole, type VetPrintKind, type VetRecord } from './vet-record-types'
 import './vet-print.css'
 
@@ -241,10 +242,11 @@ function BlankSheet({ kind, fields, stall }: { kind: VetPrintKind; fields: Print
 }
 
 export function VetPrint({ kind, horseId, horseIds, stall, stalls, allowExport = false, blank = false,
-  selectionPending = false, stallsLoading = false, fields: selectedFields, onFieldsChange }: {
+  selectionPending = false, stallsLoading = false, fields: selectedFields, onFieldsChange, stallLayout, onStallLayoutChange }: {
   kind: VetPrintKind; horseId?: string | null; horseIds?: string[]; stall?: MapStall; stalls?: MapStall[];
   allowExport?: boolean; blank?: boolean; selectionPending?: boolean; stallsLoading?: boolean; fields?: PrintFields;
   onFieldsChange?: (fields: PrintFields) => void;
+  stallLayout?: StallPrintLayout; onStallLayoutChange?: (layout: StallPrintLayout) => void;
 }) {
   const { permissions, role } = useRoleAccess()
   const modules = usePermissions()
@@ -252,6 +254,11 @@ export function VetPrint({ kind, horseId, horseIds, stall, stalls, allowExport =
   const batch = horseIds !== undefined
   const blankSheet = batch && (blank || !ids.length)
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait')
+  const [localLayout, setLocalLayout] = useState<StallPrintLayout>('detailed')
+  const layout = stallLayout ?? localLayout
+  const clubTemplate = kind === 'stall' && layout === 'club'
+  const logo = useStallSignLogo(clubTemplate && permissions.healthRead)
+  const logoPicker = useRef<HTMLInputElement>(null)
   const [localFields, setLocalFields] = useState(() => defaultPrintFields(kind))
   const fields = selectedFields ?? localFields
   const query = usePrintPassports(ids, permissions.healthRead && !blankSheet)
@@ -260,7 +267,7 @@ export function VetPrint({ kind, horseId, horseIds, stall, stalls, allowExport =
   const canReadClients = modules.canRead('SCHEDULE') && (isAdministrativeRole(role) || role === 'MANAGER' || role === 'TRAINER')
   const owners = usePrintOwnerContacts(passports.flatMap(({ horse }) =>
     isHorseUuid(horse.ownerId) && !horse.owner?.phone && !stallsByHorse.get(horse.id)?.horse?.owner?.phone ? [horse.ownerId] : []
-  ), batch && fields.has('contacts') && canReadClients && !stallsLoading)
+  ), !clubTemplate && batch && fields.has('contacts') && canReadClients && !stallsLoading)
   const data = passports[0]
   const stallFallback = !batch && kind === 'stall' && stall && !data
   const ready = blankSheet || !!(passports.length || stallFallback)
@@ -293,7 +300,32 @@ export function VetPrint({ kind, horseId, horseIds, stall, stalls, allowExport =
   }
   return <>
     <div className="vet-print-controls">
-      <fieldset><legend>Ориентация А4</legend>
+      {kind === 'stall' && <fieldset><legend>Макет таблички</legend>
+        <Radio.Group name="stall-print-layout" value={layout}
+          onChange={event => (onStallLayoutChange ?? setLocalLayout)(event.target.value)} options={[
+            { value: 'detailed', label: 'Подробная табличка' }, { value: 'club', label: 'По образцу клуба' },
+          ]} />
+      </fieldset>}
+      {clubTemplate ? <>
+        {logo.query.isError && <Alert type="warning" message="Не удалось загрузить логотип клуба"
+          action={<Button onClick={() => void logo.query.refetch()}>Повторить</Button>} />}
+        {isAdministrativeRole(role) && permissions.healthWrite && <fieldset><legend>Логотип клуба</legend>
+          <Space wrap>
+            <input ref={logoPicker} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Файл логотипа клуба"
+              disabled={logo.busy} onChange={event => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ''
+                if (file) void logo.save(file)
+              }} />
+            <Button disabled={logo.query.isLoading} loading={logo.busy} onClick={() => logoPicker.current?.click()}>
+              {logo.url ? 'Заменить логотип' : 'Загрузить логотип'}
+            </Button>
+            {logo.url && <Button disabled={logo.busy} onClick={() => void logo.save(null)}>Убрать логотип</Button>}
+          </Space>
+          {logo.error && <Alert type="error" showIcon message={logo.error} />}
+        </fieldset>}
+      </> : <>
+        <fieldset><legend>Ориентация А4</legend>
         <Radio.Group name="vet-print-orientation" value={orientation} onChange={event => setOrientation(event.target.value)} options={[
           { value: 'portrait', label: 'Книжная' }, { value: 'landscape', label: 'Альбомная' },
         ]} />
@@ -307,14 +339,20 @@ export function VetPrint({ kind, horseId, horseIds, stall, stalls, allowExport =
           else setLocalFields(next)
         }}>{fieldLabels[field]}</Checkbox>)}
       </div></fieldset>
+      </>}
       {!blankSheet && query.isLoading && <p role="status">Загрузка веткарт…</p>}
       {!blankSheet && query.isError && <Alert type="error" message="Не удалось загрузить веткарты" action={<Button onClick={() => void query.refetch()}>Повторить</Button>} />}
-      {fields.has('contacts') && owners.isError && <Alert type="warning" message="Не удалось загрузить контакты владельцев"
+      {!clubTemplate && fields.has('contacts') && owners.isError && <Alert type="warning" message="Не удалось загрузить контакты владельцев"
         action={<Button onClick={() => void owners.refetch()}>Повторить</Button>} />}
       <Space wrap>
         {allowExport && <Button disabled={!data || query.isFetching} onClick={exportJson}>Экспорт JSON</Button>}
-        <Button type="primary" disabled={!ready || (!blankSheet && (query.isLoading || owners.isLoading || stallsLoading)) || selectionPending}
-          onClick={() => window.print()}>{allowExport ? 'Печать веткарты' : 'Печать'}</Button>
+        <Button type="primary" disabled={!ready || (!blankSheet && (query.isLoading || owners.isLoading || stallsLoading))
+          || selectionPending || (clubTemplate && (logo.busy || logo.query.isLoading))}
+          onClick={() => {
+            const images = sheets.current?.querySelectorAll<HTMLImageElement>('.club-stall-sign-logo img')
+            if (!images?.length) { window.print(); return }
+            void Promise.allSettled(Array.from(images, image => image.decode())).then(() => window.print())
+          }}>{allowExport ? 'Печать веткарты' : 'Печать'}</Button>
       </Space>
     </div>
     <div ref={sheets} className={batch ? 'vet-print-batch' : undefined}>
@@ -326,9 +364,10 @@ export function VetPrint({ kind, horseId, horseIds, stall, stalls, allowExport =
         const knownOwner = stallOwner?.phone ? stallOwner : passport?.horse.owner ?? stallOwner
         const owner = (ownerId && canReadClients ? owners.data?.data[ownerId] : undefined) ?? knownOwner
         return <article key={passport?.horse.id ?? 'blank'} aria-label={vetPrintTitles[kind]}
-          className={`vet-print-root vet-print-${orientation} vet-print-${kind}`}>
+          className={`vet-print-root vet-print-${clubTemplate ? 'landscape' : orientation} vet-print-${kind}`}>
           <div className="vet-print-content">
-            {blankSheet ? <BlankSheet kind={kind} fields={fields} stall={blank ? undefined : stall} />
+            {clubTemplate ? <ClubStallSign horse={blankSheet ? undefined : passport?.horse ?? horseStall?.horse} logo={logo.url} />
+              : blankSheet ? <BlankSheet kind={kind} fields={fields} stall={blank ? undefined : stall} />
               : kind === 'passport' && passport ? <PassportSheet data={passport} fields={fields} owner={owner} />
                 : <StallSheet stall={horseStall} data={passport} fields={fields} owner={owner} />}
           </div>
