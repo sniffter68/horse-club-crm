@@ -216,7 +216,8 @@ export class MembershipsService {
       const membership = await tx.membership.findUnique({ where: { id }, include: membershipInclude });
       if (!membership) throw new NotFoundException('Абонемент не найден');
       if (membership.cancelledAt || membership.deletedAt) throw new ConflictException('Абонемент уже аннулирован');
-      if (!this.withActive(membership).isActive) throw new ConflictException('Возврат доступен только для активного абонемента');
+      const refundAt = new Date();
+      if (!this.withActive(membership, refundAt).isActive) throw new ConflictException('Возврат доступен только для активного абонемента');
 
       const receipts = await tx.payment.findMany({
         where: { membershipId: id, status: 'PAID', archivedAt: null },
@@ -228,12 +229,11 @@ export class MembershipsService {
       const paymentMethod = dto.paymentMethod ?? originalChannel;
       if (!paymentMethod || paymentMethod === 'UNSPECIFIED') throw new BadRequestException('Укажите способ возврата');
 
-      const now = new Date();
       const reason = dto.reason?.trim();
       const cancellationReason = 'Возврат и аннулирование абонемента';
       const updated = await tx.membership.update({
         where: { id },
-        data: { remainedLessons: 0, remainingUnits: 0, status: 'exhausted', cancelledAt: now, deletedAt: now },
+        data: { remainedLessons: 0, remainingUnits: 0, status: 'exhausted', cancelledAt: refundAt, deletedAt: refundAt },
         include: membershipInclude,
       });
       const bookings = await tx.booking.findMany({
@@ -255,7 +255,7 @@ export class MembershipsService {
       if (lessonIds.length) {
         await tx.lesson.updateMany({
           where: { id: { in: lessonIds }, status: 'SCHEDULED', bookings: { none: { status: { in: ['scheduled', 'completed', 'no_show'] } } } },
-          data: { status: 'CANCELLED', cancelledAt: now, deletedAt: now, financialActorId: actor.id },
+          data: { status: 'CANCELLED', cancelledAt: refundAt, deletedAt: refundAt, financialActorId: actor.id },
         });
       }
       await tx.payment.updateMany({
@@ -270,14 +270,14 @@ export class MembershipsService {
       const shift = await tx.cashShift.findFirst({ where: { cashierId: actor.id, closedAt: null, archivedAt: null } });
       const expense = await tx.expense.create({ data: {
         cashboxType: 'MAIN', amount, category: 'OTHER', operationType: 'REFUND', paymentMethod,
-        description, date: now, createdById: actor.id, shiftId: shift?.id,
+        description, date: refundAt, createdById: actor.id, shiftId: shift?.id,
       } });
       await tx.cashAuditLog.create({ data: {
         requestId: randomUUID(), action: 'MEMBERSHIP_REFUND_CANCELLED', actorId: actor.id, actorName: actor.email,
         details: { membershipId: id, expenseId: expense.id, clientId: membership.clientId, amount: amount.toFixed(2), paymentMethod,
           remainingUnits: membership.remainingUnits.toString(), remainedLessons: membership.remainedLessons, bookingIds, lessonIds, reason: reason ?? null },
       } });
-      return { membership: this.withActive(updated), expense };
+      return { membership: this.withActive(updated, refundAt), expense };
     });
   }
 
@@ -326,8 +326,7 @@ export class MembershipsService {
   private addDays(days: number): Date {
     return DateTime.now().setZone('Europe/Moscow').plus({ days }).toJSDate();
   }
-  private withActive<T extends { remainingUnits: Prisma.Decimal; validFrom: Date; validTo: Date; cancelledAt: Date | null; deletedAt: Date | null; status: string }>(membership: T): T & { isActive: boolean } {
-    const now = new Date();
-    return { ...membership, isActive: !membership.deletedAt && !membership.cancelledAt && membership.status === 'active' && Number(membership.remainingUnits) > 0 && membership.validFrom <= now && membership.validTo >= now };
+  private withActive<T extends { remainingUnits: Prisma.Decimal; validFrom: Date; validTo: Date; cancelledAt: Date | null; deletedAt: Date | null; status: string }>(membership: T, at = new Date()): T & { isActive: boolean } {
+    return { ...membership, isActive: !membership.deletedAt && !membership.cancelledAt && membership.status === 'active' && Number(membership.remainingUnits) > 0 && membership.validFrom <= at && membership.validTo >= at };
   }
 }
