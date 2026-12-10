@@ -47,6 +47,14 @@ test('authenticated image upload validates files, persists unique names and serv
       await request(server).post('/api/upload/image').auth('invalid', { type: 'bearer' }).attach('file', png, 'photo.png').expect(401);
       assert.deepEqual(await readdir(directory), []);
     });
+    await t.test('rejects uploads from roles without catalog editing rights', async () => {
+      user.role = 'TRAINER';
+      try {
+        const trainer = jwt.sign({ sub: user.id, email: user.email, role: user.role, authVersion: '1' }, { expiresIn: '5m' });
+        await request(server).post('/api/upload/image').auth(trainer, { type: 'bearer' }).attach('file', png, 'photo.png').expect(403);
+        assert.deepEqual(await readdir(directory), []);
+      } finally { user.role = 'ADMIN'; }
+    });
     await t.test('rejects missing, empty, wrong MIME, disguised and oversized files', async () => {
       await upload().expect(400);
       await upload().attach('file', Buffer.alloc(0), 'empty.png').expect(400);

@@ -2,6 +2,23 @@ import type { Request, Response, NextFunction } from 'express';
 import { sessionCookie, refreshCookie } from '../auth/session-cookie';
 import { isTrustedOrigin } from './trusted-origins';
 
+const minute = 60_000;
+const apiLimit = { name: 'api', limit: 300, duration: minute };
+function ratePolicy(method: string, path: string) {
+  if (method !== 'POST') return apiLimit;
+  switch (path) {
+    case '/api/auth/refresh': return { name: 'refresh', limit: 30, duration: minute };
+    case '/api/auth/logout': return { name: 'logout', limit: 30, duration: minute };
+    case '/api/upload/image': return { name: 'upload', limit: 30, duration: minute };
+    case '/api/auth/vk-mini-app': return { name: 'vk-bootstrap', limit: 30, duration: minute };
+    case '/api/leads': return { name: 'lead', limit: 5, duration: 15 * minute };
+  }
+  if (path === '/api/auth/login' || path === '/api/demo/login' || path.startsWith('/api/auth/vk-mini-app/')) {
+    return { name: 'login', limit: 10, duration: 15 * minute };
+  }
+  return apiLimit;
+}
+
 // Single-process limiter for the single backend in docker-compose.prod.yml.
 // Fail closed on capacity rather than evicting active limits.
 export function requestLimits() {
@@ -22,12 +39,8 @@ export function requestLimits() {
       sweepAt = now + 60_000;
     }
     const path = req.path.replace(/\/+$/, '').toLowerCase();
-    const vkBootstrap = path === '/api/auth/vk-mini-app' && req.method === 'POST';
-    const login = path === '/api/auth/login' || path.startsWith('/api/auth/vk-mini-app') || path === '/api/demo/login';
-    const lead = path === '/api/leads' && req.method === 'POST';
-    const limit = vkBootstrap ? 30 : login ? 10 : lead ? 5 : 300;
-    const duration = vkBootstrap ? 60_000 : login || lead ? 15 * 60_000 : 60_000;
-    const key = `${vkBootstrap ? 'vk-bootstrap' : login ? 'login' : lead ? 'lead' : 'api'}:${req.ip ?? req.socket.remoteAddress}`;
+    const { name, limit, duration } = ratePolicy(req.method, path);
+    const key = `${name}:${req.ip ?? req.socket.remoteAddress}`;
     const bucket = buckets.get(key);
     if ((!bucket && buckets.size >= 10_000) || (bucket && bucket.until > now && bucket.count >= limit)) {
       res.setHeader('Retry-After', String(Math.max(1, Math.ceil(((bucket?.until ?? now + duration) - now) / 1000))));

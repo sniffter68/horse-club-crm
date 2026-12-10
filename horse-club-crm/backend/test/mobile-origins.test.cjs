@@ -25,8 +25,10 @@ test('CORS preflight supports native credentials and Authorization; foreign muta
       const result = await request(app.getHttpServer()).post('/api/probe').set('Origin', origin).expect(200);
       assert.match(result.headers['access-control-expose-headers'], /X-Total-Count/);
     }
-    const denied = await request(app.getHttpServer()).post('/api/probe').set('Origin', 'https://evil.example').expect(403);
-    assert.equal(denied.headers['access-control-allow-origin'], undefined);
+    for (const origin of ['https://evil.example', 'https://other.vk.com', 'https://other.vk-apps.com']) {
+      const denied = await request(app.getHttpServer()).post('/api/probe').set('Origin', origin).expect(403);
+      assert.equal(denied.headers['access-control-allow-origin'], undefined);
+    }
   } finally { await app.close(); }
 });
 

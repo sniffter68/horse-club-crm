@@ -1,4 +1,6 @@
 // Shared by CORS and mutation/CSRF validation. Never use a wildcard with cookies.
+// The Mini App runs at horseclub68.ru even when VK frames it. The exact localhost
+// origins are used by packaged Capacitor clients against the production API.
 export const trustedOrigins = [
   'https://horseclub68.ru',
   'https://vk.com',
@@ -10,13 +12,7 @@ export const trustedOrigins = [
   'capacitor://localhost',
 ];
 
-export const isTrustedOrigin = (origin: string): boolean => trustedOrigins.includes(origin) || (() => {
-  try {
-    const url = new URL(origin);
-    return url.origin === origin && url.protocol === 'https:' && !url.port &&
-      (url.hostname.endsWith('.vk.com') || url.hostname.endsWith('.vk-apps.com'));
-  } catch { return false; }
-})();
+export const isTrustedOrigin = (origin: string): boolean => trustedOrigins.includes(origin);
 
 export const corsOptions = {
   origin: (origin: string | undefined, callback: (error: Error | null, allowed?: boolean) => void) => callback(null, !origin || isTrustedOrigin(origin)),

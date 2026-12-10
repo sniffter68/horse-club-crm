@@ -84,6 +84,25 @@ test('limiter blocks login floods and rejects cross-origin cookie writes', () =>
   assert.equal(status,403);
 });
 
+test('refresh, logout and uploads have limits separate from sign-in', () => {
+  const run = requestLimits();
+  const req = { method: 'POST', ip: '127.0.0.1', socket: {}, headers: {}, protocol: 'https', get: () => 'crm.test' };
+  let status, retry;
+  const res = { setHeader(name, value) { if (name === 'Retry-After') retry = value; }, status(code) { status = code; return this; }, json() {} };
+  for (const [path, limit] of [
+    ['/api/auth/refresh/', 30], ['/api/auth/logout', 30], ['/api/upload/image', 30], ['/api/auth/login', 10],
+  ]) {
+    let passed = 0;
+    for (let i = 0; i <= limit; i++) run({ ...req, path }, res, () => passed++);
+    assert.equal(passed, limit, path);
+    assert.equal(status, 429);
+    assert.ok(Number(retry) > 0);
+    status = retry = undefined;
+  }
+  run({ ...req, path: '/api/clients' }, res, () => { status = 200; });
+  assert.equal(status, 200);
+});
+
 test('browser login sets HttpOnly cookie and never exposes the JWT in JSON', async () => {
   const module=await Test.createTestingModule({controllers:[AuthController],providers:[
     {provide:AuthService,useValue:{createRefreshToken:async()=> 'private-refresh',login:async()=>({access_token:'private-jwt',user:{id:'a',email:'a@example.com',role:'ADMIN'}})}}
