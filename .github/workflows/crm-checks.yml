@@ -32,10 +32,12 @@ jobs:
           cache-dependency-path: |
             horse-club-crm/backend/package-lock.json
             horse-club-crm/frontend/package-lock.json
+            horse-club-crm/tma/package-lock.json
       - name: Install dependencies
         run: |
           npm --prefix backend ci
           npm --prefix frontend ci
+          npm --prefix tma ci
       - name: Check backend
         working-directory: horse-club-crm/backend
         run: |
