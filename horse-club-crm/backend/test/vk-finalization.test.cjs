@@ -91,6 +91,7 @@ test('settings endpoints enforce administrator role, module access and validate 
     await request(app.getHttpServer()).get('/settings/vk').expect(403);
     await request(app.getHttpServer()).get('/settings/vk').set('x-role', 'MANAGER').expect(403);
     await request(app.getHttpServer()).get('/settings/vk').set('x-role', 'ADMIN').expect(200);
+    await request(app.getHttpServer()).get('/settings/vk').set('x-role', 'OWNER').expect(200);
     await request(app.getHttpServer()).patch('/settings/vk').set('x-role', 'ADMIN').send({ communityId: '-123' }).expect(400);
     await request(app.getHttpServer()).post('/settings/vk/check').set('x-role', 'TRAINER').send(config).expect(403);
     accessLevel = 'READ_ONLY';
