@@ -9,11 +9,12 @@ import { toHttpError } from '../../httpClient'
 import { TmaApiError } from '../../tma/api'
 import { entryDrawerTheme } from '../../components/entryDrawerTheme'
 import { useQuickBookingPermissions } from './useQuickBookingPermissions'
-import { bookingZone, defaultQuickService, quickHorseReason, quickOverlaps, quickRequest, quickSlots, type QuickClient, type QuickContext } from './quickTrainerBooking'
+import { bookingZone, quickHorseReason, quickOverlaps, quickRequest, quickSlots, type QuickClient, type QuickContext } from './quickTrainerBooking'
 import './quick-trainer-booking.css'
 import { isPonyService } from '../horses/animalType'
 
-const steps = ['Дата', 'Время', 'Клиент', 'Лошадь']
+const steps = ['Дата', 'Услуга', 'Время', 'Клиент', 'Лошадь'] as const
+type BookingStep = typeof steps[number]
 const failureText = (cause: unknown) => cause instanceof Error ? cause.message : toHttpError(cause).message
 
 export interface QuickTrainerBookingDrawerProps {
@@ -23,10 +24,11 @@ export interface QuickTrainerBookingDrawerProps {
 
 export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTrainerId, ownTrainerId, tmaToken, onClose, onSaved, onExpired }: QuickTrainerBookingDrawerProps) {
   const { message } = App.useApp()
-  const [step, setStep] = useState(0)
+  const [step, setStep] = useState<BookingStep>('Дата')
   const [date, setDate] = useState(initialDate)
   const [selectedTime, setTime] = useState(initialTime ?? '')
   const [trainerId, setTrainerId] = useState(initialTrainerId ?? ownTrainerId)
+  const [serviceId, setServiceId] = useState<string>()
   const [client, setClient] = useState<QuickClient>()
   const [horseId, setHorseId] = useState<string>()
   const [horseChosen, setHorseChosen] = useState(false)
@@ -46,9 +48,10 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
   const loading = contextState?.key !== contextKey
   const context = !loading ? contextState?.data : undefined
   const contextError = !loading ? contextState?.error : undefined
-  const service = context && defaultQuickService(context.services)
-  const duration = service?.durationMinutes ?? 60
-  const slots = context ? quickSlots(context, date, duration) : []
+  const services = context?.services.filter(row => row.durationMinutes > 0) ?? []
+  const service = services.find(row => row.id === serviceId)
+  const duration = service?.durationMinutes ?? 0
+  const slots = context && service ? quickSlots(context, date, duration) : []
   const activeTrainer = context?.permissions.lessonCreateAny ? trainerId : ownTrainerId
   const now = DateTime.now().setZone(bookingZone).toMillis()
   const time = slots.includes(selectedTime) ? selectedTime : slots.find(value => {
@@ -62,6 +65,20 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
   const serviceHorses = context?.horses.filter(horse => !ponyOnly || horse.animalType === 'PONY')
   const selectedHorse = serviceHorses?.find(row => row.id === horseId)
   const horseReason = horseId ? selectedHorse && context ? quickHorseReason(selectedHorse, context.entries, start, duration) : 'Недоступна' : undefined
+  const stepIndex = steps.indexOf(step)
+  const validTime = slots.includes(time)
+  const canAdvance = Boolean(context) && {
+    Дата: isUuid(activeTrainer),
+    Услуга: Boolean(service),
+    Время: validTime,
+    Клиент: validTime && Boolean(client),
+    Лошадь: validTime && Boolean(client) && horseChosen && !horseReason,
+  }[step]
+
+  function resetHorse() {
+    setHorseId(undefined)
+    setHorseChosen(false)
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -71,9 +88,9 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
     return () => controller.abort()
   }, [date, tmaToken, contextKey, onExpired])
 
-  useEffect(() => { if (step === 2 && !newClient) searchInput.current?.focus(); else heading.current?.focus() }, [step, newClient])
+  useEffect(() => { if (step === 'Клиент' && !newClient) searchInput.current?.focus(); else heading.current?.focus() }, [step, newClient])
   useEffect(() => {
-    if (step !== 2 || composing) return
+    if (step !== 'Клиент' || composing) return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       setSearching(true); setSearchError('')
@@ -91,7 +108,7 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
     lock.current = true; setBusy(true); setError('')
     try {
       const value = await quickRequest<QuickClient>('clients/quick', tmaToken, undefined, { name: name.trim(), phone: phone.trim() })
-      setClient(value); setNewClient(false); setStep(3)
+      setClient(value); setNewClient(false); setStep('Лошадь')
     } catch (cause: unknown) { setError(failureText(cause)); if (cause instanceof TmaApiError && cause.status === 401) onExpired?.() }
     finally { lock.current = false; setBusy(false) }
   }
@@ -108,25 +125,34 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
   }
   return <ConfigProvider locale={ruRU} componentDisabled={busy} theme={{ ...entryDrawerTheme, token: { ...entryDrawerTheme.token, controlHeight: 48, controlHeightLG: 48 } }}><Drawer open placement="bottom" height="min(88dvh, 760px)" title="Записать клиента" onClose={() => { if (!lock.current) onClose() }} closable={busy ? false : { 'aria-label': 'Закрыть запись' }} maskClosable={!busy} keyboard={!busy}
     className="entry-drawer quick-trainer-booking" footer={<div className="quick-booking-footer">
-      {step > 0 && <Button disabled={busy} onClick={() => { setStep(step - 1); setError('') }}>Назад</Button>}
-      <Button type="primary" block loading={busy} disabled={loading || !context || !service || (step === 1 && !slots.includes(time)) || (step === 2 && !client) || (step === 3 && (!client || !horseChosen || Boolean(horseReason)))} onClick={() => step === 3 ? void save() : setStep(step + 1)}>{step === 3 ? 'Создать занятие' : 'Далее'}</Button>
+      {stepIndex > 0 && <Button disabled={busy} onClick={() => { setStep(steps[stepIndex - 1]); setError('') }}>Назад</Button>}
+      <Button type="primary" block loading={busy} disabled={!canAdvance} onClick={() => step === 'Лошадь' ? void save() : setStep(steps[stepIndex + 1])}>{step === 'Лошадь' ? 'Создать занятие' : 'Далее'}</Button>
     </div>}>
-    <nav className="quick-booking-progress" aria-label="Шаги записи">{steps.map((label, index) => <span key={label} aria-current={step === index ? 'step' : undefined}>{index + 1}. {label}</span>)}</nav>
-    <h2 ref={heading} tabIndex={-1}>{steps[step]}</h2>
+    <nav className="quick-booking-progress" aria-label="Шаги записи">{steps.map((label, index) => <span key={label} aria-current={step === label ? 'step' : undefined}>{index + 1}. {label}</span>)}</nav>
+    <h2 ref={heading} tabIndex={-1}>{step}</h2>
     {(error || contextError) && <Alert type="error" showIcon message={error || contextError} action={<Button onClick={() => { heading.current?.focus(); setError(''); setRevision(value => value + 1) }}>Повторить</Button>} />}
     {loading && <Spin aria-label="Загрузка доступности" />}
-    {context && !service && <Alert type="warning" message="Нет подходящей услуги. Попросите администратора настроить справочник." />}
-    {context?.permissions.lessonCreateAny && <div className="quick-booking-trainers" role="group" aria-label="Тренер">{context.trainers.map(row => <Button key={row.id} aria-pressed={trainerId === row.id} type={trainerId === row.id ? 'primary' : 'default'} disabled={busy} onClick={() => { setTrainerId(row.id); setTime('') }}>{row.name || row.fullName}</Button>)}</div>}
-    {step > 0 && <p>{DateTime.fromISO(date, { zone: bookingZone }).setLocale('ru').toFormat('d MMMM')} · {time} МСК{client ? ` · ${client.name}` : ''}</p>}
-    {step === 0 && <><div className="quick-booking-dates">{['Сегодня', 'Завтра', 'Послезавтра'].map((label, index) => {
+    {context && step === 'Услуга' && !services.length && <Alert type="warning" message="Нет доступных услуг. Попросите администратора настроить справочник." />}
+    {context && stepIndex > 1 && !service && <Alert type="warning" message="Услуга больше недоступна. Вернитесь к выбору услуги." />}
+    {step === 'Дата' && context?.permissions.lessonCreateAny && <div className="quick-booking-trainers" role="group" aria-label="Тренер">{context.trainers.map(row => <Button key={row.id} aria-pressed={trainerId === row.id} type={trainerId === row.id ? 'primary' : 'default'} disabled={busy} onClick={() => { setTrainerId(row.id); setTime(''); resetHorse() }}>{row.name || row.fullName}</Button>)}</div>}
+    {stepIndex > 0 && <p>{DateTime.fromISO(date, { zone: bookingZone }).setLocale('ru').toFormat('d MMMM')}{stepIndex > 1 && service && ` · ${service.title || service.name}`}{stepIndex > 2 && time && ` · ${time} МСК`}{step === 'Лошадь' && client && ` · ${client.name}`}</p>}
+    {step === 'Дата' && <><div className="quick-booking-dates">{['Сегодня', 'Завтра', 'Послезавтра'].map((label, index) => {
       const value = DateTime.now().setZone(bookingZone).plus({ days: index }).toISODate()!
-      return <Button key={label} aria-pressed={date === value} type={date === value ? 'primary' : 'default'} onClick={() => { setDate(value); setTime(''); setHorseChosen(false) }}>{label}</Button>
-    })}</div><label htmlFor="quick-booking-date">Другая дата</label><DatePicker id="quick-booking-date" value={dayjs(date).locale('ru')} allowClear={false} onChange={value => { if (value) { setDate(value.format('YYYY-MM-DD')); setTime(''); setHorseChosen(false) } }} /></>}
-    {step === 1 && <><p>Занятость выбранного тренера отмечена. Параллельную запись проверим при сохранении.</p><div className="quick-booking-slots">{slots.map(value => {
+      return <Button key={label} aria-pressed={date === value} type={date === value ? 'primary' : 'default'} onClick={() => { setDate(value); setTime(''); resetHorse() }}>{label}</Button>
+    })}</div><label htmlFor="quick-booking-date">Другая дата</label><DatePicker id="quick-booking-date" value={dayjs(date).locale('ru')} allowClear={false} onChange={value => { if (value) { setDate(value.format('YYYY-MM-DD')); setTime(''); resetHorse() } }} /></>}
+    {step === 'Услуга' && <div className="quick-booking-cards" role="group" aria-label="Услуги">
+      {services.map(row => <Button key={row.id} aria-pressed={serviceId === row.id} type={serviceId === row.id ? 'primary' : 'default'} onClick={() => {
+        if (serviceId === row.id) return
+        if (serviceId) setTime('')
+        setServiceId(row.id)
+        resetHorse()
+      }}><strong>{row.title || row.name}</strong><span>{row.durationMinutes} мин.</span></Button>)}
+    </div>}
+    {step === 'Время' && service && <><p>Занятость выбранного тренера отмечена. Параллельную запись проверим при сохранении.</p><div className="quick-booking-slots">{slots.map(value => {
       const occupied = context?.entries.some(row => row.trainerId === activeTrainer && quickOverlaps(row, `${date}T${value}:00+03:00`, duration))
-      return <Button key={value} aria-pressed={time === value} type={time === value ? 'primary' : 'default'} onClick={() => { setTime(value); setHorseChosen(false) }}>{value}{occupied && <span className="quick-booking-busy">Занят</span>}</Button>
+      return <Button key={value} aria-pressed={time === value} type={time === value ? 'primary' : 'default'} onClick={() => { setTime(value); resetHorse() }}>{value}{occupied && <span className="quick-booking-busy">Занят</span>}</Button>
     })}</div>{!loading && !slots.length && <Empty description="На эту дату нет рабочих слотов. Выберите другой день." />}</>}
-    {step === 2 && <><label htmlFor="quick-client-search">Имя или телефон</label><Input id="quick-client-search" ref={searchInput} allowClear value={query} onChange={event => { setSearching(true); setQuery(event.target.value) }} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
+    {step === 'Клиент' && <><label htmlFor="quick-client-search">Имя или телефон</label><Input id="quick-client-search" ref={searchInput} allowClear value={query} onChange={event => { setSearching(true); setQuery(event.target.value) }} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
       <Button block onClick={() => { setNewClient(!newClient); setError('') }}>+ Новый клиент</Button>
       {newClient && <form noValidate onSubmit={event => { event.preventDefault(); void createClient() }} className="quick-booking-client-form">
         <label htmlFor="quick-client-name">Имя</label><Input id="quick-client-name" autoFocus autoComplete="name" value={name} maxLength={150} onChange={event => setName(event.target.value)} disabled={busy} />
@@ -134,8 +160,8 @@ export function QuickTrainerBookingDrawer({ initialDate, initialTime, initialTra
         <Button disabled={busy} htmlType="submit" loading={busy}>Создать и выбрать</Button>
       </form>}
       {searchError && <Alert type="error" message={searchError} action={<Button onClick={() => setRevision(value => value + 1)}>Повторить</Button>} />}
-      {searching ? <Spin aria-label="Поиск клиентов" /> : !searchError && <div className="quick-booking-cards">{clients.map(row => <Button key={row.id} aria-pressed={client?.id === row.id} onClick={() => { setClient(row); setStep(3) }}><strong>{row.name}</strong><span>{row.phone}</span></Button>)}{!clients.length && <Empty description="Клиенты не найдены. Создайте нового клиента." />}</div>}</>}
-    {step === 3 && <><p>{service?.title || service?.name} · {duration} мин. · {context?.arenas.find(row => row.id === arenaId)?.name || 'Манеж назначим позже'}</p><div className="quick-booking-cards">
+      {searching ? <Spin aria-label="Поиск клиентов" /> : !searchError && <div className="quick-booking-cards">{clients.map(row => <Button key={row.id} aria-pressed={client?.id === row.id} onClick={() => { setClient(row); setStep('Лошадь') }}><strong>{row.name}</strong><span>{row.phone}</span></Button>)}{!clients.length && <Empty description="Клиенты не найдены. Создайте нового клиента." />}</div>}</>}
+    {step === 'Лошадь' && service && <><p>{duration} мин. · {context?.arenas.find(row => row.id === arenaId)?.name || 'Манеж назначим позже'}</p><div className="quick-booking-cards">
       <Button aria-pressed={horseChosen && !horseId} type={horseChosen && !horseId ? 'primary' : 'default'} onClick={() => { setHorseId(undefined); setHorseChosen(true) }}>Без лошади (назначить позже)</Button>
       {context && serviceHorses?.map(horse => { const reason = quickHorseReason(horse, context.entries, start, duration)
         return <Button key={horse.id} disabled={Boolean(reason) || loading} aria-pressed={horseId === horse.id} type={horseId === horse.id ? 'primary' : 'default'} onClick={() => { setHorseId(horse.id); setHorseChosen(true) }}><strong>{horse.name}</strong><span>{horse.usedMinutes} / {horse.maxDailyMinutes} мин.</span><Tag className={`crm-tag crm-tag--${reason ? 'warning' : 'success'}`}>{reason || 'Доступна'}</Tag></Button>

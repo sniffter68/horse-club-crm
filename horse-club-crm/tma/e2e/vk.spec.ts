@@ -26,6 +26,36 @@ async function mockSchedule(page: Page) {
 
 const linked = { status: 'LINKED', role: 'CLIENT', access_token: 'vk-token', clientId: '11111111-1111-4111-8111-111111111111' };
 
+test('VK staff selects a service after choosing the trainer', async ({ page }) => {
+  await mockBridge(page);
+  const permissions = { lessonCreateAny: true, lessonCreateOwn: false };
+  await page.route('**/api/auth/vk-mini-app', route => route.fulfill({ json: staff('ADMIN') }));
+  await page.route('**/api/tma/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    expect(route.request().headers().authorization).toBe('Bearer scoped-staff-token');
+    if (path.endsWith('/permissions')) return route.fulfill({ json: permissions });
+    if (path.endsWith('/context')) return route.fulfill({ json: {
+      permissions, trainers: [{ id: linked.clientId, name: 'Ольга' }],
+      services: [{ id: '33333333-3333-4333-8333-333333333333', name: 'Конная прогулка', durationMinutes: 45 }],
+      openTime: '09:00', closeTime: '20:00', daysOfWeekOff: [], arenas: [], entries: [], horses: [],
+    } });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/vk-app/?vk_app_id=54927434&vk_user_id=123&sign=test');
+  await page.getByRole('button', { name: '+ Записать клиента', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Записать клиента' });
+  await drawer.getByRole('button', { name: 'Ольга', exact: true }).click();
+  const next = drawer.getByRole('button', { name: 'Далее', exact: true });
+  await next.click();
+  await expect(drawer.getByRole('heading', { name: 'Услуга' })).toBeVisible();
+  await expect(drawer.getByRole('group', { name: 'Тренер' })).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  await drawer.getByRole('button', { name: /Конная прогулка/ }).click();
+  await next.click();
+  await expect(drawer.getByRole('heading', { name: 'Время' })).toBeVisible();
+  await expect(drawer.getByRole('group', { name: 'Тренер' })).toHaveCount(0);
+});
+
 for (const role of ['UNLINKED', 'CLIENT', 'TRAINER', 'ADMIN', 'MANAGER']) {
   test(`iframe ${role} keeps one document and authenticates once`, async ({ page }) => {
     await mockBridge(page);

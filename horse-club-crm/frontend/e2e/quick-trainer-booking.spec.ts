@@ -3,10 +3,14 @@ import type { QuickContext } from '../src/pages/workspace/quickTrainerBooking'
 
 const id = (value: number) => `00000000-0000-4000-8000-${String(value).padStart(12, '0')}`
 const trainer = id(1), other = id(2), client = id(3), horse = id(4), service = id(5), arena = id(6)
+const ponyService = id(10)
 const context: QuickContext = {
   permissions: { lessonCreateOwn: true, lessonCreateAny: false }, openTime: '09:00', closeTime: '20:00', daysOfWeekOff: [],
   trainers: [{ id: trainer, name: 'Мария' }, { id: other, name: 'Ольга' }],
-  services: [{ id: service, name: 'Индивидуальная тренировка', durationMinutes: 60, allowMembership: true }],
+  services: [
+    { id: ponyService, name: 'Катание на пони', durationMinutes: 30, allowMembership: true },
+    { id: service, name: 'Индивидуальная тренировка', durationMinutes: 60, allowMembership: true },
+  ],
   arenas: [{ id: arena, name: 'Манеж' }], entries: [],
   horses: [{ id: horse, name: 'Гром', status: 'active', healthStatus: 'HEALTHY', isUnavailable: false, usedMinutes: 30, maxDailyMinutes: 120 },
     { id: id(7), name: 'Буран', status: 'active', healthStatus: 'TREATMENT', isUnavailable: false, usedMinutes: 0, maxDailyMinutes: 120 },
@@ -44,13 +48,18 @@ async function setup(page: Page, tma: boolean, any = false, readOnly = false) {
   return { bodies, reads: () => reads, quickClients: () => quickClients, fail: (value: boolean) => { fail = value } }
 }
 
-for (const width of [390, 1440]) for (const tma of [false, true]) test(`four steps, quick client, horse and automatic defaults ${tma ? 'TMA' : 'web'} ${width}`, async ({ page }) => {
+for (const width of [320, 390, 1440]) for (const tma of [false, true]) test(`five steps, explicit service, quick client and horse ${tma ? 'TMA' : 'web'} ${width}`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 })
   const api = await setup(page, tma)
   await page.getByRole('button', { name: tma ? '+ Записать клиента' : '+ Записать', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Записать клиента' })
   await expect(sheet.getByRole('heading', { name: 'Дата', exact: true })).toBeVisible()
   await sheet.getByRole('button', { name: 'Завтра', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(sheet.getByRole('heading', { name: 'Услуга', exact: true })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: /Катание на пони/ })).toHaveAttribute('aria-pressed', 'false')
+  await expect(sheet.getByRole('button', { name: 'Далее', exact: true })).toBeDisabled()
+  await sheet.getByRole('button', { name: /Индивидуальная тренировка/ }).click()
   await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
   await sheet.getByRole('button', { name: '10:00', exact: true }).click()
   await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
@@ -81,10 +90,22 @@ test('other trainer, existing client, retry preserves selection and no horse', a
   const sheet = page.getByRole('dialog', { name: 'Записать клиента' })
   await sheet.getByRole('button', { name: 'Ольга', exact: true }).click()
   await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(sheet.getByRole('group', { name: 'Тренер' })).toHaveCount(0)
+  await sheet.getByRole('button', { name: /Индивидуальная тренировка/ }).click()
+  await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(sheet.getByRole('group', { name: 'Тренер' })).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: '19:30', exact: true })).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Назад', exact: true }).click()
+  await sheet.getByRole('button', { name: /Катание на пони/ }).click()
+  await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(sheet.getByRole('button', { name: '19:30', exact: true })).toBeVisible()
   await sheet.getByRole('button', { name: '11:00', exact: true }).click()
   await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
+  await expect(sheet.getByRole('group', { name: 'Тренер' })).toHaveCount(0)
   await sheet.getByLabel('Имя или телефон').fill('Анна')
   await sheet.getByRole('button', { name: /Анна.*79990000000/ }).click()
+  await expect(sheet.getByRole('group', { name: 'Тренер' })).toHaveCount(0)
+  await expect(sheet.getByRole('button', { name: /Гром/ })).toHaveCount(0)
   await sheet.getByRole('button', { name: 'Без лошади (назначить позже)' }).click()
   api.fail(true)
   await sheet.getByRole('button', { name: 'Создать занятие' }).click()
@@ -94,7 +115,7 @@ test('other trainer, existing client, retry preserves selection and no horse', a
   await sheet.getByRole('button', { name: 'Создать занятие' }).click()
   await expect(sheet).toBeHidden()
   expect(api.bodies).toHaveLength(2)
-  expect(api.bodies[1]).toMatchObject({ trainerId: other, clientId: client, serviceId: service })
+  expect(api.bodies[1]).toMatchObject({ trainerId: other, clientId: client, serviceId: ponyService, durationMinutes: 30 })
   expect(api.bodies[1]).not.toHaveProperty('horseId')
 })
 
@@ -110,6 +131,8 @@ test('grid tap preserves time, fixes own trainer, blocks busy horse and omits oc
   await page.getByRole('button', { name: 'Записать Ольга 10:00', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Записать клиента' })
   await expect(sheet.getByRole('group', { name: 'Тренер' })).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
+  await sheet.getByRole('button', { name: /Индивидуальная тренировка/ }).click()
   await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
   await expect(sheet.getByRole('button', { name: '10:00', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await sheet.getByRole('button', { name: 'Далее', exact: true }).click()
@@ -129,7 +152,7 @@ test('context failure has retry, and closing restores focus', async ({ page }) =
   const trigger = page.getByRole('button', { name: '+ Записать клиента', exact: true })
   await trigger.click()
   const sheet = page.getByRole('dialog', { name: 'Записать клиента' })
-  await expect(sheet.getByRole('alert')).toContainText('Нет соединения')
+  await expect(sheet.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(sheet.getByRole('button', { name: 'Далее', exact: true })).toBeDisabled()
   fail = false
   await sheet.getByRole('button', { name: 'Повторить' }).click()

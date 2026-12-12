@@ -18,13 +18,6 @@ export interface QuickContext {
   entries: QuickEntry[]
   openTime: string; closeTime: string; daysOfWeekOff: number[]
 }
-export function defaultQuickService(services: QuickService[]) {
-  const valid = services.filter(row => row.durationMinutes > 0)
-  return valid.find(row => /индивидуаль/i.test(`${row.title} ${row.name}`))
-    ?? valid.find(row => row.allowMembership)
-    ?? valid.filter(row => row.durationMinutes >= 45 && row.durationMinutes <= 60).sort((a, b) => a.durationMinutes - b.durationMinutes)[0]
-    ?? valid[0]
-}
 export function quickSlots(context: QuickContext, date: string, duration: number) {
   const day = DateTime.fromISO(date, { zone: bookingZone })
   if (context.daysOfWeekOff.includes(day.weekday % 7)) return []
