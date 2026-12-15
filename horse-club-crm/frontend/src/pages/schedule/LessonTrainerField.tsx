@@ -36,7 +36,9 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
       .catch((cause: unknown) => { if (!controller.signal.aborted) setError(toHttpError(cause).message) })
     return () => controller.abort()
   }, [editable, catalogRevision])
-  const warning = trainerServiceWarning(lesson.trainer, horseServiceDirection(lesson.service))
+  if (!lesson.trainer) return <Typography.Paragraph type="secondary">Тренер не участвует в этой услуге</Typography.Paragraph>
+  const trainer = lesson.trainer
+  const warning = trainerServiceWarning(trainer, horseServiceDirection(lesson.service))
   async function change(trainerId: string) {
     if (pending.current || disabled || !editable) return
     if (!isUuid(lesson.id) || !isUuid(trainerId)) { setError('Выберите корректного тренера'); return }
@@ -52,11 +54,11 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
   return <div style={{ width: '100%' }}>
     <label htmlFor={id}>Тренер</label>
     {editable ? <Select id={id} aria-label="Тренер" showSearch optionFilterProp="label" style={{ width: '100%' }}
-      value={lesson.trainer.id} title={financial.reason(lesson.startTime)} disabled={disabled || busy || financial.isClosed(lesson.startTime)} loading={busy} onChange={value => void change(value)}
-      options={[lesson.trainer, ...trainers.filter(trainer => trainer.id !== lesson.trainer.id && trainer.isActive !== false)]
+      value={trainer.id} title={financial.reason(lesson.startTime)} disabled={disabled || busy || financial.isClosed(lesson.startTime)} loading={busy} onChange={value => void change(value)}
+      options={[lesson.trainer, ...trainers.filter(trainer => trainer.id !== trainer.id && trainer.isActive !== false)]
         .map(trainer => ({ value: trainer.id, label: trainer.fullName || trainer.name }))} />
-      : <Typography.Paragraph>{lesson.trainer.fullName || lesson.trainer.name}</Typography.Paragraph>}
-    <Typography.Paragraph type="secondary" role="status">{locked ? 'Тренер зафиксирован после оплаты' : `Начисление получит: ${lesson.trainer.fullName || lesson.trainer.name}. Замена сохраняется сразу.`}</Typography.Paragraph>
+      : <Typography.Paragraph>{trainer.fullName || trainer.name}</Typography.Paragraph>}
+    <Typography.Paragraph type="secondary" role="status">{locked ? 'Тренер зафиксирован после оплаты' : `Начисление получит: ${trainer.fullName || trainer.name}. Замена сохраняется сразу.`}</Typography.Paragraph>
     {warning && <Alert type="warning" showIcon message={warning} />}
     {error && <Alert type="error" showIcon role="alert" message={error}
       action={!trainers.length && editable ? <Button onClick={() => setCatalogRevision(value => value + 1)}>Повторить загрузку тренеров</Button> : undefined} />}

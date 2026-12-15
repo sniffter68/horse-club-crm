@@ -1,0 +1,4 @@
+ALTER TABLE "Service" ADD COLUMN "trainerParticipation" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "Lesson" ALTER COLUMN "trainerId" DROP NOT NULL;
+ALTER TABLE "Lesson" DROP CONSTRAINT "Lesson_trainerId_fkey";
+ALTER TABLE "Lesson" ADD CONSTRAINT "Lesson_trainerId_fkey" FOREIGN KEY ("trainerId") REFERENCES "Trainer"("id") ON DELETE SET NULL ON UPDATE CASCADE;

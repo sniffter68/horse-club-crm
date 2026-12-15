@@ -2,10 +2,17 @@ import { PublicationFields } from '../catalogs/PublicationFields'
 import { useCatalogPermissions } from '../catalogs/permissions'
 import { BooleanField, CatalogForm, NumberField, TextField } from '../catalogs/shared'
 import type { Service, ServiceValues } from '../catalogs/types'
-import { Form, InputNumber, Select } from 'antd'
+import { Form, Input, InputNumber, Select } from 'antd'
 import { ToggleSettingRow } from '../../components/ToggleSettingRow'
 import { serviceDirectionOptions } from './serviceDirections'
 import { useId } from 'react'
+
+function TrainerParticipationField() {
+  const form = Form.useFormInstance<ServiceValues>()
+  const value = Form.useWatch('trainerParticipation', form) ?? true
+  return <ToggleSettingRow title="Участие тренера" description="Выключите для мероприятий без привязки к тренеру и начислений тренеру."
+    checked={value} onChange={checked => form.setFieldValue('trainerParticipation', checked)} />
+}
 
 export function ServiceGroupFields({ id, value = 1, onChange }: { id?: string; value?: number | null; onChange?: (value: number | null) => void }) {
   const form = Form.useFormInstance<ServiceValues>()
@@ -27,7 +34,7 @@ export function ServiceForm({ action }: { action: 'create' | 'edit' }) {
   const { canManage } = useCatalogPermissions()
   return <CatalogForm<Service, ServiceValues> resource="services" action={action}
     title={action === 'create' ? 'Новая услуга' : 'Редактирование услуги'}
-    defaults={{ serviceDirection: 'allowIndividual', isPublic: true, order: 0, durationMinutes: 60, maxCapacity: 1, price: 0, cancellationWindowHours: 24, allowMembership: true }}
+    defaults={{ serviceDirection: 'allowIndividual', isPublic: true, order: 0, durationMinutes: 60, maxCapacity: 1, price: 0, cancellationWindowHours: 24, allowMembership: true, trainerParticipation: true }}
     toPayload={values => ({ ...values, title: values.title.trim(), name: values.title.trim(), price: Number(values.price) })}>
     <TextField name="title" label="Название" required />
     <NumberField name="durationMinutes" label="Длительность, мин" min={1} />
@@ -40,6 +47,8 @@ export function ServiceForm({ action }: { action: 'create' | 'edit' }) {
     {canManage && <NumberField name="price" label="Цена, ₽" precision={2} max={9999999999.99} />}
     <NumberField name="cancellationWindowHours" label="Окно бесплатной отмены, ч" max={8760} />
     <BooleanField name="isPerPerson" label="Цена за одного участника" />
+    <Form.Item name="trainerParticipation" hidden><Input type="hidden" /></Form.Item>
+    <TrainerParticipationField />
     <BooleanField name="allowMembership" label="Разрешена оплата абонементом" />
     <PublicationFields />
   </CatalogForm>

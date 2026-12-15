@@ -41,7 +41,7 @@ export class CreateLessonDto extends LessonPriceDto {
   @Transform(({ value }) => value === '' ? undefined : value)
   @IsOptional()
   @IsUUID()
-  trainerId!: string;
+  trainerId?: string;
 
   @ApiPropertyOptional({ format: 'uuid', description: 'Лошадь участника. Можно назначить позже.' })
   @Transform(({ value }) => value === '' ? undefined : value)

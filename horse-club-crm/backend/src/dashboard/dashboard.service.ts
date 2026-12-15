@@ -26,7 +26,7 @@ export interface DashboardAlert {
   id: string;
   startTime: Date;
   endTime: Date;
-  trainer: { id: string; name: string };
+  trainer: { id: string; name: string } | null;
   service: { id: string; name: string; title: string };
   bookings: DashboardAlertBooking[];
   unlinkedBookingsCount: number;
@@ -59,7 +59,7 @@ export interface DashboardSummary {
   activeShifts?: number;
   onDutyStaff?: Array<{ id: string; staffId: string; fullName: string; roleTitle: string; startTime: string; endTime: string; status: string }>;
   pendingVetAlerts?: number;
-  upcomingLessons?: Array<{ id: string; startTime: Date; endTime: Date; trainer: { name: string }; service: { name: string; title: string }; bookings: Array<{ client: { name: string }; horse: { name: string } | null }> }>;
+  upcomingLessons?: Array<{ id: string; startTime: Date; endTime: Date; trainer: { name: string } | null; service: { name: string; title: string }; bookings: Array<{ client: { name: string }; horse: { name: string } | null }> }>;
   generatedAt: Date;
   workDay: {
     date: string;

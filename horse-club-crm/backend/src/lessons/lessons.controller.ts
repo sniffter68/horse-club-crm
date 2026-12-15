@@ -44,7 +44,7 @@ export function trainerLessonView(lesson: LessonDetails, actor: AuthUser) {
   const isOwn = lesson.trainerId === actor.trainerId;
   return { id: lesson.id, trainerId: lesson.trainerId, startTime: lesson.startTime, endTime: lesson.endTime, status: lesson.status, isOwn,
     trainerNote: isOwn ? lesson.trainerNote : null,
-    trainer: { id: lesson.trainer.id, name: lesson.trainer.name },
+    trainer: lesson.trainer ? { id: lesson.trainer.id, name: lesson.trainer.name } : null,
     service: { id: lesson.service.id, name: lesson.service.name, title: lesson.service.title },
     arena: lesson.arena ? { id: lesson.arena.id, name: lesson.arena.name } : null,
     bookings: lesson.bookings.map(row => ({ id: row.id, clientConfirmed: row.clientConfirmed,

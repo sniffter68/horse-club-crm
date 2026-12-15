@@ -66,7 +66,7 @@ export interface Trainer extends Omit<TrainerValues, 'baseRate' | 'phone' | 'qua
 export interface ServiceValues extends PublicationValues {
   serviceDirection?: 'allowIndividual' | 'allowGroup' | 'allowWalk' | 'allowSpecial' | null;
   name?: string; title: string; durationMinutes: number; maxCapacity: number;
-  isPerPerson?: boolean; price?: number; cancellationWindowHours: number; allowMembership: boolean;
+    isPerPerson?: boolean; trainerParticipation?: boolean; price?: number; cancellationWindowHours: number; allowMembership: boolean;
 }
 export interface Service extends Omit<ServiceValues, 'price'> { id: string; price?: string | number }
 export interface ArenaValues { name: string; description?: string; capacity: number; isUnavailable: boolean }

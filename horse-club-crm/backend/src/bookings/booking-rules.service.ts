@@ -19,7 +19,7 @@ export interface BookingRuleInput {
   existingRiders?: number;
 }
 interface Reservation {
-  trainerId: string;
+  trainerId: string | null;
   arenaId: string | null;
   horseIds: string[];
   clientIds: string[];

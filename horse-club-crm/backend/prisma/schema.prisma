@@ -274,6 +274,7 @@ enum ServiceDirection {
 model Service {
   serviceDirection ServiceDirection?
   isPerPerson Boolean @default(false)
+  trainerParticipation Boolean @default(true)
   memberships Membership[]
   isPublic Boolean @default(true)
   imageUrl String?
@@ -484,13 +485,13 @@ model Lesson {
   finalPaymentAmount Decimal? @default(0) @db.Decimal(12, 2)
   finalPaymentMethod PaymentMethod?
   id         String         @id @default(uuid()) @db.Uuid
-  trainerId  String         @db.Uuid
+  trainerId  String?        @db.Uuid
   serviceId  String         @db.Uuid
   arenaId    String?        @db.Uuid
   startTime  DateTime       @db.Timestamptz(6)
   endTime    DateTime       @db.Timestamptz(6)
   status     LessonStatus   @default(SCHEDULED)
-  trainer    Trainer        @relation(fields: [trainerId], references: [id])
+  trainer    Trainer?       @relation(fields: [trainerId], references: [id], onDelete: SetNull)
   service    Service        @relation(fields: [serviceId], references: [id])
   arena      Arena?         @relation(fields: [arenaId], references: [id], onDelete: SetNull)
   bookings   Booking[]

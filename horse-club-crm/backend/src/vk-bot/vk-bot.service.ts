@@ -308,7 +308,7 @@ export class VkBotService {
           const lesson = row.lesson ?? row;
           return [`• ${trainingDate(lesson.startTime)}`,
             `  Лошадь: ${horseLabel(row.horse)}`,
-            `  Тренер: ${lesson.trainer.name.trim() || 'пока не назначен'}`,
+            `  Тренер: ${lesson.trainer?.name.trim() || 'пока не назначен'}`,
             ...(lesson.arena?.name.trim() ? [`  Манеж: ${lesson.arena.name.trim()}`] : []),
           ].join('\n');
         });

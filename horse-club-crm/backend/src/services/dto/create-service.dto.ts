@@ -14,6 +14,10 @@ export class CreateServiceDto extends PublicationDto {
   @IsOptional()
   @IsBoolean()
   isPerPerson?: boolean;
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  trainerParticipation?: boolean;
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
