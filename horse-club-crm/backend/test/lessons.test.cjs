@@ -1,3 +1,4 @@
+const { silentNotificationSettings } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test, mock } = require('node:test');
 require('reflect-metadata');
@@ -153,7 +154,7 @@ test('excludeLessonId omits the edited lesson from conflict detection', async ()
 test('create uses service duration and adds a pending payment for a booking without membership', async () => {
   let createArgs;
   let transactionOptions;
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     clubSchedule: {
       findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [1] }),
     },
@@ -205,7 +206,7 @@ test('create uses service duration and adds a pending payment for a booking with
 
 test('creates one group lesson with separate riders, horses, memberships and payments', async () => {
   let createArgs;
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     clubSchedule: { findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [1] }) },
     horse: { findUnique: async ({ where }) => ({ name: where.id, maxDailyMinutes: 240 }) },
     service: { findUnique: async () => ({ durationMinutes: 60, price: 2000, title: 'Групповая тренировка', name: 'Групповая тренировка', maxCapacity: 4, allowMembership: true }) },
@@ -242,7 +243,7 @@ test('creates one group lesson with separate riders, horses, memberships and pay
 
 test('creates a separate lesson even when the service allows multiple riders', async () => {
   let createArgs;
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     clubSchedule: { findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [1] }) },
     horse: { findUnique: async ({ where }) => ({ name: where.id, maxDailyMinutes: 240 }) },
     service: { findUnique: async () => ({ durationMinutes: 60, price: 1500, title: 'Конкур', name: 'Конкур', maxCapacity: 3 }) },
@@ -287,7 +288,7 @@ test('rejects duplicate clients and horses inside one group lesson', async () =>
 });
 
 test('creation rejects an unavailable arena', async () => {
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     service: { findUnique: async () => ({ durationMinutes: 45, maxCapacity: 1 }) },
     arena: { findUnique: async () => ({ name: 'Открытый плац', isUnavailable: true, capacity: 1 }) },
   };
@@ -314,7 +315,7 @@ test('creation retries P2034 and list query uses interval intersection filters',
       clientVersion: Prisma.prismaVersion.client,
     },
   );
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     clubSchedule: {
       findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [1] }),
     },
@@ -473,7 +474,7 @@ function createStatusHarness(newStatus, operations = [], options = {}) {
   const refundCalls = [];
   const bookingUpdates = [];
   const paymentUpdates = [];
-  const tx = { $queryRaw: async () => [], user: { findMany: async () => [] }, cashAuditLog: { create: async () => ({}) },
+  const tx = { ...silentNotificationSettings, $queryRaw: async () => [], user: { findMany: async () => [] }, cashAuditLog: { create: async () => ({}) },
     payment: { findMany: async () => [], count: async () => options.paid ? 1 : 0, updateMany: async args => { paymentUpdates.push(args); return { count: 1 }; } },
     lesson: {
       findUnique: async () => ({

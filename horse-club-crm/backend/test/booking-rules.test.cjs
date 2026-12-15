@@ -1,3 +1,4 @@
+const { silentNotificationSettings } = require('./club-notification-fixtures.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 require('reflect-metadata');
@@ -9,7 +10,7 @@ const actor = { id: 'admin', email: 'admin@test.local', role: 'ADMIN' };
 const at = time => new Date(`2026-10-09T${time}:00Z`);
 function fixture({ horse = {}, client = {}, arena = {}, trainer = {}, bookings = [], lessons = [] } = {}) {
   const locks = [], writes = [];
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     clubSchedule: { findUnique: async () => ({ openTime: '00:00', closeTime: '23:59', daysOfWeekOff: [] }) },
     bookingHorseChange: { create: async () => ({}) },
     $queryRaw: async sql => { locks.push({ query: sql.text, values: sql.values }); return []; },
@@ -231,7 +232,7 @@ test('partial reschedule merges current resources and preserves pricing inside t
   tx.booking.findUnique = async () => current;
   tx.booking.count = async () => 0;
   let saved, validated;
-  tx.booking.update = async ({ data }) => { saved = data; return { ...current, ...data }; };
+  tx.booking.update = async ({ data }) => { saved = data; return { ...current, ...data, updatedAt: new Date(), client: { id: current.clientId } }; };
   const service = new BookingsService({ $transaction: async (work, options) => {
     assert.equal(options.isolationLevel, 'Serializable'); return work(tx);
   } }, { validate: async (client, values) => { assert.equal(client, tx); validated = values; } });
@@ -318,7 +319,7 @@ test('legacy replacement excludes its lesson and validates the changed participa
   let input, data;
   const lesson = { id: 'l', status: 'SCHEDULED', trainerId: 'trainer', arenaId: 'arena', startTime: new Date('2030-10-09T10:00Z'), endTime: new Date('2030-10-09T10:30Z'),
     bookings: [{ id: 'b', clientId: 'c1', horseId: 'old' }, { id: 'b2', clientId: 'c2', horseId: 'h2' }] };
-  const tx = { bookingHorseChange: { create: async () => ({}) }, booking: { findUnique: async () => ({ id: 'b', clientId: 'c1', horseId: 'old', lesson }), update: async args => { data = args.data; } } };
+  const tx = { ...silentNotificationSettings, bookingHorseChange: { create: async () => ({}) }, booking: { findUnique: async () => ({ id: 'b', clientId: 'c1', horseId: 'old', lesson }), update: async args => { data = args.data; } } };
   const service = new BookingsService({ $transaction: async work => work(tx) }, { validate: async (_tx, value) => { input = value; } });
   await service.replaceHorse('b', 'new', undefined, actor);
   assert.equal(input.excludeLessonId, 'l');

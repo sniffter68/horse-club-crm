@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 require('reflect-metadata');
@@ -15,9 +16,11 @@ function harness(patch = {}) {
     startTime: start, lessonId: null, lesson: null, ...patch };
   const notifications = new Map(), updates = [], transactions = [];
   const prisma = {
+    ...notificationClaims(key => notifications.has(key)),
+    clubNotificationSettings: { findUnique: async () => null },
     booking: { findUnique: async () => booking,
       updateMany: async args => { updates.push(args); Object.assign(booking, args.data); return { count: 1 }; } },
-    user: { findMany: async () => [{ vkUserId: 99n }] },
+    user: { findMany: async () => [{ id: 'admin', vkUserId: 99n }] },
     vkNotification: { upsert: async args => notifications.set(args.where.key, args.create) },
     $transaction: async (fn, options) => {
       transactions.push(options);
@@ -82,7 +85,7 @@ test('cancellation request is durable, idempotent and queues an administrator al
   assert.equal(h.booking.status, 'scheduled');
   const notification = [...h.notifications.values()][0];
   assert.equal(notification.peerId, 99n);
-  assert.match(notification.message, /Анна.*11111111.*02.01.2099 00:30/);
+  assert.match(notification.message, /Анна.*11111111.*02\.01\.2099, 00:30/);
   assert.match(notification.message, /Подтвердите отмену в CRM/);
 });
 
@@ -122,13 +125,14 @@ test('notification failure rolls back the request and a retry succeeds', async (
   assert.equal(await h.responses.respond(42, payload('cancel_booking')), text.cancellationRequested);
 });
 
-test('missing VK administrator rolls back request instead of claiming it was delivered', async () => {
+test('an unlinked administrator does not block saving the cancellation request', async () => {
   const original = process.env.VK_ADMIN_PEER_ID;
   delete process.env.VK_ADMIN_PEER_ID;
   try {
     const h = harness(); h.prisma.user.findMany = async () => [];
-    await assert.rejects(h.responses.respond(42, payload('cancel_booking')), /администратор VK не настроен/);
-    assert.equal(h.booking.clientCancellationRequested, false);
+    assert.equal(await h.responses.respond(42, payload('cancel_booking')), text.cancellationRequested);
+    assert.equal(h.booking.clientCancellationRequested, true);
+    assert.equal(h.notifications.size, 0);
   } finally {
     if (original === undefined) delete process.env.VK_ADMIN_PEER_ID; else process.env.VK_ADMIN_PEER_ID = original;
   }

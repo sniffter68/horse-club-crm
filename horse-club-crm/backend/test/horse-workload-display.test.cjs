@@ -1,3 +1,4 @@
+const { silentNotificationSettings } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test, mock } = require('node:test');
 require('reflect-metadata');
@@ -49,7 +50,7 @@ function rescheduleHarness(options = {}) {
   const reads = [];
   const lesson = { id: 'lesson-a', trainerId: 'trainer-a', arenaId: null, status: options.status || 'SCHEDULED',
     ...interval, bookings: [{ status: 'scheduled', clientId: 'client', horseId: 'h1', membership: options.membership || null }], arena: null };
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     booking: { updateMany: async () => ({ count: 1 }) },
     user: { findMany: async () => [] },
     clubSchedule: { findUnique: async () => schedule },

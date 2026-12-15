@@ -38,21 +38,29 @@ test('PostgreSQL lifecycle, journal bridge and concurrent financial outcomes', {
     await t.test('a trainer-free excursion persists its organizer, move and cash receipts', async () => {
       const email = `excursion-${randomUUID()}@test.local`;
       const actor = await p.user.create({ data: { email, role: 'ADMIN', passwordHash: 'unused' } });
-      const client = await p.client.create({ data: { name: 'Организатор экскурсии' } });
+      const client = await p.client.create({ data: { name: 'Организатор экскурсии', vkUserId: 432109n, telegramUserId: '392683' } });
       const service = await p.service.create({ data: { name: 'Экскурсия', durationMinutes: 60, price: 500,
         isPerPerson: true, trainerParticipation: false } });
       const lessons = new LessonsService(p, new MembershipLedgerService(p), new BookingRulesService());
       const dto = { serviceId: service.id, clientId: client.id, participantsCount: 20,
         startTime: '2026-10-20T09:00:00Z' };
       const lesson = await lessons.createLesson({ ...dto, prepaymentAmount: 3000, prepaymentMethod: 'CASH' }, undefined, actor);
+      const confirmed = { key: `club|clientBooking|client|${client.id}|lesson:${lesson.id}:created` };
+      assert.equal(await p.vkNotification.count({ where: confirmed }), 1);
+      assert.equal(await p.telegramNotification.count({ where: confirmed }), 0);
       assert.equal(lesson.trainerId, null);
       assert.equal(lesson.bookings[0].trainerId, null);
       assert.equal(lesson.bookings[0].clientId, client.id);
       assert.equal(lesson.cost.toNumber(), 10000);
       await assert.rejects(lessons.createLesson(dto, undefined, actor), { code: 'CLIENT_BUSY' });
       const start = '2026-10-20T11:00:00.000Z';
+      const eventRules = { clientReschedule: { enabled: true, channel: 'TELEGRAM' } };
+      await p.clubNotificationSettings.upsert({ where: { id: 1 }, create: { eventRules }, update: { eventRules } });
       const moved = await lessons.rescheduleLesson(lesson.id, start, 60, undefined, undefined, actor);
       assert.equal(moved.bookings[0].startTime.toISOString(), start);
+      const movedWhere = { key: { startsWith: `club|clientReschedule|client|${client.id}|lesson:${lesson.id}:` } };
+      assert.equal(await p.vkNotification.count({ where: movedWhere }), 0);
+      assert.equal(await p.telegramNotification.count({ where: movedWhere }), 1);
       const completed = await lessons.updateLessonStatus(lesson.id, 'COMPLETED', { payRemaining: true, paymentMethod: 'CARD' }, actor);
       assert.equal(completed.paymentStatus, 'PAID');
       const receipts = await p.payment.findMany({ where: { bookingId: lesson.bookings[0].id, status: 'PAID' }, orderBy: { amount: 'asc' } });

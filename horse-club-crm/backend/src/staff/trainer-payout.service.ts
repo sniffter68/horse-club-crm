@@ -1,3 +1,4 @@
+import { queueClubStaff, queueClubTrainer, readNotificationSettings } from '../settings/club-notifications';
 import { isAccrualPeriodClosed } from '../payments/payroll-period';
 import { CLUB_TRAINER_PERCENT, lessonPay, type TrainerPay } from './trainer-pay';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -11,7 +12,7 @@ import { GenerateTrainerStatementDto, ManualTrainerAdvanceDto, ReconcileTrainerS
 import { payrollRange } from './staff.service';
 
 const zone = 'Europe/Moscow';
-const include = { trainer: { select: { id: true, name: true, fullName: true, commissionPercent: true } }, staff: { select: { fullName: true } } } satisfies Prisma.TrainerPayoutInclude;
+const include = { trainer: { select: { id: true, name: true, fullName: true, commissionPercent: true } }, staff: { select: { fullName: true, userId: true } } } satisfies Prisma.TrainerPayoutInclude;
 const statementResult = <T extends { status: TrainerPayout['status'] }>(row: T) => ({ ...row, isPaid: row.status === 'PAID' });
 const eligibleExpense = {
   operationType: 'EXPENSE', isEncashment: false, refundPaymentId: null, archivedAt: null, cancelledAt: null,
@@ -174,6 +175,11 @@ export class TrainerPayoutService {
         description: `${row.type === 'ADVANCE' ? 'Аванс' : 'Зарплата'}: ${row.trainer?.name || row.trainer?.fullName || row.staff?.fullName}, ${row.month}` } }) : null;
       const result = await tx.trainerPayout.update({ where: { id }, data: { status: pay ? 'PAID' : 'APPROVED', ...(pay ? { paidAt, expenseId: expense?.id } : {}) }, include });
       await this.audit(tx, pay ? 'TRAINER_STATEMENT_PAID' : 'TRAINER_STATEMENT_APPROVED', actor, { statementId: id, amount: row.totalAmount.toFixed(2), cashbox: 'MAIN', expenseId: expense?.id ?? null });
+      const event = pay ? 'staffPayrollPaid' : 'staffPayrollAccrued';
+      const name = row.type === 'ADVANCE' ? 'аванс' : 'зарплата';
+      const message = pay ? `Выплата за ${row.month} проведена (${name}).` : `Утверждена ведомость за ${row.month} (${name}).`;
+      if (row.trainerId) await queueClubTrainer(tx, await readNotificationSettings(tx), event, `statement:${id}`, row.trainerId, message);
+      else await queueClubStaff(tx, event, `statement:${id}`, row.staff?.userId, message);
       return statementResult(result);
     });
   }

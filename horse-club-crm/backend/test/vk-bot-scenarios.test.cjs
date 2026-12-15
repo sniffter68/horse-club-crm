@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test, mock } = require('node:test');
 require('reflect-metadata');
@@ -134,8 +135,8 @@ test('new lead notification is queued using a stable deduplication key', async (
   process.env.VK_ADMIN_PEER_ID = '2000000001';
   let queued;
   try {
-    await new LeadsService({}).notifyAdministrator({ user: { findMany: async () => [] }, vkNotification: { upsert: async args => { queued = args; } } }, 'client', { firstName: 'Анна', phone: '+79991234567' });
-    assert.equal(queued.create.peerId, 2000000001n); assert.equal(queued.where.key, 'lead:client:2000000001');
+    await new LeadsService({}).notifyAdministrator({ ...notificationClaims(), clubNotificationSettings: { findUnique: async () => null }, user: { findMany: async () => [] }, vkNotification: { upsert: async args => { queued = args; } } }, 'client', { firstName: 'Анна', phone: '+79991234567' });
+    assert.equal(queued.create.peerId, 2000000001n); assert.equal(queued.where.key, 'club|adminLead|admin-chat|2000000001|client');
     assert.match(queued.create.message, /Новая заявка/);
   } finally { if (original === undefined) delete process.env.VK_ADMIN_PEER_ID; else process.env.VK_ADMIN_PEER_ID = original; }
 });
@@ -143,8 +144,8 @@ test('new lead notification is queued using a stable deduplication key', async (
 test('new lead targets administrative VK recipients, deduplicates delivery and names the service', async () => {
   let query, created = 0;
   const queued = new Map();
-  const tx = {
-    user: { findMany: async args => { query = args; return [{ vkUserId: 42n }, { vkUserId: 43n }, { vkUserId: 42n }]; } },
+  const tx = { ...notificationClaims(key => queued.has(key)), clubNotificationSettings: { findUnique: async () => null },
+    user: { findMany: async args => { query = args; return [{ id: 'one', vkUserId: 42n }, { id: 'two', vkUserId: 43n }, { id: 'one', vkUserId: 42n }]; } },
     service: { findUnique: async () => ({ id: 'service', title: 'Выездка' }) },
     leadRequest: { findFirst: async () => created ? { id: 'lead' } : null, create: async () => { created++; return { id: 'lead' }; } },
     vkNotification: { upsert: async ({ create }) => queued.set(create.key, create) },
@@ -155,7 +156,8 @@ test('new lead targets administrative VK recipients, deduplicates delivery and n
     const leads = new LeadsService({ $transaction: async fn => fn(tx) });
     const dto = { firstName: 'Анна', phone: '+79991234567', serviceId: 'service', consentVersion: '2026-09-19' };
     await leads.create(dto, 'VK'); await leads.create(dto, 'VK');
-    assert.deepEqual(query.where, { role: { in: ['ADMIN', 'OWNER'] }, vkUserId: { not: null } });
+    assert.deepEqual(query.where.role, { in: ['ADMIN', 'OWNER'] });
+    assert.deepEqual(query.where.OR, [{ vkUserId: { not: null } }, { telegramUserId: { not: null } }]);
     assert.equal(created, 1); assert.equal(queued.size, 2);
     assert.match([...queued.values()][0].message, /🐎 Новая заявка: Анна, \+79991234567, Выездка/);
   } finally { if (original !== undefined) process.env.VK_ADMIN_PEER_ID = original; }
@@ -164,17 +166,18 @@ test('new lead targets administrative VK recipients, deduplicates delivery and n
 function notificationLessons() {
   let lesson;
   const queued = new Map();
-  const tx = { clubNotificationSettings: { findUnique: async () => null }, booking: { updateMany: async () => ({ count: 2 }) }, user: { findMany: async () => [] }, payment: { findMany: async () => [], updateMany: async () => ({}) }, cashAuditLog: { create: async () => ({}) },
+  const tx = { ...notificationClaims(key => queued.has(key)), trainer: { findUnique: async () => ({ id: 'trainer', isActive: true, vkId: 42n }) },
+    client: { findUnique: async () => ({ vkUserId: 43n }) }, clubNotificationSettings: { findUnique: async () => null }, booking: { updateMany: async () => ({ count: 2 }) }, user: { findMany: async () => [] }, payment: { findMany: async () => [], updateMany: async () => ({}) }, cashAuditLog: { create: async () => ({}) },
     service: { findUnique: async () => ({ durationMinutes: 60, price: 0, title: 'Выездка', maxCapacity: 4, allowMembership: false }) },
     clubSchedule: { findUnique: async () => ({ openTime: '08:00', closeTime: '22:00', daysOfWeekOff: [] }) },
     lesson: {
       findFirst: async () => null, findMany: async () => [],
       findUnique: async () => lesson,
       findUniqueOrThrow: async () => lesson,
-      create: async ({ data }) => { lesson = { ...data, id: 'lesson', trainer: { name: 'Мария', vkId: 42n },
+      create: async ({ data }) => { lesson = { ...data, id: 'lesson', trainer: { id: 'trainer', name: 'Мария', vkId: 42n },
         service: { title: 'Выездка', allowMembership: false }, operations: [], bookings: [
-          { id: 'booking', clientId: 'client', membershipId: null, horseId: null, client: { name: 'Анна', vkUserId: 43n } },
-          { id: 'booking2', clientId: 'client2', membershipId: null, horseId: null, client: { name: 'Борис', vkUserId: null } },
+          { id: 'booking', clientId: 'client', membershipId: null, horseId: null, client: { id: 'client', name: 'Анна', vkUserId: 43n } },
+          { id: 'booking2', clientId: 'client2', membershipId: null, horseId: null, client: { id: 'client2', name: 'Борис', vkUserId: null } },
         ] }; return lesson; },
       update: async ({ data }) => { const { bookings: _bookings, ...fields } = data; lesson = { ...lesson, ...fields }; return lesson; },
     },
@@ -207,7 +210,7 @@ test('creation, repeated transfers and cancellation enqueue trainer and linked c
   assert.equal(queued.size, 8); // Unchanged interval produces no push.
   await service.updateLessonStatus('lesson', 'CANCELLED', {}, { id: 'admin', email: 'a@test', role: 'ADMIN' });
   await service.updateLessonStatus('lesson', 'CANCELLED', {}, { id: 'admin', email: 'a@test', role: 'ADMIN' });
-  assert.equal(queued.size, 10); assert.match([...queued.values()].at(-1).message, /отменена/);
+  assert.equal(queued.size, 10); assert.match([...queued.values()].at(-1).message, /Занятие отменено/);
 });
 
 test('parallel lesson notifies its trainer and client under its own id', async () => {
@@ -215,7 +218,7 @@ test('parallel lesson notifies its trainer and client under its own id', async (
   await service.createLesson(lessonInput);
   const create = tx.lesson.create;
   tx.lesson.create = async args => ({ ...await create(args), id: 'parallel-lesson', bookings: [
-    { clientId: 'new-client', client: { name: 'New rider', vkUserId: 44n } },
+    { clientId: 'new-client', client: { id: 'new-client', name: 'New rider', vkUserId: 44n } },
   ] });
   tx.lesson.findFirst = async () => { throw new Error('Never merge separate requests'); };
   await service.createLesson({ ...lessonInput, clientId: 'new-client' });
@@ -234,9 +237,10 @@ test('failed lesson transaction leaves no notification and transport failure can
   await harness.service.createLesson(lessonInput);
   let fail = true, marked = 0;
   const sends = [];
-  const delivery = new VkNotifications({ vkNotification: {
+  const delivery = new VkNotifications({ ...harness.tx, vkNotification: {
+    updateMany: async () => ({ count: 1 }),
     findMany: async args => { assert.ok(args.where.nextAttemptAt.lte instanceof Date); return [...harness.queued.values()].map(row => ({ ...row, id: row.key, attemptCount: 0 })); },
-    update: async ({ data }) => { if (data.sentAt) marked++; else { assert.ok(data.nextAttemptAt > new Date()); assert.deepEqual(data.attemptCount, { increment: 1 }); } },
+    update: async ({ data }) => { if (data.sentAt) marked++; else { assert.ok(data.nextAttemptAt > new Date()); assert.equal(data.attemptCount, undefined); } },
   } });
   delivery.vk = { api: { messages: { send: async args => { sends.push(args); if (fail) throw new Error('VK unavailable'); } } } };
   await delivery.flush();

@@ -9,7 +9,8 @@ import { isSerializationFailure } from '../../common/serialization-failure';
 import { LessonsService } from '../../lessons/lessons.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizePhone } from '../../vk-bot/vk-link.service';
-import { queueTelegramAdmins } from './telegram-delivery';
+import { queueClubAdministrators, readNotificationSettings } from '../../settings/club-notifications';
+import { bookingNotificationTime, queueBookingChange } from '../../bookings/booking-notifications';
 import { activeTelegramMembership } from './telegram-membership';
 import { clientCanReschedule } from './client-lesson-policy';
 import type { TmaBookingsQuery, TmaCreateBookingDto, TmaSlotsQuery } from './telegram-bot.dto';
@@ -172,7 +173,8 @@ export class TmaBookingService {
       const lesson = await this.lessons.createLesson({ serviceId: service.id, trainerId: trainer.id,
         startTime: start.toISO()!, participants: [{ clientId: bookingClientId, horseId }] }, tx);
       await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'CLIENT_LESSON_BOOK', actorId: bookingClientId, actorName: 'Клиент Telegram', details: { lessonId: lesson.id, clientId: bookingClientId, source: 'telegram-miniapp' } } });
-      await queueTelegramAdmins(tx, `admin:tma:${dto.requestId}`, `Новая онлайн-запись из TMA\n${start.toFormat('dd.MM.yyyy HH:mm')} (Москва)\n${client.name || client.firstName}, ${phone}\n${service.title || service.name}`);
+      await queueClubAdministrators(tx, await readNotificationSettings(tx), 'adminOnlineBooking', dto.requestId,
+        `Новая онлайн-запись\n${bookingNotificationTime(start.toJSDate())}\n${client.name || client.firstName}, ${phone}\n${service.title || service.name}`);
       return tx.booking.update({ where: { id: lesson.bookings[0].id }, data: { telegramRequestId: dto.requestId,
         telegramConsentVersion: dto.consentVersion, telegramConsentedAt: new Date() }, select: bookingView });
     });
@@ -208,12 +210,16 @@ export class TmaBookingService {
 
   async cancelRequest(clientId: string, id: string) {
     return this.serializable(async tx => {
-      const booking = await tx.booking.findFirst({ where: { id, clientId }, select: bookingView });
+      const booking = await tx.booking.findFirst({ where: { id, clientId }, select: { ...bookingView, trainerId: true } });
       if (!booking) throw new NotFoundException('Запись не найдена');
       const start = booking.lesson?.startTime ?? booking.startTime;
       if (booking.status !== 'scheduled' || (booking.lesson && (booking.lesson.deletedAt || booking.lesson.status !== 'SCHEDULED')) || start <= new Date()) throw new ConflictException('Запросить отмену можно только для предстоящего занятия');
       // Preserve the reservation and finances until an administrator handles it in CRM.
-      if (!booking.clientCancellationRequested) await queueTelegramAdmins(tx, `admin:cancel-request:${id}`, `Запрос отмены записи из TMA\n${id}\n${DateTime.fromJSDate(start).setZone(ZONE).toFormat('dd.MM.yyyy HH:mm')} (Москва)`);
+      if (!booking.clientCancellationRequested) {
+        const client = await tx.client.findUnique({ where: { id: clientId }, select: { name: true } });
+        await queueBookingChange(tx, { event: 'requestCancellation', reference: `${id}:${start.toISOString()}`, trainerId: booking.trainerId,
+          message: `Клиент ${client?.name ?? ''} запросил отмену записи на ${bookingNotificationTime(start)}. Подтвердите отмену в CRM.` });
+      }
       return tx.booking.update({ where: { id }, data: { clientCancellationRequested: true, clientConfirmed: false }, select: bookingView });
     });
   }

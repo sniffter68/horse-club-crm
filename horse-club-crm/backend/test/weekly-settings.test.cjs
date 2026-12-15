@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 require('reflect-metadata');
@@ -76,7 +77,9 @@ test('notifications preserve false and require valid admin recipients and time',
   const { service } = harness();
   assert.equal((await service.updateNotifications({ clientReminder24h: false })).clientReminder24h, false);
   await assert.rejects(() => service.updateNotifications({ adminDigest: true }), /получателей/);
-  await assert.rejects(() => service.updateNotifications({ adminDigest: true, adminRecipientIds: ['unknown'] }), /администраторы/);
+  await assert.rejects(() => service.updateNotifications({ adminDigest: true, adminRecipientIds: ['unknown'] }), /администратор/);
+  await assert.rejects(() => service.updateNotifications({ eventRules: { clientBooking: { enabled: true, channel: 'EMAIL' } } }), /настройка события/);
+  await assert.rejects(() => service.updateNotifications({ eventRules: { unknown: { enabled: true, channel: 'VK' } } }), /настройка события/);
   for (const body of [{ adminDigestTime: '24:00' }, { adminRecipientIds: ['bad'] }, { clientReminder2h: 'false' }])
     await assert.rejects(() => validate(body, UpdateNotificationsDto));
 });
@@ -102,11 +105,12 @@ test('digest queues once per day and recipient in Moscow; disabled digest does n
   const rows = new Map();
   let enabled = true;
   const tx = {
+    ...notificationClaims(key => rows.has(key)),
     clubNotificationSettings: { findUnique: async () => ({ adminDigest: enabled, adminDigestTime: '20:00', adminRecipientIds: ['admin'] }) },
     lesson: { findMany: async () => [{ status: 'SCHEDULED' }, { status: 'CANCELLED' }] },
     booking: { findMany: async () => [] }, user: { findMany: async ({ where }) => {
       assert.deepEqual(where.role.in, ['ADMIN', 'OWNER']);
-      return [{ telegramUserId: '42' }];
+      return [{ id: 'admin', telegramUserId: '42' }];
     } },
     telegramNotification: { upsert: async ({ create }) => rows.set(create.key, create) },
   };

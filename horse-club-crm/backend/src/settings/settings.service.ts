@@ -1,11 +1,13 @@
-import { administrativeRoles } from '../auth/administrative-role';
 import { paymentSettingsSelect, readPaymentSettings } from '../payments/payment-channels';
 import type { UpdatePaymentMethodsDto } from './dto/update-payment-methods.dto';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { UpdateClubScheduleDto } from './dto/update-club-schedule.dto';
 import { scheduleWeekDays } from './club-schedule';
 import type { UpdateNotificationsDto } from './dto/update-notifications.dto';
+import { isNotificationEvent, isNotificationRule, legacyNotificationFlags, notificationRules } from './notification-rules';
+import { linkedAdministrator } from './club-notifications';
 import type { UpdateStallRiskDto } from './dto/update-stall-risk.dto';
 import type { UpdateClubBrandingDto } from './dto/update-club-branding.dto';
 
@@ -81,21 +83,40 @@ export class SettingsService {
     return { ...saved, weekDays: scheduleWeekDays(saved) };
   }
 
-  getNotifications() {
-    return this.prisma.clubNotificationSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+  async getNotifications() {
+    const settings = await this.prisma.clubNotificationSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+    return { ...settings, eventRules: notificationRules(settings) };
   }
 
   async updateNotifications(dto: UpdateNotificationsDto) {
     const current = await this.getNotifications();
+    const { eventRules, ...fields } = dto;
+    const rules = current.eventRules;
+    for (const [event, enabled] of Object.entries(legacyNotificationFlags(rules))) {
+      if (isNotificationEvent(event)) rules[event].enabled = (fields as Record<string, unknown>)[event] as boolean | undefined ?? enabled;
+    }
+    for (const [event, rule] of Object.entries(eventRules ?? {})) {
+      if (!isNotificationEvent(event) || !isNotificationRule(rule)) throw new BadRequestException('Некорректная настройка события уведомления');
+      rules[event] = rule;
+    }
     const recipients = dto.adminRecipientIds ?? current.adminRecipientIds;
-    if ((dto.adminDigest ?? current.adminDigest) && !recipients.length)
-      throw new BadRequestException('Выберите получателей сводки');
-    if ((dto.adminDigest ?? current.adminDigest) && recipients.length && await this.prisma.user.count({ where: { id: { in: recipients }, role: { in: administrativeRoles }, crmAccess: true, telegramUserId: { not: null } } }) !== recipients.length)
-      throw new BadRequestException('Получателями могут быть только активные администраторы с привязанным Telegram');
-    return this.prisma.clubNotificationSettings.update({ where: { id: 1 }, data: dto });
+    if (rules.adminDigest.enabled || rules.adminVet.enabled) {
+      if (!recipients.length) throw new BadRequestException('Выберите получателей сводки и ветеринарных напоминаний');
+      if (await this.prisma.user.count({ where: { ...linkedAdministrator, id: { in: recipients } } }) !== recipients.length)
+        throw new BadRequestException('Выберите активных администраторов с привязанным VK или Telegram');
+    }
+    try {
+      const saved = await this.prisma.clubNotificationSettings.update({ where: { id: 1, updatedAt: current.updatedAt },
+        data: { ...fields, ...legacyNotificationFlags(rules), eventRules: rules } });
+      return { ...saved, eventRules: rules };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025')
+        throw new ConflictException('Настройки уведомлений изменились. Обновите страницу и повторите сохранение.');
+      throw error;
+    }
   }
 
   notificationRecipients() {
-    return this.prisma.user.findMany({ where: { role: { in: administrativeRoles }, crmAccess: true, telegramUserId: { not: null } }, select: { id: true, email: true }, orderBy: { email: 'asc' } });
+    return this.prisma.user.findMany({ where: linkedAdministrator, select: { id: true, email: true }, orderBy: { email: 'asc' } });
   }
 }

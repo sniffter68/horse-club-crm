@@ -24,6 +24,9 @@ test('PostgreSQL payroll: actual lessons, rollback after expense insertion, conc
     const ownerProfile = await service.saveProfile({ userId: owner.id, role: 'OWNER', fullName: 'Владелец клуба' }, owner);
     await service.saveProfile({ roleTitle: 'Руководитель клуба' }, owner, ownerProfile.id);
     const staff = await service.saveProfile({ userId: user.id, fullName: 'Тест расчета', roleTitle: 'Тренер', shiftRate: 1500.1, lessonRate: 400.2, groupLessonRate: 700.3, lessonPercentage: 12.5 }, actor);
+    await p.user.update({ where: { id: user.id }, data: { vkUserId: 321001n, telegramUserId: '321002' } });
+    const eventRules = { staffPayrollAccrued: { enabled: true, channel: 'TELEGRAM' } };
+    await p.clubNotificationSettings.upsert({ where: { id: 1 }, create: { eventRules }, update: { eventRules } });
     assert.deepEqual(await service.profiles(owner, {}), await service.profiles(actor, {}));
     const administrators = await service.profiles(owner, { group: 'administration' });
     assert.deepEqual(administrators.data.map(row => row.user.role).sort(), ['ADMIN', 'OWNER']);
@@ -44,6 +47,9 @@ test('PostgreSQL payroll: actual lessons, rollback after expense insertion, conc
       await p.lesson.create({ data: { trainerId: trainer.id, serviceId: offering.id, arenaId: arena.id, status: index === 3 ? 'CANCELLED' : 'COMPLETED', startTime: new Date(`2026-01-0${index}T09:00Z`), endTime: new Date(`2026-01-0${index}T10:00Z`), bookings: { create: amounts.map((costAmount, i) => ({ trainerId: trainer.id, clientId: client.id, serviceType: 'dressage', horseId: horses[i].id, arenaId: arena.id, costAmount, status: 'scheduled', startTime: new Date(`2026-01-0${index}T09:00Z`), endTime: new Date(`2026-01-0${index}T10:00Z`) })) } } });
     }
     await service.createShifts({ staffId: staff.id, dates: ['2026-01-01', '2026-01-02', '2026-01-03'], startTime: '08:00', endTime: '20:00' }, actor);
+    const assignment = { key: { startsWith: `club|staffShift|staff|${user.id}|assigned:` } };
+    assert.equal(await p.vkNotification.count({ where: assignment }), 1);
+    assert.equal(await p.telegramNotification.count({ where: assignment }), 0);
     const shifts = await service.shifts({ staffId: staff.id, from: '2026-01-01', to: '2026-01-31' }, actor);
     await service.changeShift(shifts.data[0].id, { status: 'COMPLETED' }, actor); await service.changeShift(shifts.data[1].id, { status: 'COMPLETED' }, actor); await service.changeShift(shifts.data[2].id, { status: 'SICK' }, actor);
     // A duplicate in a batch rolls back the entire batch, including the new date.
@@ -53,6 +59,9 @@ test('PostgreSQL payroll: actual lessons, rollback after expense insertion, conc
     const preview = (await service.calculate(period, actor)).data[0];
     assert.equal(preview.lessonsCount, 2); assert.equal(preview.shiftsCount, 2); assert.equal(preview.totalAmount.toFixed(2), '10100.70');
     const row = await service.savePayroll({ ...period, bonuses: 100.1, penalties: 50.2 }, actor);
+    const accrued = { key: { startsWith: `club|staffPayrollAccrued|staff|${user.id}|payroll:${row.id}:` } };
+    assert.equal(await p.telegramNotification.count({ where: accrued }), 1);
+    assert.equal(await p.vkNotification.count({ where: accrued }), 0);
     await assert.rejects(() => service.savePayroll({ ...period, bonuses: 1, penalties: 0, expectedUpdatedAt: null }, actor), e => e.status === 409);
     await assert.rejects(() => service.savePayroll({ ...period, bonuses: 1, penalties: 0, expectedUpdatedAt: '2000-01-01T00:00:00.000Z' }, actor), e => e.status === 409);
     assert.equal(row.totalAmount.toFixed(2), '10150.60');
@@ -63,11 +72,15 @@ test('PostgreSQL payroll: actual lessons, rollback after expense insertion, conc
     // Fail after creating Expense, at the final update: both changes must roll back.
     await p.$executeRawUnsafe(`CREATE FUNCTION reject_staff_test_payout() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."isPaid" THEN RAISE EXCEPTION 'forced payroll rollback'; END IF; RETURN NEW; END $$`);
     await p.$executeRawUnsafe(`CREATE TRIGGER reject_staff_test_payout BEFORE UPDATE ON "PayrollCalculation" FOR EACH ROW EXECUTE FUNCTION reject_staff_test_payout()`);
+    const payoutNotification = { key: { startsWith: `club|staffPayrollPaid|staff|${user.id}|payroll:${row.id}:` } };
     await assert.rejects(() => service.payout(payout, owner)); assert.equal(await p.expense.count(), 0); assert.equal((await p.payrollCalculation.findUnique({ where: { id: row.id } })).isPaid, false);
+    assert.equal(await p.vkNotification.count({ where: payoutNotification }), 0);
     await p.$executeRawUnsafe(`DROP TRIGGER reject_staff_test_payout ON "PayrollCalculation"`); await p.$executeRawUnsafe(`DROP FUNCTION reject_staff_test_payout()`);
     const before = await finance.summary({ from: '2026-01-01', to: '2099-01-01', page: 1, pageSize: 20 });
     const paid = await Promise.all([service.payout(payout, owner), service.payout(payout, owner), service.payout(payout, owner)]);
     assert.equal(new Set(paid.map(row => row.expenseId)).size, 1); assert.equal(await p.expense.count(), 1);
+    assert.equal(await p.vkNotification.count({ where: payoutNotification }), 1);
+    assert.equal(await p.telegramNotification.count({ where: payoutNotification }), 0);
     const expense = await p.expense.findUnique({ where: { id: paid[0].expenseId } });
     assert.equal(expense.category, 'SALARY'); assert.equal(expense.createdById, owner.id); assert.equal(expense.amount.toFixed(2), '10150.60'); assert.match(expense.description, /2026-01-01–2026-01-31/);
     const after = await finance.summary({ from: '2026-01-01', to: '2099-01-01', page: 1, pageSize: 20 });
@@ -136,7 +149,7 @@ test('PostgreSQL: a trainer draft can be approved and paid at its frozen amount 
     const approved = await payroll.transition(draft.id, false, admin);
     assert.equal(approved.status, 'APPROVED');
     assert.deepEqual(approved.lessonBreakdown, draft.lessonBreakdown);
-    assert.throws(() => payroll.transition(draft.id, true, admin), { status: 403 });
+    assert.throws(() => payroll.transition(draft.id, true, { ...admin, role: 'MANAGER' }), { status: 403 });
     const payments = await Promise.all([payroll.transition(draft.id, true, owner), payroll.transition(draft.id, true, owner)]);
     const [paid] = payments;
     assert.equal(payments[1].expenseId, paid.expenseId);

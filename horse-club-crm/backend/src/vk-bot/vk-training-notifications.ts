@@ -1,8 +1,10 @@
 import type { Prisma } from '@prisma/client';
-import { queueVkNotification } from './vk-delivery.module';
+import { queueClubNotification, queueClubTrainer, readNotificationSettings } from '../settings/club-notifications';
 
 interface VkPerson {
+  id: string;
   vkUserId?: bigint | null;
+  telegramUserId?: string | null;
   name?: string;
   fullName?: string;
   firstName?: string;
@@ -23,40 +25,33 @@ const personName = (person?: VkPerson | null) => person?.name?.trim() || person?
   || [person?.firstName, person?.lastName].filter(Boolean).join(' ').trim() || 'не указан';
 const horseName = (horse?: { name: string } | null) => horse?.name?.trim() || 'не назначена';
 
-export async function queueTrainerCancellation(tx: Prisma.TransactionClient, key: string, trainerId: string, startTime: Date | null): Promise<void> {
-  const settings = await tx.clubNotificationSettings.findUnique({ where: { id: 1 } });
-  if (settings?.trainerCancellation === false) return;
-  const trainer = await tx.trainer.findUnique({ where: { id: trainerId }, select: { vkId: true } });
-  if (!trainer?.vkId) return;
-  const when = startTime ? new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(startTime) : 'время не указано';
-  await queueVkNotification(tx, `${key}:trainer:${trainer.vkId}`, trainer.vkId, `Тренировка отменена: ${when} (Москва)`);
-}
-
-// Only persist here. The worker contacts VK after the business transaction commits.
 export async function queueTrainingConfirmation(tx: Prisma.TransactionClient, key: string, training: TrainingNotification): Promise<void> {
-  if (!training.trainer?.vkId && !training.participants.some(row => row.client?.vkUserId)) return;
+  if (!training.trainer?.id && !training.participants.some(row => row.client?.vkUserId || row.client?.telegramUserId)) return;
   const zone = process.env.CLUB_TIME_ZONE || 'Europe/Moscow';
   const format = (date: Date) => new Intl.DateTimeFormat('ru-RU', {
     dateStyle: 'short', timeStyle: 'short', timeZone: zone,
   }).format(date);
   const when = `${format(training.startTime)} — ${format(training.endTime)} (${zone})`;
-  const settings = training.trainer?.vkId ? await tx.clubNotificationSettings.findUnique({ where: { id: 1 } }) : null;
-  if (training.trainer?.vkId && settings?.trainerNewBooking !== false) {
+  const settings = await readNotificationSettings(tx);
+  if (training.trainer?.id) {
     const participants = training.participants.length ? training.participants.map(row =>
       `• Клиент: ${personName(row.client)} (${row.client?.phone?.trim() || 'телефон не указан'})\n• Лошадь: ${horseName(row.horse)}`
     ).join('\n') : '• Клиент: пока не записан\n• Лошадь: не назначена';
-    await queueVkNotification(tx, `${key}:trainer:${training.trainer.vkId}`, training.trainer.vkId,
+    await queueClubTrainer(tx, settings, 'trainerNewBooking', key, training.trainer.id,
       `📅 Новое занятие в вашем расписании!\n• Дата и время: ${when}\n${participants}\n• Тип занятия: ${training.trainingType}\n• Примечание: ${training.notes?.trim() || 'не указано'}`);
   }
-  const clients = new Map<bigint, string[]>();
+  const clients = new Map<string, { client: VkPerson; horses: string[] }>();
   for (const row of training.participants) {
-    if (!row.client?.vkUserId) continue;
-    const horses = clients.get(row.client.vkUserId) || [];
-    horses.push(horseName(row.horse));
-    clients.set(row.client.vkUserId, horses);
+    if (!row.client?.vkUserId && !row.client?.telegramUserId) continue;
+    const entry = clients.get(row.client.id) ?? { client: row.client, horses: [] };
+    if (row.horse || training.trainer) entry.horses.push(horseName(row.horse));
+    clients.set(row.client.id, entry);
   }
-  for (const [peer, horses] of clients) {
-    await queueVkNotification(tx, `${key}:client:${peer}`, peer,
-      `✅ Ваша тренировка подтверждена!\n• Дата и время: ${when}\n• Тренер: ${personName(training.trainer)}\n• Лошадь: ${[...new Set(horses)].join(', ')}\n📍 Ждём вас в клубе за 15 минут до начала. Если ваши планы изменятся, пожалуйста, предупредите администратора!`);
+  for (const { client, horses } of clients.values()) {
+    await queueClubNotification(tx, settings, 'clientBooking', key, { ...client, audience: 'client' },
+      `✅ ${training.trainer ? 'Ваша тренировка подтверждена!' : 'Ваша запись подтверждена!'}\n• Дата и время: ${when}\n• Услуга: ${training.trainingType}`
+      + (training.trainer ? `\n• Тренер: ${personName(training.trainer)}` : '')
+      + (horses.length ? `\n• Лошадь: ${[...new Set(horses)].join(', ')}` : '')
+      + '\n📍 Ждём вас в клубе за 15 минут до начала. Если ваши планы изменятся, пожалуйста, предупредите администратора!');
   }
 }

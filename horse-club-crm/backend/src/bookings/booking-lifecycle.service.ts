@@ -7,7 +7,7 @@ import { isSerializationFailure } from '../common/serialization-failure';
 import { BookingValidationError } from './booking-validation.error';
 import type { CancelBookingDto } from './dto/cancel-booking.dto';
 import { randomUUID } from 'node:crypto';
-import { queueTrainerCancellation } from '../vk-bot/vk-training-notifications';
+import { bookingNotificationTime, queueBookingChange } from './booking-notifications';
 
 export const cancellationStatus = (start: Date, now: Date): BookingStatus =>
   +start - +now >= 12 * 60 * 60 * 1000 ? 'cancelled_client' : 'penalty_cancellation';
@@ -55,7 +55,7 @@ export class BookingLifecycleService {
             await tx.$queryRaw`SELECT reverse_booking_revenue(${id}::uuid)::text`;
             await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'BOOKING_MEMBERSHIP_REFUNDED', actorId, actorName: actorId,
               details: { bookingId: id, membershipId: membership.id, reason: cancellation.reason } } });
-            if (initial.trainerId) await queueTrainerCancellation(tx, `booking:${id}:cancelled`, initial.trainerId, initial.startTime);
+            await this.notifyOutcome(tx, initial, 'cancel');
             return tx.booking.update({ where: { id }, data: { status: 'cancelled_club', cancellationReason: cancellation.reason,
               attended: false, attendanceStatus: 'PENDING', financialActorId: actorId } });
           }
@@ -102,7 +102,7 @@ export class BookingLifecycleService {
             const validTo = DateTime.fromJSDate(membership.validTo, { zone: process.env.CLUB_TIME_ZONE || 'Europe/Moscow' }).plus({ days: 7 }).toJSDate();
             await tx.membership.update({ where: { id: membership.id }, data: { validTo } });
           }
-          if (action === 'cancel' && initial.trainerId) await queueTrainerCancellation(tx, `booking:${id}:cancelled`, initial.trainerId, initial.startTime);
+          if (action !== 'no-show') await this.notifyOutcome(tx, initial, action);
           return tx.booking.update({ where: { id }, data: {
             ...(actorId ? { financialActorId: actorId } : {}),
             status, membershipId: billable ? membership?.id ?? initial.membershipId : initial.membershipId,
@@ -124,6 +124,14 @@ export class BookingLifecycleService {
     return !m.deletedAt && !m.cancelledAt && ['fixed_lessons', 'deposit'].includes(m.type) && m.status === 'active'
       && m.validFrom <= now && m.validTo >= now && (!m.allowedDisciplines.length || m.allowedDisciplines.includes(discipline));
   }
+  private async notifyOutcome(tx: Prisma.TransactionClient, booking: { id: string; clientId: string; trainerId: string | null; startTime: Date },
+    event: 'cancel' | 'complete') {
+    const client = await tx.client.findUnique({ where: { id: booking.clientId }, select: { id: true, name: true, vkUserId: true, telegramUserId: true } });
+    const message = `${event === 'cancel' ? 'Запись отменена' : 'Занятие состоялось'}: ${bookingNotificationTime(booking.startTime)}`;
+    await queueBookingChange(tx, { event, reference: booking.id, trainerId: booking.trainerId, clients: client ? [client] : [], message,
+      staffMessage: client ? `${message}\nКлиент: ${client.name}` : message });
+  }
+
   private async lockMembership(tx: Prisma.TransactionClient, id: string) {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 0))::text AS lock`;
     await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Membership" WHERE "id" = ${id}::uuid FOR UPDATE`);

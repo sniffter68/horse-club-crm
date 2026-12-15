@@ -1,7 +1,7 @@
+import { queueClubAdministrators, readNotificationSettings } from '../settings/club-notifications';
+import { notificationRule } from '../settings/notification-rules';
 import { BadRequestException, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { LeadRequestStatus, Prisma } from '@prisma/client';
-import { queueVkAdministratorNotification, queueVkAdminChatNotification } from '../vk-bot/vk-delivery.module';
-import { queueTelegramAdmins } from '../modules/telegram-bot/telegram-delivery';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AcceptLeadDto } from './accept-lead.dto';
 import type { AuthUser } from '../auth/auth.types';
@@ -49,21 +49,24 @@ export class LeadsService {
           });
       return { lead, created: !pending };
     });
-    if (result.created && consentSource === 'LANDING' && this.events) {
-      // Publish only after commit; VK delivery failures must not delay browser alerts.
-      let serviceName = dto.direction?.trim() || '';
-      if (!serviceName && result.lead.serviceId) {
-        try {
-          const service = await this.prisma.service.findUnique({ where: { id: result.lead.serviceId }, select: { title: true, name: true } });
-          serviceName = service?.title || service?.name || '';
-        } catch { this.logger.warn({ event: 'lead_event_service_lookup_failed', leadId: result.lead.id }); }
+    if (result.created && this.events) {
+      // The record is already committed and remains available if an alert fails.
+      try {
+        const settings = await readNotificationSettings(this.prisma);
+        if (settings?.leadCrmAlert !== false) {
+          const service = result.lead.serviceId
+            ? await this.prisma.service.findUnique({ where: { id: result.lead.serviceId }, select: { title: true, name: true } })
+            : null;
+          this.events.publish({ id: result.lead.id, clientName: result.lead.firstName, phone: result.lead.phone,
+            serviceName: dto.direction?.trim() || service?.title || service?.name || 'Услуга не указана', createdAt: result.lead.createdAt.toISOString() });
+        }
+      } catch {
+        this.logger.warn({ event: 'lead_crm_alert_failed', leadId: result.lead.id });
       }
-      this.events.publish({ id: result.lead.id, clientName: result.lead.firstName, phone: result.lead.phone,
-        serviceName: serviceName || 'Первое занятие', createdAt: result.lead.createdAt.toISOString() });
     }
     // Retry a missing outbox entry on resubmission, using the saved lead rather
     // than new input. The stable notification key also covers already sent rows.
-    if (result.created || (consentSource === 'LANDING' && result.lead.consentSource === 'LANDING')) {
+    if (result.created || result.lead.consentSource === consentSource) {
       const notificationDto = result.created ? dto : {
         ...dto, firstName: result.lead.firstName, phone: result.lead.phone,
         serviceId: result.lead.serviceId ?? undefined,
@@ -72,19 +75,10 @@ export class LeadsService {
       try {
         await this.retrySerializable(tx => this.notifyAdministrator(tx, result.lead.id, notificationDto, consentSource));
       } catch (error: unknown) {
-        this.logger.error({ event: 'lead_vk_notification_queue_failed', leadId: result.lead.id, source: consentSource,
+        this.logger.error({ event: 'lead_notification_queue_failed', leadId: result.lead.id, source: consentSource,
           message: 'Не удалось поставить уведомление VK в очередь. Заявка сохранена; повторная отправка восстановит уведомление.',
           errorType: error instanceof Error ? error.name : 'UnknownError',
           errorCode: typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined });
-      }
-      if (consentSource === 'LANDING') {
-        try {
-          await this.retrySerializable(tx => queueTelegramAdmins(tx, `admin:lead:${result.lead.id}`,
-            `Новая заявка с сайта: ${notificationDto.firstName}, ${notificationDto.phone}\n${notificationDto.direction || 'Услуга указана в CRM'}`));
-        } catch {
-          this.logger.warn({ event: 'lead_telegram_notification_queue_failed', leadId: result.lead.id,
-            message: 'Заявка сохранена. Повторная отправка восстановит Telegram-уведомление.' });
-        }
       }
     }
     return { success: true, leadId: '', message: 'Заявка успешно принята' };
@@ -144,19 +138,17 @@ export class LeadsService {
   }
 
   private async notifyAdministrator(tx: Prisma.TransactionClient, leadId: string, dto: CreateLeadDto, source: 'LANDING' | 'VK'): Promise<void> {
+    const settings = await readNotificationSettings(tx);
+    if (!notificationRule(settings, 'adminLead').enabled) return;
     const service = dto.serviceId ? await tx.service.findUnique({ where: { id: dto.serviceId }, select: { title: true, name: true } }) : null;
-    if (source === 'LANDING') {
-      const peer = await queueVkAdminChatNotification(tx, `lead:${leadId}`,
-        `🔔 Новая заявка с сайта!\n• Имя: ${dto.firstName}\n• Телефон: ${dto.phone}\n• Направление: ${dto.direction?.trim() || service?.title || service?.name || 'Не указано'}\n• Источник: Лендинг`);
-      if (peer === undefined) this.logger.warn({ event: 'lead_vk_notification_skipped', leadId,
-        reason: 'admin_peer_not_configured', message: 'Уведомление о заявке не поставлено в очередь: задайте корректный VK_ADMIN_PEER_ID беседы администраторов.' });
-      else this.logger.log({ event: 'lead_vk_notification_registered', leadId, peerId: peer });
-      return;
+    const name = dto.direction?.trim() || service?.title || service?.name;
+    const message = source === 'LANDING'
+      ? `🔔 Новая заявка с сайта!\n• Имя: ${dto.firstName}\n• Телефон: ${dto.phone}\n• Направление: ${name || 'Не указано'}\n• Источник: Лендинг`
+      : `🐎 Новая заявка: ${dto.firstName}, ${dto.phone}, ${name || 'Услуга не выбрана'}`;
+    if (!await queueClubAdministrators(tx, settings, 'adminLead', leadId, message)) {
+      this.logger.warn({ event: 'lead_notification_skipped', leadId, reason: 'no_admin_recipients',
+        message: 'У администраторов нет привязанного канала доставки.' });
     }
-    const recipients = await queueVkAdministratorNotification(tx, `lead:${leadId}`,
-      `🐎 Новая заявка: ${dto.firstName}, ${dto.phone}, ${service?.title || service?.name || 'Услуга не выбрана'}`);
-    if (!recipients) this.logger.warn({ event: 'lead_vk_notification_skipped', leadId,
-      reason: 'no_admin_recipients', message: 'Не настроены получатели VK: укажите VK_ADMIN_PEER_ID или VK ID администраторов.' });
   }
 
   private async retrySerializable<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {

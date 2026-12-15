@@ -1,3 +1,4 @@
+const { silentNotificationSettings } = require('./club-notification-fixtures.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
@@ -95,7 +96,7 @@ function fixture() {
   const saved = { id: '55555555-5555-4555-8555-555555555555', clientId, status: 'scheduled', startTime: start.toJSDate(), endTime: start.plus({ hours: 1 }).toJSDate(),
     clientCancellationRequested: false, lesson: null };
   const writes = [], options = [];
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     cashAuditLog: { create: async () => ({}) },
     workShift: { findMany: async () => [] },
     horse: { findMany: async () => [{ id: 'horse' }] },

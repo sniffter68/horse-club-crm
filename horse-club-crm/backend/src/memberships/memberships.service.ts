@@ -1,3 +1,4 @@
+import { bookingNotificationTime, queueBookingChange } from '../bookings/booking-notifications';
 import { isAdministrativeRole } from '../auth/administrative-role';
 import { paymentChannel, receiptAmounts } from '../payments/payment-channels';
 import { membershipLessonPrice } from '../payments/accrual.math';
@@ -240,7 +241,8 @@ export class MembershipsService {
         where: { membershipId: id, status: 'scheduled', OR: [
           { lessonId: null }, { lesson: { status: 'SCHEDULED', deletedAt: null } },
         ] },
-        select: { id: true, lessonId: true },
+        select: { id: true, lessonId: true, trainerId: true, startTime: true,
+          client: { select: { id: true, name: true, vkUserId: true, telegramUserId: true } } },
       });
       const bookingIds = bookings.map(booking => booking.id);
       const lessonIds = [...new Set(bookings.flatMap(booking => booking.lessonId ? [booking.lessonId] : []))];
@@ -257,6 +259,11 @@ export class MembershipsService {
           where: { id: { in: lessonIds }, status: 'SCHEDULED', bookings: { none: { status: { in: ['scheduled', 'completed', 'no_show'] } } } },
           data: { status: 'CANCELLED', cancelledAt: refundAt, deletedAt: refundAt, financialActorId: actor.id },
         });
+      }
+      for (const booking of bookings) {
+        const message = `Запись отменена: ${bookingNotificationTime(booking.startTime)}. Причина: возврат и аннулирование абонемента.`;
+        await queueBookingChange(tx, { event: 'cancel', reference: `membership:${id}:${booking.id}`, trainerId: booking.trainerId,
+          clients: [booking.client], message, staffMessage: `${message}\nКлиент: ${booking.client.name}` });
       }
       await tx.payment.updateMany({
         where: { status: 'PENDING', archivedAt: null, OR: [{ membershipId: id }, { bookingId: { in: bookingIds } }] },

@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 require('reflect-metadata');
@@ -21,13 +22,17 @@ const booking = (patch = {}) => ({
 function harness(bookings = [booking()]) {
   const rows = new Map(), queries = [], warnings = [], logs = [], upserts = [];
   const inRange = (date, range) => date >= range.gte && date <= range.lte;
+  bookings.forEach(row => { row.client.id ??= row.clientId; });
   const prisma = {
+    ...notificationClaims(key => rows.has(key)),
+    $transaction: async work => work(prisma),
+    client: { findUnique: async ({ where }) => bookings.find(row => row.clientId === where.id)?.client ?? null },
     clubNotificationSettings: { findUnique: async () => null },
     booking: { findUnique: async ({ where }) => bookings.find(row => row.id === where.id) || null,
       findMany: async query => {
       queries.push(query);
       const [legacy, standalone] = query.where.OR;
-      return bookings.filter(row => row.client.vkUserId !== null && row.status === query.where.status && row.attendanceStatus === query.where.attendanceStatus
+      return bookings.filter(row => (row.client.vkUserId !== null || row.client.telegramUserId) && row.status === query.where.status && row.attendanceStatus === query.where.attendanceStatus
         && (row.lesson
           ? row.lesson.status === legacy.lesson.is.status && inRange(row.lesson.startTime, legacy.lesson.is.startTime)
           : inRange(row.startTime, standalone.startTime)));
@@ -71,7 +76,7 @@ test('24-hour window includes both boundaries and excludes cancelled, completed 
   await h.service.tick(now);
   assert.equal(h.rows.size, 2);
   assert.deepEqual([...h.rows.keys()], [
-    `reminder24h:early:${at(-30).toISOString()}:42`, `reminder24h:late:${at(30).toISOString()}:42`,
+    `club|clientReminder24h|client|client-1|early:${at(-30).toISOString()}`, `club|clientReminder24h|client|client-1|late:${at(30).toISOString()}`,
   ]);
   assert.equal(h.queries[0].where.status, 'scheduled');
   const window = h.queries[0].where.OR[0].lesson.is.startTime;
@@ -152,7 +157,7 @@ test('one queue failure does not prevent the other client reminder and can be re
   const h = harness([booking(), booking({ id: 'booking-2' })]);
   const upsert = h.prisma.vkNotification.upsert;
   h.prisma.vkNotification.upsert = async args => {
-    if (args.create.key.includes(':booking-1:')) throw new Error('DB unavailable');
+    if (args.create.key.includes('|booking-1:')) throw new Error('DB unavailable');
     return upsert(args);
   };
   await assert.doesNotReject(h.service.tick(now));
@@ -189,10 +194,10 @@ test('overlapping checks do not start a second database scan', async () => {
 
 test('blocked VK delivery records a single attempt, logs a warning and sends the other reminder', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: +now });
-  const h = harness([booking(), booking({ id: 'booking-2', client: { firstName: 'Мария', name: '', vkUserId: 43n } })]);
+  const h = harness([booking(), booking({ id: 'booking-2', clientId: 'client-2', client: { firstName: 'Мария', name: '', vkUserId: 43n } })]);
   await h.service.tick(now);
   const warnings = [], sent = [];
-  const delivery = new VkNotifications({ clubNotificationSettings: h.prisma.clubNotificationSettings, booking: h.prisma.booking, vkNotification: {
+  const delivery = new VkNotifications({ client: h.prisma.client, clubNotificationSettings: h.prisma.clubNotificationSettings, booking: h.prisma.booking, vkNotification: {
     findMany: async () => [...h.rows.values()].filter(row => !row.sentAt && row.attemptCount === 0),
     updateMany: async ({ where }) => {
       const row = h.rows.get(where.id);
@@ -235,7 +240,7 @@ for (const kind of ['24h', '2h']) for (const change of ['cancelled', 'reschedule
     if (change === 'deleted') bookings.length = 0;
     if (change === 'settings-disabled') h.prisma.clubNotificationSettings.findUnique = async () => ({ clientReminder24h: false, clientReminder2h: false });
     const sent = [], warnings = [], updates = [];
-    const delivery = new VkNotifications({ clubNotificationSettings: h.prisma.clubNotificationSettings, booking: h.prisma.booking, vkNotification: {
+    const delivery = new VkNotifications({ client: h.prisma.client, clubNotificationSettings: h.prisma.clubNotificationSettings, booking: h.prisma.booking, vkNotification: {
       findMany: async () => [...h.rows.values()],
       deleteMany: async ({ where }) => { assert.equal(where.sentAt, null); h.rows.delete(where.id); },
       update: async args => updates.push(args),
@@ -272,7 +277,7 @@ for (const kind of ['24h', '2h']) {
     ]);
     await h.service.tick(now);
     assert.equal(h.rows.size, 2);
-    assert.ok([...h.rows.keys()].every(key => key.startsWith(`reminder${kind}:`)));
+    assert.ok([...h.rows.keys()].every(key => key.startsWith(`club|clientReminder${kind}|`)));
     assert.equal(+range.lte - +range.gte, 3600000);
     assert.equal((+range.gte + +range.lte) / 2 - +now, (kind === '24h' ? 24 : 2) * 3600000);
   });
@@ -291,7 +296,7 @@ test('24h and 2h reminders have independent durable keys for the same booking', 
   await h.service.tick(new Date(+start - 2 * 3600000));
   await new VkReminders(h.prisma).tick(new Date(+start - 2 * 3600000));
   assert.equal(h.rows.size, 2);
-  assert.deepEqual([...h.rows.keys()].map(key => key.split(':')[0]), ['reminder24h', 'reminder2h']);
+  assert.deepEqual([...h.rows.keys()].map(key => key.split('|')[1]), ['clientReminder24h', 'clientReminder2h']);
 });
 
 for (const kind of ['24h', '2h']) {
@@ -301,7 +306,7 @@ for (const kind of ['24h', '2h']) {
     const h = harness();
     await h.service.tick(checkTime);
     let sends = 0;
-    const prisma = { clubNotificationSettings: h.prisma.clubNotificationSettings, booking: h.prisma.booking, vkNotification: {
+    const prisma = { client: h.prisma.client, clubNotificationSettings: h.prisma.clubNotificationSettings, booking: h.prisma.booking, vkNotification: {
       findMany: async query => {
         assert.equal(query.where.OR[1].attemptCount, 0);
         return [...h.rows.values()].filter(row => !row.sentAt && row.attemptCount === 0);
@@ -311,6 +316,7 @@ for (const kind of ['24h', '2h']) {
         if (row.attemptCount !== 0) return { count: 0 };
         row.attemptCount++; return { count: 1 };
       },
+      update: async ({ where, data }) => Object.assign(h.rows.get(where.id), data),
     } };
     const worker = () => {
       const delivery = new VkNotifications(prisma);
@@ -325,7 +331,7 @@ for (const kind of ['24h', '2h']) {
     await new VkReminders(h.prisma).tick(checkTime);
     assert.equal(sends, 1);
     assert.equal(h.rows.size, 1);
-    assert.equal([...h.rows.values()][0].attemptCount, 1);
+    assert.equal([...h.rows.values()][0].attemptCount, 5);
     assert.equal([...h.rows.values()][0].sentAt, null);
   });
 }

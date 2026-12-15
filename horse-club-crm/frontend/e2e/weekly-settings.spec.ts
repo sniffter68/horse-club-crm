@@ -61,10 +61,11 @@ for (const width of [390, 1440]) test(`weekly schedule preserves holidays and sa
   await page.screenshot({ path: testInfo.outputPath(`weekly-schedule-${width}.png`), fullPage: true })
 })
 
-test('notification toggles reveal recipients, validate, and preserve false on save', async ({ page }, testInfo) => {
+for (const width of [390, 1440]) test(`notification matrix saves independent switches, time and channel at ${width}px`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 })
   await setup(page)
-  let saved = { clientReminder24h: true, clientReminder2h: false, trainerNewBooking: true, trainerCancellation: true,
-    adminDigest: false, adminDigestTime: '20:00', adminRecipientIds: [] as string[] }
+  let saved = { eventRules: { clientReminder24h: { enabled: true, channel: 'VK' }, adminDigest: { enabled: false, channel: 'VK' },
+    adminVet: { enabled: false, channel: 'VK' } }, leadCrmAlert: true, adminDigestTime: '20:00', vetReminderTime: '09:00', adminRecipientIds: [] as string[] }
   await page.route('**/api/settings/notifications', async route => {
     if (route.request().method() === 'PATCH') saved = { ...saved, ...route.request().postDataJSON() as typeof saved }
     await route.fulfill({ json: saved })
@@ -76,14 +77,22 @@ test('notification toggles reveal recipients, validate, and preserve false on sa
   await expect(page.getByLabel('Время отправки', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Выберите хотя бы одного администратора', { exact: true })).toBeVisible()
-  await page.getByLabel('Получатели сводки', { exact: true }).click()
+  await page.getByLabel('Получатели сводки и ветеринарных напоминаний', { exact: true }).click()
   await page.getByTitle('admin@example.com', { exact: true }).click()
   await page.keyboard.press('Escape')
+  await page.getByRole('switch', { name: 'Ветеринарное напоминание', exact: true }).click()
+  const channel = page.getByRole('combobox', { name: 'Основной канал: Ветеринарное напоминание', exact: true })
+  await channel.press('ArrowDown')
+  await page.getByRole('option', { name: 'Telegram', exact: true }).click()
+  await page.getByRole('switch', { name: 'Оповещение о заявке в CRM', exact: true }).click()
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Настройки уведомлений сохранены', { exact: true })).toBeVisible()
-  expect(saved.clientReminder24h).toBe(false)
-  expect(saved.adminDigest).toBe(true)
+  expect(saved.eventRules.clientReminder24h).toEqual({ enabled: false, channel: 'VK' })
+  expect(saved.eventRules.adminDigest).toEqual({ enabled: true, channel: 'VK' })
+  expect(saved.eventRules.adminVet).toEqual({ enabled: true, channel: 'TELEGRAM' })
+  expect(saved.leadCrmAlert).toBe(false)
   expect(saved.adminRecipientIds).toHaveLength(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   await page.screenshot({ path: testInfo.outputPath('club-notifications.png'), fullPage: true })
 })
 

@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 require('reflect-metadata');
@@ -27,7 +28,7 @@ function harness({ existing = false, collision, failLeadUpdate = false, missingS
     transactionCount++;
     assert.equal(options.isolationLevel, Prisma.TransactionIsolationLevel.Serializable);
     const draft = structuredClone(state);
-    const tx = { clubNotificationSettings: { findUnique: async () => null },
+    const tx = { ...notificationClaims(key => draft.notifications.some(row => row.key === key)), clubNotificationSettings: { findUnique: async () => null },
       $queryRaw: async () => [],
       leadRequest: {
         findUnique: async () => draft.lead,

@@ -6,6 +6,7 @@ const requireBackend = createRequire(`${process.cwd()}/package.json`);
 const { PrismaClient } = requireBackend('@prisma/client');
 const { administrativeRoles } = requireBackend('./dist/auth/administrative-role');
 const { createAuthOptions } = requireBackend('./dist/auth/auth.config');
+const { notificationEvents, isNotificationRule } = requireBackend('./dist/settings/notification-rules');
 async function check() {
   const base = process.env.DEPLOY_API_URL || 'http://127.0.0.1:3000/api';
   const health = await fetch(`${base}/health`, { signal: AbortSignal.timeout(10000) });
@@ -27,6 +28,22 @@ async function check() {
     const body = await response.json();
     if (typeof body.configured !== 'boolean' || typeof body.callbackUrl !== 'string') throw new Error('Unexpected VK settings response');
     console.log(`Health HTTP 200; authenticated GET /settings/vk HTTP 200 (${user.role}); VK settings table readable.`);
+    const [notificationSettings, schedule] = await Promise.all([
+      prisma.clubNotificationSettings.findUnique({ where: { id: 1 }, select: { eventRules: true } }),
+      prisma.clubModuleSettings.findUnique({ where: { module: 'SCHEDULE' }, select: { isEnabled: true } }),
+    ]);
+    if (!notificationSettings || schedule?.isEnabled === false) {
+      console.log('Notification settings schema readable; HTTP check skipped because settings are uninitialized or Schedule is disabled.');
+      return;
+    }
+    const notifications = await fetch(`${base}/settings/notifications`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000),
+    });
+    if (notifications.status !== 200) throw new Error(`Authenticated notification settings HTTP ${notifications.status}`);
+    const matrix = await notifications.json();
+    if (typeof matrix.leadCrmAlert !== 'boolean' || !notificationEvents.every(event => isNotificationRule(matrix.eventRules?.[event])))
+      throw new Error('Unexpected notification settings response');
+    console.log(`Authenticated GET /settings/notifications HTTP 200; validated ${notificationEvents.length} event rules.`);
   } finally { await prisma.$disconnect(); }
 }
 check().catch(error => { console.error(error.message); process.exitCode = 1; });

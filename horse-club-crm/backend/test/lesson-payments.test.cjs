@@ -1,3 +1,4 @@
+const { silentNotificationSettings } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 require('reflect-metadata');
@@ -19,7 +20,7 @@ function harness({ enabled = true, failLedger = false, role = 'ADMIN', cost = 15
       // Keep real Decimal values and isolate every mutable row until commit.
       const draft = { ...state, lesson: state.lesson && { ...state.lesson, bookings: state.lesson.bookings.map(b => ({ ...b })) }, payments: [...state.payments], ledger: [...state.ledger] };
       const details = () => ({ ...draft.lesson, bookings: draft.lesson.bookings.map(b => ({ ...b, payments: draft.payments.filter(p => p.bookingId === b.id && p.status === 'PAID') })) });
-      const tx = {
+      const tx = { ...silentNotificationSettings,
         $queryRaw: async (sql, at) => { if (sql.join('').includes('assert_financial_period_open')) periodChecks.push(at); return []; },
         cashAuditLog: { create: async ({ data }) => data },
         user: { findMany: async () => [] },
@@ -69,7 +70,7 @@ for (const paymentMethod of ['CASH', 'CARD']) test(`replacement before ${payment
   assert.equal(h.state().payments[0].method, paymentMethod);
   assert.equal(h.state().payments[0].bookingId, moved.bookings[0].id);
   const { TrainerPayoutService } = require('../dist/staff/trainer-payout.service');
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     payrollCalculation: { findFirst: async () => null }, trainerPayout: { findMany: async () => [] },
     lesson: { findMany: async ({ where }) => {
       return where.trainerId === h.state().lesson.trainerId ? [{ ...h.state().lesson, service: { name: 'Урок', price: decimal(1500) } }] : [];

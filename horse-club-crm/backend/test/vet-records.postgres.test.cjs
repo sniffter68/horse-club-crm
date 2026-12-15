@@ -8,11 +8,11 @@ const { VetCalendarService } = require('../dist/boarding/vet-calendar.service');
 const { HorseHealthLogsService } = require('../dist/horse-health-logs/horse-health-logs.service');
 const { BookingRulesService } = require('../dist/bookings/booking-rules.service');
 const { NotificationDigestService } = require('../dist/settings/notification-digest.service');
-const { vetReminderPending } = require('../dist/boarding/vet-dates');
+const { clubNotificationPending } = require('../dist/settings/club-notifications');
 const { seedVet } = require('../prisma/seed-vet.cjs');
 const { DateTime } = require('luxon');
 
-test('PostgreSQL vet catalog seed preserves club settings, active pauses block booking and both queues deduplicate reminders', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
+test('PostgreSQL vet settings, active pauses and independent reminders with one preferred delivery', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
   const url = new URL(process.env.DATABASE_URL);
   assert.ok(['localhost', '127.0.0.1'].includes(url.hostname) && url.pathname.startsWith('/horse_os_triad_check_'));
   const p = new PrismaClient();
@@ -40,8 +40,9 @@ test('PostgreSQL vet catalog seed preserves club settings, active pauses block b
     const horse = await p.horse.create({ data: { name: 'Паузa' } });
     const trainer = await p.trainer.create({ data: { name: 'Тренер' } });
     const client = await p.client.create({ data: { name: 'Клиент' } });
-    await p.clubNotificationSettings.upsert({ where: { id: 1 }, create: { adminDigest: true, adminRecipientIds: [author], adminDigestTime: '00:00' },
-      update: { adminDigest: true, adminRecipientIds: [author], adminDigestTime: '00:00' } });
+    const notificationSettings = { adminDigest: false, adminRecipientIds: [author], vetReminderTime: '00:00',
+      eventRules: { adminVet: { enabled: true, channel: 'VK' } } };
+    await p.clubNotificationSettings.upsert({ where: { id: 1 }, create: notificationSettings, update: notificationSettings });
     const service = new VetRecordService(p);
     const record = await service.create({ horseId: horse.id, procedureId: procedure.id, medicationId: medication.id,
       performedAt: performed.toISO(), nextDueAt: now.startOf('day').toISO(), passportEntry: true }, author);
@@ -63,11 +64,14 @@ test('PostgreSQL vet catalog seed preserves club settings, active pauses block b
     const notifications = new NotificationDigestService(p);
     await notifications.vetReminders(now.toJSDate());
     await notifications.vetReminders(now.toJSDate());
-    const where = { key: { startsWith: `admin:digest:vet:${record.id}:` } };
-    assert.equal(await p.telegramNotification.count({ where }), 1);
+    const where = { key: { startsWith: `club|adminVet|admin|${author}|admin:digest:vet:${record.id}:` } };
+    assert.equal(await p.telegramNotification.count({ where }), 0);
     assert.equal(await p.vkNotification.count({ where }), 1);
-    const queued = await p.telegramNotification.findFirstOrThrow({ where });
-    assert.equal(await vetReminderPending(p, queued.key), true);
+    const queued = await p.vkNotification.findFirstOrThrow({ where });
+    await p.clubNotificationSettings.update({ where: { id: 1 }, data: { eventRules: { adminVet: { enabled: true, channel: 'TELEGRAM' } } } });
+    await notifications.vetReminders(now.toJSDate());
+    assert.equal(await p.telegramNotification.count({ where }), 0);
+    assert.equal(await clubNotificationPending(p, queued.key, 'VK', queued.peerId), true);
     const appointment = await p.vetEvent.findUniqueOrThrow({ where: { predecessorId: record.id } });
     const calendar = new VetCalendarService(p);
     await assert.rejects(calendar.complete(appointment.id, { performedBy: 'Ветеринар' }, author, false), error => error.getStatus() === 403);
@@ -75,7 +79,7 @@ test('PostgreSQL vet catalog seed preserves club settings, active pauses block b
     const repeat = await service.find(appointment.id);
     assert.equal(repeat.procedureId, procedure.id);
     assert.equal(+repeat.workPauseUntil, +DateTime.fromJSDate(repeat.performedAt, { zone: 'Europe/Moscow' }).plus({ days: 2 }));
-    assert.equal(await vetReminderPending(p, queued.key), false);
+    assert.equal(await clubNotificationPending(p, queued.key, 'VK', queued.peerId), false);
   } finally { await p.$disconnect(); }
 });
 

@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { reminderKey, reminderKind } from './vk-reminder-key';
 import { reminderKeyboard } from './vk-booking-response';
 import { vetReminderPending, vetReminderPrefix } from '../boarding/vet-dates';
+import { clubNotificationPending, clubReminderBooking, isClubNotification } from '../settings/club-notifications';
+import { notificationRule } from '../settings/notification-rules';
 
 const MAX_ATTEMPTS = 5;
 const FATAL_VK_ERROR_CODES = new Set([900, 901, 902]);
@@ -62,7 +64,7 @@ export class VkNotifications implements OnModuleInit, OnModuleDestroy {
   private async discardStaleReminder(row: { id: string; key: string; peerId: bigint }): Promise<boolean> {
     if (row.key.startsWith(vetReminderPrefix)) {
       const settings = await this.prisma.clubNotificationSettings.findUnique({ where: { id: 1 } });
-      if (settings?.adminDigest && await this.prisma.user.findFirst({
+      if (settings && notificationRule(settings, 'adminVet').enabled && await this.prisma.user.findFirst({
         where: { vkUserId: row.peerId, id: { in: settings.adminRecipientIds }, role: { in: administrativeRoles },
           crmAccess: true, NOT: { staffProfile: { isActive: false } } }, select: { id: true },
       }) && await vetReminderPending(this.prisma, row.key)) return false;
@@ -97,20 +99,29 @@ export class VkNotifications implements OnModuleInit, OnModuleDestroy {
         ],
       }, orderBy: { createdAt: 'asc' }, take: 20 });
       for (const row of rows) {
-        const isReminder = reminderKind(row.key) !== undefined;
+        const club = isClubNotification(row.key);
+        const isLegacyReminder = reminderKind(row.key) !== undefined;
+        const bookingId = clubReminderBooking(row.key) ?? (isLegacyReminder ? row.key.split(':')[1] : undefined);
+        let claimed = false;
         try {
+          if (club && !await clubNotificationPending(this.prisma, row.key, 'VK', row.peerId)) {
+            await this.prisma.vkNotification.deleteMany({ where: { id: row.id, sentAt: null } });
+            if (bookingId) this.logger.warn({ event: 'vk_reminder_discarded', notificationId: row.id, key: row.key });
+            continue;
+          }
           if (await this.discardStaleReminder(row)) continue;
-          if (isReminder) {
+          if (club || isLegacyReminder) {
             // Persist the attempt before contacting VK. Atomic claim prevents duplicate
             // attempts across workers and restarts, including blocked private messages.
-            const claimed = await this.prisma.vkNotification.updateMany({
-              where: { id: row.id, sentAt: null, attemptCount: 0 },
-              data: { attemptCount: { increment: 1 } },
+            const result = await this.prisma.vkNotification.updateMany({
+              where: { id: row.id, sentAt: null, attemptCount: club ? row.attemptCount : 0 },
+              data: { attemptCount: { increment: 1 }, ...(club ? { nextAttemptAt: new Date(Date.now() + 60_000) } : {}) },
             });
-            if (claimed.count === 0) continue;
+            if (result.count === 0) continue;
+            claimed = true;
           }
           await this.vk.api.messages.send({ peer_id: Number(row.peerId), message: row.message,
-            ...(isReminder ? { keyboard: reminderKeyboard(row.key.split(':')[1]) } : {}),
+            ...(bookingId ? { keyboard: reminderKeyboard(bookingId) } : {}),
             random_id: createHash('sha256').update(row.id).digest().readInt32BE(0) || 1 });
           await this.prisma.vkNotification.update({ where: { id: row.id }, data: { sentAt: new Date() } });
           this.logger.log({ event: 'vk_notification_sent', notificationId: row.id, key: row.key, peerId: String(row.peerId) });
@@ -119,14 +130,14 @@ export class VkNotifications implements OnModuleInit, OnModuleDestroy {
             && typeof error.code === 'number' ? error.code : undefined;
           const fatal = errorCode !== undefined && FATAL_VK_ERROR_CODES.has(errorCode);
           const attemptCount = row.attemptCount + 1;
-          const retryStopped = fatal || isReminder || attemptCount >= MAX_ATTEMPTS;
+          const retryStopped = fatal || isLegacyReminder || attemptCount >= MAX_ATTEMPTS;
           // Failed recipients must not occupy every slot in the next batch.
           const delay = Math.min(3600000, 10000 * 2 ** Math.min(row.attemptCount, 9));
           try {
-            if (!isReminder || fatal) {
+            if (!isLegacyReminder || fatal) {
               await this.prisma.vkNotification.update({ where: { id: row.id }, data: {
                 // MAX_ATTEMPTS is the persisted terminal state; sentAt stays null.
-                attemptCount: fatal ? MAX_ATTEMPTS : { increment: 1 },
+                ...(fatal ? { attemptCount: MAX_ATTEMPTS } : claimed ? {} : { attemptCount: { increment: 1 } }),
                 ...(!retryStopped ? { nextAttemptAt: new Date(Date.now() + delay) } : {}),
               } });
             }

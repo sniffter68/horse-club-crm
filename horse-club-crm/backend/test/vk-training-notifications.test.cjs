@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 require('reflect-metadata');
@@ -7,15 +8,16 @@ const { VkNotifications } = require('../dist/vk-bot/vk-delivery.module');
 
 const training = () => ({
   startTime: new Date('2026-10-17T08:00:00Z'), endTime: new Date('2026-10-17T09:00:00Z'),
-  trainer: { name: 'Анна Сергеевна', vkId: 77n }, trainingType: 'Индивидуальное занятие', notes: 'Первое занятие',
+  trainer: { id: 'trainer', name: 'Анна Сергеевна', vkId: 77n }, trainingType: 'Индивидуальное занятие', notes: 'Первое занятие',
   participants: [
-    { client: { name: 'Иван', phone: '+79991234567', vkUserId: 42n }, horse: { name: 'Гранит' } },
-    { client: { name: 'Мария', phone: '+79997654321', vkUserId: 43n }, horse: { name: 'Искра' } },
+    { client: { id: String(42n), name: 'Иван', phone: '+79991234567', vkUserId: 42n }, horse: { name: 'Гранит' } },
+    { client: { id: String(43n), name: 'Мария', phone: '+79997654321', vkUserId: 43n }, horse: { name: 'Искра' } },
   ],
 });
 function queue() {
   const rows = new Map();
-  return { rows, tx: { clubSchedule: { findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [] }) }, clubNotificationSettings: { findUnique: async () => null }, vkNotification: { upsert: async ({ create }) => {
+  return { rows, tx: { ...notificationClaims(key => rows.has(key)), trainer: { findUnique: async () => ({ id: 'trainer', isActive: true, vkId: 77n }) },
+    client: { findUnique: async ({ where }) => ({ vkUserId: BigInt(where.id) }) }, clubSchedule: { findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [] }) }, clubNotificationSettings: { findUnique: async () => null }, vkNotification: { upsert: async ({ create }) => {
     if (!rows.has(create.key)) rows.set(create.key, create);
   } } } };
 }
@@ -47,7 +49,7 @@ test('disabled trainer notification keeps private client confirmations', async (
   tx.clubNotificationSettings.findUnique = async () => ({ trainerNewBooking: false });
   await queueTrainingConfirmation(tx, 'lesson:1:created', training());
   assert.equal(rows.size, 2);
-  assert.ok([...rows.values()].every(row => row.key.includes(':client:')));
+  assert.ok([...rows.values()].every(row => row.key.includes('|client|')));
 });
 
 test('notification time uses CLUB_TIME_ZONE across midnight', async () => {
@@ -69,6 +71,7 @@ test('missing VK IDs skip recipients, while missing phone, horse and notes have 
   const { tx, rows } = queue();
   const value = training();
   value.trainer.vkId = null;
+  tx.trainer.findUnique = async () => ({ ...value.trainer, isActive: true });
   value.participants[1].client.vkUserId = null;
   await queueTrainingConfirmation(tx, 'one', value);
   assert.deepEqual([...rows.values()].map(row => row.peerId), [42n]);
@@ -108,7 +111,8 @@ test('VK 901 is logged with recipient and code, stops retries, and another recip
   const value = training(); value.participants.length = 1;
   await queueTrainingConfirmation(tx, 'lesson:1:created', value);
   const logs = [], sent = [], updates = [];
-  const delivery = new VkNotifications({ vkNotification: {
+  const delivery = new VkNotifications({ ...tx, vkNotification: {
+    updateMany: async () => ({ count: 1 }),
     findMany: async () => [...rows.values()].map(row => ({ ...row, id: row.key, attemptCount: 0 })),
     update: async args => updates.push(args),
   } });
@@ -122,5 +126,5 @@ test('VK 901 is logged with recipient and code, stops retries, and another recip
   assert.ok(updates.some(row => row.data.attemptCount === 5 && !('nextAttemptAt' in row.data)));
   assert.ok(updates.some(row => row.data.sentAt instanceof Date));
   assert.ok(logs.some(entry => entry.message === 'Не удалось отправить VK-уведомление для userId: 77'
-    && entry.errorCode === 901 && entry.notificationId === 'lesson:1:created:trainer:77'));
+    && entry.errorCode === 901 && entry.notificationId === 'club|trainerNewBooking|trainer|trainer|lesson:1:created'));
 });

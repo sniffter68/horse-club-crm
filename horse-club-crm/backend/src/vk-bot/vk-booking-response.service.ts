@@ -1,9 +1,8 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { DateTime } from 'luxon';
 import { PrismaService } from '../prisma/prisma.service';
 import { isSerializationFailure } from '../common/serialization-failure';
-import { queueVkAdministratorNotification } from './vk-delivery.module';
+import { bookingNotificationTime, queueBookingChange } from '../bookings/booking-notifications';
 import type { BookingResponse } from './vk-booking-response';
 
 export const bookingResponseText = {
@@ -42,9 +41,8 @@ export class VkBookingResponseService {
           if (cancel) {
             // An administrator applies the existing cancellation/refund policy.
             // Never bypass membership charges or cancel all riders in a group lesson.
-            const recipients = await queueVkAdministratorNotification(tx, `booking-cancel-request:${booking.id}:${start.toISOString()}`,
-              `⚠️ Клиент ${booking.client.name} запросил отмену записи #${booking.id} на ${DateTime.fromJSDate(start, { zone: 'Europe/Moscow' }).toFormat('dd.MM.yyyy HH:mm')} через бота! Подтвердите отмену в CRM, чтобы освободить слот.`);
-            if (!recipients) throw new ServiceUnavailableException('Не удалось передать запрос: администратор VK не настроен. Позвоните +7 (915) 672-00-30.');
+            await queueBookingChange(tx, { event: 'requestCancellation', reference: `${booking.id}:${start.toISOString()}`, trainerId: booking.trainerId,
+              message: `Клиент ${booking.client.name} запросил отмену записи #${booking.id} на ${bookingNotificationTime(start)}. Подтвердите отмену в CRM.` });
           }
           return cancel ? bookingResponseText.cancellationRequested : bookingResponseText.confirmed;
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

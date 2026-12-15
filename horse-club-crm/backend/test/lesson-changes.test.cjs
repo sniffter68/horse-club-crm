@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 require('reflect-metadata');
@@ -39,12 +40,14 @@ function harness() {
   let policy = { lessonCreateOwn: true, lessonCreateAny: false, horseReplaceOwn: true, horseReplaceAny: false };
   let conflict, refunds = 0, paid = false, level = 'FULL', auditFailure = false;
   const calls = [], messages = [], audits = [], changes = [];
-  const tx = {
+  const tx = { ...notificationClaims(key => messages.some(row => row.key === key)),
+    clubNotificationSettings: { findUnique: async () => null },
+    trainer: { findUnique: async () => null },
     clubModuleSettings: { findUnique: async () => null },
     roleModulePermission: { findUnique: async () => ({ accessLevel: level }) },
     roleAccess: { findUnique: async () => policy },
     clubSchedule: { findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [] }) },
-    user: { findMany: async () => [{ telegramUserId: 'admin' }] },
+    user: { findMany: async () => [{ id: 'manager', telegramUserId: 'admin' }] },
     horse: { findUnique: async () => ({ name: 'Гром', maxDailyMinutes: 180, healthStatus: 'HEALTHY' }) },
     lesson: {
       findUnique: async () => lesson, findUniqueOrThrow: async () => lesson,
@@ -96,7 +99,7 @@ test('staff move preserves 45 minutes, membership/debit/payment and synchronizes
   assert.equal(h.calls[0].excludeLessonId, 'lesson');
   assert.equal(h.calls[0].arenaId, 'arena');
   assert.ok(h.messages.some(m => /Ранее:/.test(m.message) && /12:00/.test(m.message)));
-  assert.ok(h.messages.some(m => m.key.startsWith('admin:reschedule:')));
+  assert.ok(h.messages.some(m => m.key.startsWith('club|adminReschedule|admin|')));
 });
 
 for (const conflict of ['Лошадь занята', 'Тренер занят', 'Манеж переполнен', 'Лошади требуется отдых', 'Превышен лимит минут'])
@@ -136,7 +139,7 @@ test('scheduled cancellation requires a reason, returns the debited visit and se
   await cancel('Болезнь клиента');
   assert.equal(h.refunds, 1); assert.equal(h.lesson.status, 'CANCELLED');
   assert.equal(h.lesson.bookings[0].status, 'cancelled_club');
-  assert.ok(h.messages.some(m => m.key.startsWith('client:') && /Болезнь клиента/.test(m.message)));
+  assert.ok(h.messages.some(m => m.key.startsWith('club|clientCancellation|client|') && /Болезнь клиента/.test(m.message)));
 });
 
 test('audit failure rolls back time, confirmation and notification changes', async () => {
@@ -207,6 +210,6 @@ test('standalone client transfer keeps payment/membership and queues deliverable
   assert.equal(+row.endTime - +row.startTime, 45 * 60000);
   assert.equal(row.membershipId, 'membership'); assert.equal(row.isPaid, true); assert.equal(row.clientConfirmed, false);
   assert.ok(h.calls.some(call => call.excludeBookingId === 'booking'));
-  assert.ok(h.messages.some(m => m.key.startsWith('client:client:reschedule:')));
-  assert.ok(h.messages.some(m => m.key.startsWith('admin:client:reschedule:')));
+  assert.ok(h.messages.some(m => m.key.startsWith('club|clientReschedule|client|client|')));
+  assert.ok(h.messages.some(m => m.key.startsWith('club|adminReschedule|admin|')));
 });

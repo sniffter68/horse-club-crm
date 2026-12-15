@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { before, after, beforeEach, test } = require('node:test');
 require('reflect-metadata');
@@ -19,6 +20,8 @@ const clientId = '33333333-3333-4333-8333-333333333333';
 let clients, leads, notifications, app, queueFails, browserEvents;
 const originalPeer = process.env.VK_ADMIN_PEER_ID;
 const prisma = {
+  ...notificationClaims(key => notifications.some(row => row.key === key)),
+  clubNotificationSettings: { findUnique: async () => null },
   vkNotification: { upsert: async ({ create }) => {
     if (queueFails) throw new Error('Queue unavailable');
     if (!notifications.some(row => row.key === create.key)) notifications.push(create);
@@ -73,10 +76,19 @@ test('browser event is published once after saving, even if VK is unavailable', 
     serviceName: 'Конкур', createdAt: leads[0].createdAt.toISOString() });
 });
 
-test('invalid leads and VK leads do not publish a site browser event', async () => {
+test('disabling CRM alerts leaves external delivery enabled', async t => {
+  process.env.VK_ADMIN_PEER_ID = '2000000001';
+  t.mock.method(prisma.clubNotificationSettings, 'findUnique', async () => ({ leadCrmAlert: false }));
+  await request(app.getHttpServer()).post('/api/leads').send(lead).expect(201);
+  assert.equal(leads.length, 1);
+  assert.equal(browserEvents.length, 0);
+  assert.equal(notifications.length, 1);
+});
+
+test('invalid leads stay silent and VK leads also publish a browser event', async () => {
   await request(app.getHttpServer()).post('/api/leads').send({ ...lead, phone: 'invalid' }).expect(400);
   await new LeadsService(prisma, undefined, { publish: payload => browserEvents.push(payload) }).create(lead, 'VK');
-  assert.equal(browserEvents.length, 0);
+  assert.equal(browserEvents.length, 1);
 });
 
 test('public valid lead creates a pending request without creating a client', async () => {
@@ -103,7 +115,8 @@ test('landing DTO saves direction and notes and queues exactly one site card onl
   assert.equal(notifications[0].peerId, 2000000001n);
   assert.equal(notifications[0].message, '🔔 Новая заявка с сайта!\n• Имя: Анна\n• Телефон: +79991234567\n• Направление: Конкур\n• Источник: Лендинг');
 
-  const delivery = new VkNotifications({ vkNotification: {
+  const delivery = new VkNotifications({ clubNotificationSettings: prisma.clubNotificationSettings, vkNotification: {
+    updateMany: async () => ({ count: 1 }),
     findMany: async () => notifications.map(row => ({ ...row, id: row.key, attemptCount: 0 })),
     update: async () => {},
   } });
@@ -282,7 +295,8 @@ test('a browser lead is delivered to the admin conversation and marked sent only
   await request(app.getHttpServer()).post('/api/leads').send(landingPayload).expect(201);
   const sent = [], updates = [], logs = [];
   const row = { ...notifications[0], id: 'notification-id', attemptCount: 0, sentAt: null };
-  const delivery = new VkNotifications({ vkNotification: {
+  const delivery = new VkNotifications({ clubNotificationSettings: prisma.clubNotificationSettings, vkNotification: {
+    updateMany: async () => ({ count: 1 }),
     findMany: async () => row.sentAt ? [] : [row],
     update: async ({ data }) => { updates.push(data); Object.assign(row, data); },
   } });
@@ -310,7 +324,7 @@ for (const peer of [undefined, '', 'invalid', '0', '-1', '9007199254740992']) {
     await service.create(lead);
     assert.equal(leads.length, 1);
     assert.equal(notifications.length, 0);
-    assert.equal(warnings[0].event, 'lead_vk_notification_skipped');
+    assert.equal(warnings[0].event, 'lead_notification_skipped');
     assert.equal(warnings[0].leadId, leadId);
     process.env.VK_ADMIN_PEER_ID = '2000000001';
     await service.create({ ...lead, firstName: 'Другое имя', direction: 'Не из сохранённой заявки' });
@@ -347,7 +361,7 @@ test('a queue insertion failure logs the affected lead without failing its creat
   await service.create(lead);
   assert.equal(leads.length, 1);
   assert.equal(notifications.length, 0);
-  assert.equal(errors[0].event, 'lead_vk_notification_queue_failed');
+  assert.equal(errors[0].event, 'lead_notification_queue_failed');
   assert.equal(errors[0].leadId, leadId);
 });
 

@@ -1,3 +1,4 @@
+const { notificationClaims } = require('./club-notification-fixtures.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createHmac } = require('node:crypto');
@@ -31,15 +32,15 @@ function signed() {
   return p.toString();
 }
 function fixture({ debit = true, group = false, legacy = false } = {}) {
-  let row = { id, lessonId: other, clientId, status: 'scheduled', clientConfirmed: false, clientCancellationRequested: false,
+  let row = { id, client: { id: clientId, name: 'Client', telegramUserId: '123' }, lessonId: other, clientId, status: 'scheduled', clientConfirmed: false, clientCancellationRequested: false,
     startTime: new Date(Date.now() + 86400000), endTime: new Date(Date.now() + 90000000), membershipId: id,
     membership: { clientId }, horse: { name: 'Гром' }, trainer: { name: 'Тренер' }, lesson: { status: 'SCHEDULED', deletedAt: null, startTime: new Date(Date.now() + 86400000), service: { title: 'Тренировка' } } };
   let balance = 4, refunded = false, lessonCancelled = false;
   const audit = [], notifications = [];
   let linked = true;
-  const tx = {
+  const tx = { ...notificationClaims(key => notifications.some(row => row.key === key)), clubNotificationSettings: { findUnique: async () => null },
     $queryRaw: async () => [],
-    user: { findUnique: async () => null, findFirst: async () => null, findMany: async () => [{ telegramUserId: '789' }] },
+    user: { findUnique: async () => null, findFirst: async () => null, findMany: async () => [{ id: 'admin', telegramUserId: '789' }] },
     client: { findUnique: async () => linked ? { id: clientId, name: 'Анна Всадник', telegramUserId: '123', deletedAt: null } : null,
       findFirst: async ({ where }) => linked && (where.id === clientId || where.OR?.some(x => x.telegramUserId === '123')) ? { id: clientId, name: 'Анна Всадник' } : null },
     clubModuleSettings: { findUnique: async () => null },
@@ -128,7 +129,7 @@ test('TMA rechecks real resource rules inside Serializable; a stale slot cannot 
   const start = DateTime.now().setZone('Europe/Moscow').plus({ days: 2 }).set({ hour: 12, minute: 0, second: 0, millisecond: 0 });
   const reservations = [], locks = [], audit = [];
   const horse = { id, name: 'Гром', status: 'active', healthStatus: 'HEALTHY', maxRiderWeight: 85, maxDailyWorkloadMinutes: 120, requiredRestMinutes: 45 };
-  const tx = { $queryRaw: async sql => { locks.push(sql.text); return []; },
+  const tx = { clubNotificationSettings: { findUnique: async () => null }, $queryRaw: async sql => { locks.push(sql.text); return []; },
     user: { findMany: async () => [] }, workShift: { findMany: async () => [] },
     client: { findUnique: async ({ where }) => where.phone ? null : { id: clientId, deletedAt: null },
       findMany: async () => [{ id: clientId, weightKg: null }, { id: other, weightKg: null }], update: async () => ({}) },

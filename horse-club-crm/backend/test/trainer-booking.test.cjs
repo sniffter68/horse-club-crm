@@ -1,3 +1,4 @@
+const { silentNotificationSettings } = require('./club-notification-fixtures.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 require('reflect-metadata');
@@ -20,7 +21,7 @@ function setup() {
   let policy = { lessonCreateOwn: true, lessonCreateAny: false };
   let membership = { id: id(5), clientId: id(4), status: 'active', type: 'fixed_lessons', serviceId: id(3), remainedLessons: 2, validFrom: new Date('2026-11-01'), validUntil: new Date('2026-12-01') };
   let shared = false, failAudit = false;
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     roleAccess: { findUnique: async () => policy },
     service: { findUnique: async () => ({ durationMinutes: 60, price: 1500, name: 'Тренировка', title: 'Тренировка', maxCapacity: 4, allowMembership: true }) },
     clubSchedule: { findUnique: async () => ({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [] }) },

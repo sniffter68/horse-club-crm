@@ -1,7 +1,8 @@
+import { bookingNotificationTime, queueBookingChange } from '../bookings/booking-notifications';
+import { telegramCancellation } from '../modules/telegram-bot/telegram-cancellation';
 import { isAdministrativeRole } from '../auth/administrative-role';
 import { scheduleForDay } from '../settings/club-schedule';
 import { assertTrainerUnlocked } from './trainer-lock';
-import { telegramCancellation } from '../modules/telegram-bot/telegram-cancellation';
 import { DateTime } from 'luxon';
 import type { TrainerTmaRescheduleDto, TrainerTmaRescheduleQuery } from '../modules/telegram-bot/trainer-tma.dto';
 import type { TrainerStatusDto } from '../workspace/workspace.dto';
@@ -14,9 +15,7 @@ import { money, paymentStatus, postLessonReceipt } from './lesson-finance';
 import { isSerializationFailure } from '../common/serialization-failure';
 import { BookingRulesService } from '../bookings/booking-rules.service';
 import { randomUUID } from 'node:crypto';
-import { queueVkNotification } from '../vk-bot/vk-delivery.module';
 import { queueTrainingConfirmation } from '../vk-bot/vk-training-notifications';
-import { queueTelegram, queueTelegramAdmins } from '../modules/telegram-bot/telegram-delivery';
 import { defaultModuleAccess } from '../settings/module-access.service';
 import { RoleAccessService } from '../auth/role-access.service';
 import { assertHorseReplacement } from '../auth/role-access';
@@ -344,9 +343,7 @@ export class LessonsService {
         ...(+lesson.startTime !== +start ? { clientConfirmed: false, clientCancellationRequested: false } : {}) } });
       const updated = await tx.lesson.update({ where: { id: lessonId }, data: { startTime: start, endTime: end, ...(trainerId ? { trainerId } : {}), ...(arenaId ? { arenaId } : {}) }, ...lessonDetails });
       if (trainerId && trainerId !== lesson.trainerId || arenaId && arenaId !== lesson.arenaId || lesson.startTime.getTime() !== start.getTime() || lesson.endTime.getTime() !== end.getTime()) {
-        await this.notifyLesson(tx, updated, `rescheduled:${eventId}`, 'Тренировка перенесена', undefined, lesson.startTime);
-        const format = (date: Date) => DateTime.fromJSDate(date, { zone: 'Europe/Moscow' }).toFormat('dd.MM.yyyy HH:mm');
-        await queueTelegramAdmins(tx, `admin:reschedule:${eventId}`, `Тренировка перенесена: ${format(lesson.startTime)} → ${format(start)} (Москва)\n${options?.reason ?? ''}`);
+        await this.notifyLessonChange(tx, updated, 'reschedule', eventId, lesson.startTime, lesson.trainerId);
         if (actor) await tx.cashAuditLog.create({ data: { requestId: eventId, action: 'LESSON_RESCHEDULED', actorId: actor.id, actorName: actor.email,
           details: { lessonId, startTime, previousStart: lesson.startTime.toISOString(), previousTrainerId: lesson.trainerId,
             trainerId: updated.trainerId, horseId: options?.horseId ?? null, reason: options?.reason ?? null } } });
@@ -525,7 +522,10 @@ export class LessonsService {
         ...lessonDetails,
       });
       await this.recordPrepayment(tx, created, clientIds[0], prepayment, dto.prepaymentMethod, actor);
-      await this.notifyLesson(tx, created, 'created', trainerId ? 'Запись на тренировку подтверждена' : 'Запись подтверждена');
+      await queueTrainingConfirmation(tx, `lesson:${created.id}:created`, {
+        startTime: created.startTime, endTime: created.endTime, trainer: created.trainer,
+        trainingType: service.title || service.name, participants: created.bookings ?? [],
+      });
       if (actor) await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: actor.role === 'TRAINER' ? 'LESSON_CREATED_BY_TRAINER' : 'LESSON_CREATED', actorId: actor.id, actorName: actor.email, details: { lessonId: created.id, trainerId: created.trainerId } } });
       return created;
     };
@@ -926,8 +926,8 @@ export class LessonsService {
           ...(newStatus === 'CANCELLED' ? { cancelledAt: new Date(), deletedAt: new Date(), bookings: { updateMany: { where: {}, data: { status: 'cancelled_club', cancellationReason: cancellation?.reason ?? 'Отмена занятия' } } } } : {}) },
         ...lessonDetails,
       });
-      if (newStatus === LessonStatus.CANCELLED) await this.notifyLesson(tx, updated, 'cancelled', 'Тренировка отменена');
-      if (newStatus === LessonStatus.COMPLETED) await this.notifyTelegramLesson(tx, updated, 'completed', 'Тренировка состоялась');
+      if (newStatus === LessonStatus.CANCELLED) await this.notifyLessonChange(tx, updated, 'cancel', lessonId);
+      if (newStatus === LessonStatus.COMPLETED) await this.notifyLessonChange(tx, updated, 'complete', lessonId);
       if (actor && newStatus !== 'CANCELLED') await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: `LESSON_${newStatus}`, actorId: actor.id, actorName: actor.email, details: { lessonId, status: newStatus } } });
       return updated;
     });
@@ -944,41 +944,20 @@ export class LessonsService {
     await tx.booking.update({ where: { id: booking.id }, data: { isPaid: amount.gte(booking.costAmount) } });
   }
 
-  private async notifyLesson(tx: TransactionClient, lesson: LessonDetails, event: string, title: string,
-    clientIds?: string[], previousStart?: Date): Promise<void> {
-    await this.notifyTelegramLesson(tx, lesson, event, title, clientIds, previousStart);
-    const participants = (lesson.bookings ?? []).filter(row => !clientIds || clientIds.includes(row.clientId));
-    if (!lesson.trainer?.vkId && !participants.some(row => row.client?.vkUserId)) return;
-    if (event === 'created' || event.startsWith('booking:')) {
-      await queueTrainingConfirmation(tx, `lesson:${lesson.id}:${event}`, {
-        startTime: lesson.startTime, endTime: lesson.endTime, trainer: lesson.trainer,
-        trainingType: lesson.service.title || lesson.service.name,
-        participants,
-      });
-      return;
-    }
-    const recipients = new Set<bigint>();
-    const notifications = event === 'cancelled' && lesson.trainer?.vkId ? await tx.clubNotificationSettings.findUnique({ where: { id: 1 } }) : null;
-    if (lesson.trainer?.vkId && (event !== 'cancelled' || notifications?.trainerCancellation !== false)) recipients.add(lesson.trainer.vkId);
-    for (const booking of lesson.bookings ?? []) {
-      if ((!clientIds || clientIds.includes(booking.clientId)) && booking.client?.vkUserId) recipients.add(booking.client.vkUserId);
-    }
-    if (!recipients.size) return;
-    const format = (date: Date) => new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: CLUB_TIME_ZONE }).format(date);
-    const message = `${title}: ${lesson.service.title || lesson.service.name}\n${format(lesson.startTime)} — ${format(lesson.endTime)} (${CLUB_TIME_ZONE})`
-      + (previousStart ? `\nРанее: ${format(previousStart)}` : '') + (lesson.trainer ? `\nТренер: ${lesson.trainer.name}` : '')
-      + (event === 'cancelled' ? `\nПричина: ${lesson.bookings.map(b => b.cancellationReason).filter(Boolean).join('; ')}` : '');
-    for (const peer of recipients) await queueVkNotification(tx, `lesson:${lesson.id}:${event}:${peer}`, peer, message);
-  }
-
-  private async notifyTelegramLesson(tx: TransactionClient, lesson: LessonDetails, event: string, title: string, clientIds?: string[], previousStart?: Date) {
-    if (event === 'cancelled') await queueTelegramAdmins(tx, `admin:cancel:${lesson.id}`, telegramCancellation(lesson.startTime, lesson.endTime, lesson.bookings ?? []));
-    if (!(lesson.bookings ?? []).some(row => row.client?.telegramUserId && (!clientIds || clientIds.includes(row.clientId)))) return;
-    const when = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(lesson.startTime);
-    const message = `${title}: ${lesson.service.title || lesson.service.name}\n${when} (Москва)`
-      + (previousStart ? `\nРанее: ${new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(previousStart)} (Москва)` : '');
-    for (const row of lesson.bookings ?? []) if ((!clientIds || clientIds.includes(row.clientId)) && row.client?.telegramUserId)
-      await queueTelegram(tx, `client:${row.clientId}:lesson:${lesson.id}:${event}`, row.client.telegramUserId, event === 'cancelled' ? telegramCancellation(lesson.startTime, lesson.endTime, [row]) : message);
+  private async notifyLessonChange(tx: TransactionClient, lesson: LessonDetails, event: 'reschedule' | 'cancel' | 'complete',
+    reference: string, previousStart?: Date, previousTrainerId?: string | null) {
+    const titles = { reschedule: 'Запись перенесена', cancel: 'Запись отменена', complete: 'Занятие состоялось' };
+    const bookings = lesson.bookings ?? [];
+    const message = `${titles[event]}: ${lesson.service?.title || lesson.service?.name || 'Занятие'}\n${bookingNotificationTime(lesson.startTime)}`
+      + (previousStart ? `\nРанее: ${bookingNotificationTime(previousStart)}` : '');
+    const names = bookings.map(row => row.client?.name).filter(Boolean).join(', ');
+    await queueBookingChange(tx, { event, reference: `lesson:${lesson.id}:${reference}`, trainerId: lesson.trainerId, previousTrainerId,
+      clients: bookings.flatMap(row => row.client ? [row.client] : []), message,
+      staffMessage: event === 'cancel' ? telegramCancellation(lesson.startTime, lesson.endTime, bookings)
+        : names ? `${message}\nКлиенты: ${names}` : message,
+      clientMessage: event === 'cancel'
+        ? id => telegramCancellation(lesson.startTime, lesson.endTime, bookings.filter(row => row.clientId === id))
+        : undefined });
   }
 
   private async validateNoConflictsWithClient(

@@ -6,14 +6,12 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { MembershipLedgerService } from '../../memberships/membership-ledger.service';
 import { isSerializationFailure } from '../../common/serialization-failure';
 import { activeTelegramMembership } from './telegram-membership';
-import { queueTelegramAdmins } from './telegram-delivery';
 import { DateTime } from 'luxon';
 import { LessonsService } from '../../lessons/lessons.service';
 import { BookingRulesService } from '../../bookings/booking-rules.service';
 import type { ClientRescheduleDto, TrainerTmaScheduleQuery } from './trainer-tma.dto';
 import { BadRequestException } from '@nestjs/common';
-import { queueTelegram } from './telegram-delivery';
-import { queueVkNotification } from '../../vk-bot/vk-delivery.module';
+import { bookingNotificationTime, queueBookingChange } from '../../bookings/booking-notifications';
 import { clientCanReschedule, clientChangeWindowHours } from './client-lesson-policy';
 
 const view = {
@@ -109,12 +107,9 @@ export class ClientMiniappService {
         if (row.lessonId) await this.lessons.rescheduleLesson(row.lessonId, start.toISOString(), (+end - +start) / 60000, undefined, undefined, undefined, { tx });
         else {
           await tx.booking.update({ where: { id: row.id }, data: { startTime: start, endTime: end, clientConfirmed: false, clientCancellationRequested: false } });
-          const event = randomUUID();
-          const format = (date: Date) => DateTime.fromJSDate(date, { zone: 'Europe/Moscow' }).toFormat('dd.MM.yyyy HH:mm');
-          const message = `Тренировка перенесена: ${format(oldStart)} → ${format(start)} (Москва)`;
-          await queueTelegramAdmins(tx, `admin:client:reschedule:${event}`, message);
-          if (row.client.telegramUserId) await queueTelegram(tx, `client:${row.clientId}:reschedule:${event}`, row.client.telegramUserId, message);
-          if (row.client.vkUserId) await queueVkNotification(tx, `client:${row.clientId}:reschedule:${event}`, row.client.vkUserId, message);
+          const message = `Запись перенесена: ${bookingNotificationTime(start)}\nРанее: ${bookingNotificationTime(oldStart)}`;
+          await queueBookingChange(tx, { event: 'reschedule', reference: `client:${row.id}:${randomUUID()}`, trainerId: row.trainerId,
+            clients: [row.client], message, staffMessage: `${message}\nКлиент: ${row.client.name}` });
         }
         await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'CLIENT_LESSON_RESCHEDULED', actorId: clientId,
           actorName: 'Клиент Telegram', details: { bookingId: row.id, previousStart: oldStart.toISOString(), startTime: start.toISOString() } } });
@@ -147,7 +142,8 @@ export class ClientMiniappService {
     for (let attempt = 0; ; attempt++) {
       try { return await this.prisma.$transaction(async tx => {
         const row = await tx.booking.findFirst({ where: { clientId, OR: [{ id }, { lessonId: id }] },
-          select: { ...view, membershipId: true, membership: { select: { clientId: true } } } });
+          select: { ...view, trainerId: true, client: { select: { id: true, name: true, vkUserId: true, telegramUserId: true } },
+            membershipId: true, membership: { select: { clientId: true } } } });
         if (!row) throw new NotFoundException('Запись не найдена');
         if (action === 'cancel' && row.status === 'cancelled_client') return present(row);
         if (!future(row)) throw new ConflictException('Можно изменить только предстоящее занятие');
@@ -190,7 +186,11 @@ export class ClientMiniappService {
         await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: `CLIENT_LESSON_${action.toUpperCase()}`,
           actorId: clientId, actorName: 'Клиент Telegram', details: { clientId, bookingId: row.id,
             lessonId: row.lessonId, source: 'telegram-miniapp' } } });
-        await queueTelegramAdmins(tx, `admin:client:${action}:${row.id}`, `${action === 'cancel' ? 'Отмена' : 'Подтверждение'} занятия клиентом: ${row.id}`);
+        if (action === 'cancel') {
+          const message = `Запись отменена: ${bookingNotificationTime(row.lesson?.startTime ?? row.startTime)}`;
+          await queueBookingChange(tx, { event: 'cancel', reference: row.id, trainerId: row.trainerId, clients: [row.client], message,
+            staffMessage: `${message}\nКлиент: ${row.client.name}` });
+        }
         return present(updated);
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }); }
       catch (error: unknown) {

@@ -1,3 +1,4 @@
+import { queueClubStaff } from '../settings/club-notifications';
 import { administrativeRoles, isAdministrativeRole } from '../auth/administrative-role';
 import { isAccrualPeriodClosed } from '../payments/payroll-period';
 import { lessonPay, type TrainerPay } from './trainer-pay';
@@ -269,6 +270,8 @@ export class StaffService {
       if (!staff?.isActive) throw new BadRequestException('Выберите активного сотрудника');
       for (const date of dates) await this.shiftUnlocked(tx, dto.staffId, date, user, dto.force);
       await tx.workShift.createMany({ data: dates.map(date => ({ staffId: dto.staffId, date, startTime: dto.startTime, endTime: dto.endTime, notes: dto.notes, createdById: user.id })) });
+      await queueClubStaff(tx, 'staffShift', `assigned:${randomUUID()}`, staff.userId,
+        `Назначены смены (Москва)\n${dates.map(date => `${date.toISOString().slice(0, 10)} · ${dto.startTime}–${dto.endTime}`).join('\n')}`);
       return { count: dates.length };
     });
   }
@@ -279,6 +282,7 @@ export class StaffService {
     return this.atomic(async tx => {
       const staff = await tx.staffProfile.findUnique({ where: { id: dto.staffId } });
       if (!staff?.isActive) throw new BadRequestException('Выберите активного сотрудника');
+      const changes: string[] = [];
       for (const day of days) {
         const date = payrollDay(day.date);
         await this.shiftUnlocked(tx, dto.staffId, date, user);
@@ -289,8 +293,12 @@ export class StaffService {
         if (existing && (existing.startedAt || existing.endedAt || existing.status === 'COMPLETED' || existing.status === 'SICK' || existing.status === 'ABSENT' && !planned)) throw new ConflictException('План затрагивает начатую, отработанную смену или отсутствие. Измените её отдельно');
         // Existing ABSENT status excludes non-working days from payroll. Notes distinguish planned leave from an unplanned absence without a schema migration.
         const data = { startTime: day.startTime, endTime: day.endTime, status: day.kind === 'WORK' ? WorkShiftStatus.SCHEDULED : WorkShiftStatus.ABSENT, notes: day.kind === 'WORK' ? comment : `[plan:${day.kind}]${comment ? `\n${comment}` : ''}` };
+        if (existing && existing.startTime === data.startTime && existing.endTime === data.endTime && existing.status === data.status && existing.notes === data.notes) continue;
         await tx.workShift.upsert({ where: { staffId_date: { staffId: dto.staffId, date } }, create: { ...data, staffId: dto.staffId, date, createdById: user.id }, update: data });
+        changes.push(`${day.date} · ${day.kind === 'WORK' ? `${day.startTime}–${day.endTime}` : day.kind === 'OFF' ? 'выходной' : 'отпуск'}`);
       }
+      if (changes.length) await queueClubStaff(tx, 'staffShift', `plan:${randomUUID()}`, staff.userId,
+        `График смен обновлён (Москва)\n${changes.join('\n')}`);
       return { count: days.length };
     });
   }
@@ -302,11 +310,22 @@ export class StaffService {
       const shift = await tx.workShift.findUnique({ where: { id } });
       if (!shift) throw new NotFoundException('Смена не найдена');
       await this.shiftUnlocked(tx, shift.staffId, shift.date, user, dto?.force);
-      if (!dto) return tx.workShift.delete({ where: { id } });
+      if (!dto) {
+        const deleted = await tx.workShift.delete({ where: { id } });
+        const staff = await tx.staffProfile.findUnique({ where: { id: shift.staffId }, select: { userId: true } });
+        await queueClubStaff(tx, 'staffShift', `removed:${id}`, staff?.userId, `Смена на ${shift.date.toISOString().slice(0, 10)} удалена.`);
+        return deleted;
+      }
       if ((dto.startTime ?? shift.startTime) >= (dto.endTime ?? shift.endTime)) throw new BadRequestException('Окончание должно быть позже начала');
       if (dto.status === 'COMPLETED' && shift.date.toISOString().slice(0, 10) > DateTime.now().setZone('Europe/Moscow').toISODate()!) throw new BadRequestException('Нельзя завершить будущую смену');
       const { force: _force, ...data } = dto;
-      return tx.workShift.update({ where: { id }, data });
+      const updated = await tx.workShift.update({ where: { id }, data });
+      if (updated.startTime !== shift.startTime || updated.endTime !== shift.endTime || updated.status !== shift.status || updated.notes !== shift.notes) {
+        const staff = await tx.staffProfile.findUnique({ where: { id: shift.staffId }, select: { userId: true } });
+        await queueClubStaff(tx, 'staffShift', `changed:${id}:${updated.updatedAt.toISOString()}`, staff?.userId,
+          `Смена на ${updated.date.toISOString().slice(0, 10)} изменена. Актуальный график доступен в CRM.`);
+      }
+      return updated;
     });
   }
   private async compute(tx: Prisma.TransactionClient, staff: StaffProfile & { user: { trainerId: string | null } }, from: string, to: string, bonuses: Prisma.Decimal.Value = 0, penalties: Prisma.Decimal.Value = 0) {
@@ -345,7 +364,10 @@ export class StaffService {
       if (!staff) throw new NotFoundException('Сотрудник не найден');
       const { amounts, lessonBreakdown } = await this.compute(tx, staff, dto.from, dto.to, dto.bonuses, dto.penalties);
       if (amounts.totalAmount.isNegative() || [amounts.totalAmount, amounts.shiftsTotal, amounts.lessonsTotal].some(value => value.gt('9999999999.99'))) throw new BadRequestException('Суммы расчета должны быть от 0 до 9 999 999 999,99 ₽');
-      return tx.payrollCalculation.upsert({ where: { staffId_periodStart_periodEnd: { staffId: staff.id, periodStart, periodEnd } }, create: { staffId: staff.id, periodStart, periodEnd, ...amounts, lessonBreakdown, createdById: user.id }, update: { ...amounts, lessonBreakdown } });
+      const saved = await tx.payrollCalculation.upsert({ where: { staffId_periodStart_periodEnd: { staffId: staff.id, periodStart, periodEnd } }, create: { staffId: staff.id, periodStart, periodEnd, ...amounts, lessonBreakdown, createdById: user.id }, update: { ...amounts, lessonBreakdown } });
+      if (!previous || !previous.totalAmount.equals(saved.totalAmount)) await queueClubStaff(tx, 'staffPayrollAccrued',
+        `payroll:${saved.id}:${saved.updatedAt.toISOString()}`, staff.userId, `Расчёт зарплаты за период ${dto.from}–${dto.to} доступен в CRM.`);
+      return saved;
     });
   }
   payout(dto: PayoutDto, user: AuthUser) {
@@ -368,7 +390,9 @@ export class StaffService {
       const shift = await tx.cashShift.findFirst({ where: { cashierId: user.id, closedAt: null, openedAt: { lte: paidAt } } });
       const expense = await tx.expense.create({ data: { category: 'SALARY', amount: amounts.totalAmount, paymentMethod: dto.paymentMethod, description: `Выплата зарплаты: ${row.staff.fullName}, период ${from}–${to}`, createdById: user.id, date: paidAt, shiftId: shift?.id } });
       // FinanceService derives balances from Expense in the same database; no duplicate balance cache.
-      return tx.payrollCalculation.update({ where: { id: row.id }, data: { isPaid: true, paidAt, expenseId: expense.id } });
+      const paid = await tx.payrollCalculation.update({ where: { id: row.id }, data: { isPaid: true, paidAt, expenseId: expense.id } });
+      await queueClubStaff(tx, 'staffPayrollPaid', `payroll:${row.id}:${expense.id}`, row.staff.userId, `Зарплата за период ${from}–${to} выплачена.`);
+      return paid;
     });
   }
 }

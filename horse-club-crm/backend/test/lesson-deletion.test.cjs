@@ -1,3 +1,4 @@
+const { silentNotificationSettings } = require('./club-notification-fixtures.cjs');
 require('reflect-metadata');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
@@ -33,7 +34,7 @@ function fixture({ debited = false, refunded = false, paid = false, failDelete =
     horseChanges: [{ bookingId: 'booking-1', reason: 'Замена лошади', actorId: 'trainer' }],
   };
   const matches = (row, where) => Object.entries(where).every(([key, value]) => (row[key] ?? null) === value);
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     user: { findMany: async () => [] },
     $queryRaw: async () => [],
     lesson: {

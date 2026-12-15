@@ -1079,7 +1079,15 @@ model ClubNotificationSettings {
   adminDigest Boolean @default(false)
   adminDigestTime String @default("20:00")
   adminRecipientIds String[] @default([]) @db.Uuid
+  eventRules Json @default("{}")
+  leadCrmAlert Boolean @default(true)
+  vetReminderTime String @default("09:00")
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+}
+
+model ClubNotificationDispatch {
+  key String @id
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model BoardingDailyLog {

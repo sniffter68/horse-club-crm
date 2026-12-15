@@ -15,6 +15,7 @@ import { BookingRulesService } from './booking-rules.service';
 import { BookingValidationError } from './booking-validation.error';
 import type { CreateBookingDto } from './dto/create-booking.dto';
 import { queueTrainingConfirmation } from '../vk-bot/vk-training-notifications';
+import { bookingNotificationTime, queueBookingChange } from './booking-notifications';
 import type { AuthUser } from '../auth/auth.types';
 import { assertHorseReplacement, defaultRolePermissions } from '../auth/role-access';
 import { requiredHorseAnimalType } from '../services/pony-service';
@@ -190,12 +191,19 @@ export class BookingsService {
             membershipId: dto.membershipId ?? null, startTime: start, endTime: end,
             serviceType: dto.serviceType, costAmount: new Prisma.Decimal(dto.costAmount), status: 'scheduled' as const,
           };
-          if (id) return tx.booking.update({ where: { id }, data });
-          const created = await tx.booking.create({ data, include: { trainer: true, client: true, horse: true } });
-          await queueTrainingConfirmation(tx, `booking:${created.id}:created`, {
-            startTime: created.startTime, endTime: created.endTime, trainer: created.trainer,
-            trainingType: trainingTypes[dto.serviceType], participants: [{ client: created.client, horse: created.horse }],
-          });
+          const include = { trainer: true, client: true, horse: true } as const;
+          const created = id && current ? await tx.booking.update({ where: { id }, data, include }) : await tx.booking.create({ data, include });
+          if (!current) {
+            await queueTrainingConfirmation(tx, `booking:${created.id}:created`, {
+              startTime: created.startTime, endTime: created.endTime, trainer: created.trainer,
+              trainingType: trainingTypes[dto.serviceType], participants: [{ client: created.client, horse: created.horse }],
+            });
+          } else if (+current.startTime !== +start || +current.endTime !== +end || current.trainerId !== dto.trainerId || current.arenaId !== dto.arenaId) {
+            const message = `Запись перенесена: ${bookingNotificationTime(start)}\nРанее: ${bookingNotificationTime(current.startTime)}`;
+            await queueBookingChange(tx, { event: 'reschedule', reference: `booking:${created.id}:${created.updatedAt.toISOString()}`,
+              trainerId: created.trainerId, previousTrainerId: current.trainerId, clients: [created.client], message,
+              staffMessage: `${message}\nКлиент: ${created.client.name}` });
+          }
           // Keep the API response unchanged; included profiles contain BigInt VK IDs.
           const { trainer: _trainer, client: _client, horse: _horse, ...booking } = created;
           return booking;

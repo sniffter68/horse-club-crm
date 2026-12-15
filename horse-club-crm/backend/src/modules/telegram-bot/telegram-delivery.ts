@@ -6,6 +6,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { resolveTelegramBotToken } from './telegram-config';
 import { vetReminderPending, vetReminderPrefix } from '../../boarding/vet-dates';
+import { clubNotificationPending, isClubNotification } from '../../settings/club-notifications';
+import { notificationRule } from '../../settings/notification-rules';
 
 export async function queueTelegram(tx: Prisma.TransactionClient, key: string, peerId: string, message: string) {
   await tx.telegramNotification.upsert({ where: { key: `${key}:${peerId}` }, update: {}, create: { key: `${key}:${peerId}`, peerId, message } });
@@ -38,18 +40,9 @@ export class TelegramDelivery implements OnModuleInit, OnModuleDestroy {
     try {
       const rows = await this.prisma.telegramNotification.findMany({ where: { sentAt: null, attempts: { lt: 5 }, nextAttemptAt: { lte: new Date() } }, orderBy: { createdAt: 'asc' }, take: 20 });
       for (const row of rows) {
-        // Recheck recipient after unlink, archival or role changes; never deliver stale private data.
-        const [client, user] = await Promise.all([
-          this.prisma.client.findUnique({ where: { telegramUserId: row.peerId } }),
-          this.prisma.user.findUnique({ where: { telegramUserId: row.peerId }, include: { staffProfile: true } }),
-        ]);
-        let allowed = row.key.startsWith('admin:') ? user && isAdministrativeRole(user.role) && user.staffProfile?.isActive !== false
-          : client && !client.deletedAt && row.key.startsWith(`client:${client.id}:`);
-        if (allowed && row.key.startsWith('admin:digest:')) {
-          const settings = await this.prisma.clubNotificationSettings.findUnique({ where: { id: 1 } });
-          allowed = Boolean(settings?.adminDigest && user?.crmAccess && settings.adminRecipientIds.includes(user.id));
-        }
-        if (allowed && row.key.startsWith(vetReminderPrefix)) allowed = await vetReminderPending(this.prisma, row.key);
+        const allowed = isClubNotification(row.key)
+          ? await clubNotificationPending(this.prisma, row.key, 'TELEGRAM', row.peerId)
+          : await this.legacyPending(row);
         if (!allowed) { await this.prisma.telegramNotification.update({ where: { key: row.key }, data: { attempts: 5 } }); continue; }
         const claimed = await this.prisma.telegramNotification.updateMany({ where: { key: row.key, sentAt: null, attempts: row.attempts },
           data: { attempts: { increment: 1 }, nextAttemptAt: new Date(Date.now() + 60_000 * (row.attempts + 1)) } });
@@ -61,6 +54,20 @@ export class TelegramDelivery implements OnModuleInit, OnModuleDestroy {
       }
     } catch { this.logger.warn('Telegram notification queue temporarily unavailable'); }
     finally { this.running = false; }
+  }
+
+  private async legacyPending(row: { key: string; peerId: string }) {
+    if (!row.key.startsWith('admin:')) {
+      const client = await this.prisma.client.findUnique({ where: { telegramUserId: row.peerId } });
+      return client && !client.deletedAt && row.key.startsWith(`client:${client.id}:`);
+    }
+    const user = await this.prisma.user.findUnique({ where: { telegramUserId: row.peerId }, include: { staffProfile: true } });
+    if (!user || !isAdministrativeRole(user.role) || user.staffProfile?.isActive === false) return false;
+    if (!row.key.startsWith('admin:digest:')) return true;
+    const settings = await this.prisma.clubNotificationSettings.findUnique({ where: { id: 1 } });
+    const vet = row.key.startsWith(vetReminderPrefix);
+    return Boolean(user.crmAccess && settings?.adminRecipientIds.includes(user.id) && notificationRule(settings, vet ? 'adminVet' : 'adminDigest').enabled
+      && (!vet || await vetReminderPending(this.prisma, row.key)));
   }
 }
 

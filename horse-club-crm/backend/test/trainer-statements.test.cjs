@@ -1,3 +1,4 @@
+const { silentNotificationSettings } = require('./club-notification-fixtures.cjs');
 require('reflect-metadata');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +21,7 @@ function payrollFixture(initialRate = 30, scheme = {}) {
   let row, expenses = [], audit = [], paid = [], failAudit = false;
   let commissionPercent = initialRate;
   let extraLessons = [], closed = false, eligible = true;
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     $queryRaw: async sql => sql.join('').includes('AS closed') ? [{ closed }] : [],
     trainer: { findMany: async query => { assert.equal(query.where.isActive, true); assert.equal(query.where.lessons.some.status, 'COMPLETED'); return eligible ? [{ id: 'trainer', commissionPercent: d(commissionPercent), ...scheme }] : []; } },
     payrollCalculation: { findFirst: async () => null },
@@ -167,7 +168,7 @@ test('negative final settlement is rejected; changed advances invalidate approve
 
 test('closing reconciliation separates both cashboxes, freezes snapshot and rejects incomplete/future days', async () => {
   let saved, pending = 0, audit = [];
-  const tx = {
+  const tx = { ...silentNotificationSettings,
     financialPeriodClosing: { findUnique: async () => saved, create: async ({ data }) => saved = { id: 'closing', closedAt: new Date(), ...data } },
     monthlyFinancialClosing: { findUnique: async () => null },
     $queryRaw: async sql => sql.join('').includes('AS "oneOff"') ? ['MAIN', 'BOARDING'].map(cashbox => ({ cashbox, opening: d(1000), income: d(500), expense: d(cashbox === 'MAIN' ? 300 : 50), oneOff: d(200), memberships: d(200), other: d(100) })) : [],
