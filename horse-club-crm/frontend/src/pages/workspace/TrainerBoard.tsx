@@ -43,11 +43,12 @@ function LessonCard({ lesson, canWrite, onSaved, tmaToken }: { lesson: BoardLess
     } catch (cause: unknown) { setError(toHttpError(cause).message) }
     finally { lock.current = false; setBusy(false) }
   }
-  return <article className={`board-lesson ${lesson.isOwn ? 'board-lesson-own' : ''}`} style={lessonAccent(lesson.trainerId)} aria-label={`${clock(lesson.startTime)} ${lesson.trainer.name}`}>
-    <button type="button" className="board-lesson-details" disabled={!canWrite || !(lesson.canManage ?? lesson.isOwn)} onClick={() => setActionsOpen(true)} aria-label={`Занятие ${clock(lesson.startTime)} · ${lesson.trainer.name}`}>
+  const trainerName = lesson.trainer?.name ?? 'Без тренера'
+  return <article className={`board-lesson ${lesson.isOwn ? 'board-lesson-own' : ''}`} style={lesson.trainerId ? lessonAccent(lesson.trainerId) : undefined} aria-label={`${clock(lesson.startTime)} ${trainerName}`}>
+    <button type="button" className="board-lesson-details" disabled={!canWrite || !(lesson.canManage ?? lesson.isOwn)} onClick={() => setActionsOpen(true)} aria-label={`Занятие ${clock(lesson.startTime)} · ${trainerName}`}>
     <strong className="club-icon-label"><ClubIcon name="clock" />{clock(lesson.startTime)}–{clock(lesson.endTime)}</strong>
     {lesson.isOwn ? <><b>{lesson.bookings.map(row => row.client?.name).filter(Boolean).join(', ') || 'Всадник не назначен'}</b>
-      <Tag color={lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'success' : 'warning'}>{lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'Подтверждено' : 'Ждём подтверждения'}</Tag></> : <b>{lesson.trainer.name}</b>}
+      <Tag color={lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'success' : 'warning'}>{lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'Подтверждено' : 'Ждём подтверждения'}</Tag></> : <b>{trainerName}</b>}
     <span>{lesson.bookings.map(row => row.horse?.name).filter(Boolean).join(', ') || 'Лошадь не назначена'}</span>
     <span>{lesson.arena?.name || 'Площадка не назначена'}</span>
     <Tag color={lesson.status === 'COMPLETED' ? 'success' : 'default'}>{statusLabels[lesson.status]}</Tag>
@@ -60,7 +61,7 @@ function LessonCard({ lesson, canWrite, onSaved, tmaToken }: { lesson: BoardLess
     </>}
     {lesson.isOwn && lesson.status !== 'SCHEDULED' && lesson.trainerNote && <p>{lesson.trainerNote}</p>}
     {!tmaToken && canWrite && lesson.status === 'SCHEDULED' && new Date(lesson.startTime) > new Date() && lesson.bookings.map(row =>
-      <ReplaceHorseAction key={row.id} bookingId={row.id} trainerId={lesson.trainerId} disabled={busy}
+      <ReplaceHorseAction key={row.id} bookingId={row.id} trainerId={lesson.trainerId ?? undefined} disabled={busy}
         report={report} onSaved={onSaved} onBusyChange={setBusy} />)}
     {error && <Alert type="error" showIcon message={error} />}
   </article>

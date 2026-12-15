@@ -203,7 +203,7 @@ export class LessonsService {
       throw new ForbiddenException('Недостаточно прав для изменения расписания');
     if (actor.role === 'TRAINER') {
       const policy = await new RoleAccessService(this.prisma).permissions(actor.role, tx);
-      if (!policy.lessonCreateAny && !(policy.lessonCreateOwn && actor.trainerId === trainerId))
+      if (!trainerId || !policy.lessonCreateAny && !(policy.lessonCreateOwn && actor.trainerId === trainerId))
         throw new ForbiddenException('Можно менять только свои занятия согласно настройкам роли');
     }
   }
@@ -250,7 +250,7 @@ export class LessonsService {
       if (lesson.deletedAt || lesson.status !== 'SCHEDULED') throw new ConflictException('Переносить можно только запланированные занятия');
       await this.assertLessonManagement(actor, lesson.trainerId, tx);
       if (query.trainerId) await this.assertLessonManagement(actor, query.trainerId, tx);
-      if (query.horseId && lesson.trainerId) assertHorseReplacement(actor, lesson.trainerId, await new RoleAccessService(this.prisma).permissions(actor.role, tx));
+      if (query.horseId) assertHorseReplacement(actor, lesson.trainerId, await new RoleAccessService(this.prisma).permissions(actor.role, tx));
       return this.lessonMoveSlots(tx, lesson, query);
     }, { isolationLevel: 'RepeatableRead', timeout: 30000 });
   }
@@ -295,10 +295,7 @@ export class LessonsService {
       ...(requiredAnimalType && horseId && horseId !== b.horseId ? { requiredAnimalType } : {}),
     }));
     const effectiveTrainerId = trainerId ?? lesson.trainerId;
-    if (!effectiveTrainerId) {
-      if (participants.length) throw new ConflictException('Для переноса участников назначьте тренера');
-      return;
-    }
+    if (trainerId && !lesson.trainerId) throw new ConflictException('Для этой записи участие тренера отключено');
     await this.bookingRules.validate(tx, { trainerId: effectiveTrainerId, arenaId: arenaId ?? lesson.arenaId,
       participants, start, end, excludeLessonId: lesson.id, lockResources }).catch((error: unknown) => {
         if (error instanceof BadRequestException) throw new ConflictException(error.message);
@@ -324,6 +321,7 @@ export class LessonsService {
         if (trainerId) await this.assertLessonManagement(actor, trainerId, tx);
       }
       if (trainerId && trainerId !== lesson.trainerId) {
+        if (!lesson.trainerId) throw new ConflictException('Для этой записи участие тренера отключено');
         // A membership selected at booking time has cost=0 / PAID before any
         // visit is debited. It must remain editable until actual settlement.
         await assertTrainerUnlocked(tx, lesson.bookings.map(booking => booking.id), lesson.status !== 'SCHEDULED'
@@ -336,12 +334,12 @@ export class LessonsService {
       await this.validateLessonMove(tx, lesson, start, end, trainerId, arenaId, options?.horseId);
       if (options?.horseId && options.horseId !== lesson.bookings[0]?.horseId && actor) {
         const policy = await new RoleAccessService(this.prisma).permissions(actor.role, tx);
-        if (lesson.trainerId) assertHorseReplacement(actor, lesson.trainerId, policy);
+        assertHorseReplacement(actor, lesson.trainerId, policy);
         await tx.bookingHorseChange.create({ data: { bookingId: lesson.bookings[0].id, actorUserId: actor.id,
           oldHorseId: lesson.bookings[0].horseId, newHorseId: options.horseId, reason: options.reason || 'Замена при переносе занятия' } });
       }
       await tx.booking.updateMany({ where: { lessonId }, data: { startTime: start, endTime: end,
-        trainerId: trainerId ?? lesson.trainerId!, arenaId: arenaId ?? lesson.arenaId,
+        trainerId: trainerId ?? lesson.trainerId, arenaId: arenaId ?? lesson.arenaId,
         ...(options?.horseId ? { horseId: options.horseId } : {}),
         ...(+lesson.startTime !== +start ? { clientConfirmed: false, clientCancellationRequested: false } : {}) } });
       const updated = await tx.lesson.update({ where: { id: lessonId }, data: { startTime: start, endTime: end, ...(trainerId ? { trainerId } : {}), ...(arenaId ? { arenaId } : {}) }, ...lessonDetails });
@@ -409,9 +407,10 @@ export class LessonsService {
       if (!service) {
         throw new NotFoundException('Услуга не найдена');
       }
-      if (service.trainerParticipation && !dto.trainerId) throw new BadRequestException('Укажите тренера');
+      if (service.trainerParticipation !== false && !dto.trainerId) throw new BadRequestException('Укажите тренера');
       if (service.trainerParticipation === false && actor?.role === 'TRAINER') throw new ForbiddenException('Для этой услуги участие тренера отключено');
-      if (participants.length && !dto.trainerId) throw new BadRequestException('Для записи участников требуется назначить тренера');
+      if (service.trainerParticipation === false && dto.trainerId) throw new BadRequestException('Для этой услуги участие тренера отключено');
+      const trainerId = dto.trainerId ?? null;
       if (!Number.isSafeInteger(service.maxCapacity) || service.maxCapacity < 1) {
         throw new InternalServerErrorException('Для услуги указана некорректная вместимость');
       }
@@ -469,11 +468,9 @@ export class LessonsService {
       // Each create request owns its lesson, participants, status and payments.
       // Group participants are supplied explicitly; never append to another lesson.
       const requiredAnimalType = requiredHorseAnimalType(service);
-      if (dto.trainerId) {
-        await this.bookingRules.validate(tx, { trainerId: dto.trainerId, arenaId: dto.arenaId,
-          participants: requiredAnimalType ? participants.map(participant => ({ ...participant, requiredAnimalType })) : participants, start, end });
-        await this.validateNoConflictsWithClient(tx, dto.trainerId, horseIds, start, end, undefined, dto.arenaId);
-      }
+      await this.bookingRules.validate(tx, { trainerId, arenaId: dto.arenaId,
+        participants: requiredAnimalType ? participants.map(participant => ({ ...participant, requiredAnimalType })) : participants, start, end });
+      await this.validateNoConflictsWithClient(tx, trainerId, horseIds, start, end, undefined, dto.arenaId);
       for (const horseId of horseIds) {
         await this.getHorseWorkloadWithClient(
           tx,
@@ -484,7 +481,7 @@ export class LessonsService {
       }
 
       const bookingCreateData = participants.map(participant => ({
-        trainerId: dto.trainerId!,
+        trainerId,
         arenaId: dto.arenaId ?? null,
         startTime: start,
         endTime: end,
@@ -507,7 +504,7 @@ export class LessonsService {
 
       const created = await tx.lesson.create({
         data: {
-          ...(dto.trainerId ? { trainerId: dto.trainerId } : {}),
+          trainerId,
           serviceId: dto.serviceId,
           ...(dto.arenaId ? { arenaId: dto.arenaId } : {}),
           startTime: start,
@@ -528,7 +525,7 @@ export class LessonsService {
         ...lessonDetails,
       });
       await this.recordPrepayment(tx, created, clientIds[0], prepayment, dto.prepaymentMethod, actor);
-      await this.notifyLesson(tx, created, 'created', 'Запись на тренировку подтверждена');
+      await this.notifyLesson(tx, created, 'created', trainerId ? 'Запись на тренировку подтверждена' : 'Запись подтверждена');
       if (actor) await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: actor.role === 'TRAINER' ? 'LESSON_CREATED_BY_TRAINER' : 'LESSON_CREATED', actorId: actor.id, actorName: actor.email, details: { lessonId: created.id, trainerId: created.trainerId } } });
       return created;
     };
@@ -969,7 +966,7 @@ export class LessonsService {
     if (!recipients.size) return;
     const format = (date: Date) => new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: CLUB_TIME_ZONE }).format(date);
     const message = `${title}: ${lesson.service.title || lesson.service.name}\n${format(lesson.startTime)} — ${format(lesson.endTime)} (${CLUB_TIME_ZONE})`
-      + (previousStart ? `\nРанее: ${format(previousStart)}` : '') + `\nТренер: ${lesson.trainer?.name ?? ''}`
+      + (previousStart ? `\nРанее: ${format(previousStart)}` : '') + (lesson.trainer ? `\nТренер: ${lesson.trainer.name}` : '')
       + (event === 'cancelled' ? `\nПричина: ${lesson.bookings.map(b => b.cancellationReason).filter(Boolean).join('; ')}` : '');
     for (const peer of recipients) await queueVkNotification(tx, `lesson:${lesson.id}:${event}:${peer}`, peer, message);
   }
@@ -986,16 +983,17 @@ export class LessonsService {
 
   private async validateNoConflictsWithClient(
     client: LessonReader,
-    trainerId: string,
+    trainerId: string | null,
     horseIds: readonly string[],
     start: Date,
     end: Date,
     excludeLessonId?: string,
     arenaId?: string,
   ): Promise<void> {
-    const resources: Prisma.LessonWhereInput[] = [{ trainerId }];
+    const resources: Prisma.LessonWhereInput[] = trainerId ? [{ trainerId }] : [];
     if (horseIds.length) resources.push({ bookings: { some: { horseId: { in: [...horseIds] } } } });
     if (arenaId) resources.push({ arenaId });
+    if (!resources.length) return;
     const conflicts = await client.lesson.findMany({
       where: {
         status: { not: LessonStatus.CANCELLED },

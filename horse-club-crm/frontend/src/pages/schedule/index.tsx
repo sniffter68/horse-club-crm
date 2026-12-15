@@ -199,7 +199,7 @@ export function SchedulePage() {
   }
   async function moveEntry(entry: ScheduleEntry, move: ScheduleMove) {
     if (!canManage || !ready || moveLock.current || !entry.active || entry.completed) return
-    if (![entry.id, move.trainerId, ...(move.arenaId ? [move.arenaId] : [])].every(isUuid)) { void message.warning('Некорректный идентификатор ресурса'); return }
+    if (![entry.id, ...(entry.source === 'booking' || move.trainerId ? [move.trainerId] : []), ...(move.arenaId ? [move.arenaId] : [])].every(isUuid)) { void message.warning('Некорректный идентификатор ресурса'); return }
     if (+new Date(move.startTime) === +new Date(entry.startTime) && move.trainerId === entry.trainerId && move.arenaId === entry.arenaId) return
     moveLock.current = true; setMoving(true)
     const oldLesson = lessons.find(row => row.id === entry.id)
@@ -220,7 +220,7 @@ export function SchedulePage() {
         await httpClient.patch(`${API_URL}/bookings/${entry.id}`, move)
       } else {
         setLessons(rows => rows.map(row => row.id === entry.id ? { ...row, startTime: move.startTime, endTime: move.endTime, trainer: trainer ?? row.trainer, arena: arena ?? row.arena } : row))
-        await httpClient.patch(`${API_URL}/lessons/${entry.id}/reschedule`, { startTime: move.startTime, durationMinutes: (+new Date(move.endTime) - +new Date(move.startTime)) / 60000, trainerId: move.trainerId, arenaId: move.arenaId })
+        await httpClient.patch(`${API_URL}/lessons/${entry.id}/reschedule`, { startTime: move.startTime, durationMinutes: (+new Date(move.endTime) - +new Date(move.startTime)) / 60000, trainerId: move.trainerId || undefined, arenaId: move.arenaId })
       }
       void message.success('Занятие перенесено')
     } catch (cause) {
@@ -255,8 +255,9 @@ export function SchedulePage() {
     }
     savingRef.current = true; setSaving(true); setError(undefined)
     try {
-      if (![editingLesson.id, values.trainerId, ...(values.arenaId ? [values.arenaId] : [])].every(isUuid)) throw new Error('Выберите доступные ресурсы')
-      await httpClient.patch<Lesson>(`${API_URL}/lessons/${editingLesson.id}/reschedule`, { startTime: toInstant(values.startTime), durationMinutes: values.durationMinutes, trainerId: values.trainerId, arenaId: values.arenaId })
+      const trainerId = editingLesson.trainer ? values.trainerId : undefined
+      if (![editingLesson.id, ...(editingLesson.trainer ? [trainerId ?? ''] : []), ...(values.arenaId ? [values.arenaId] : [])].every(isUuid)) throw new Error('Выберите доступные ресурсы')
+      await httpClient.patch<Lesson>(`${API_URL}/lessons/${editingLesson.id}/reschedule`, { startTime: toInstant(values.startTime), durationMinutes: values.durationMinutes, trainerId, arenaId: values.arenaId })
       setWorkloadDate(values.startTime.slice(0, 10))
       setBookingOpen(false); setRevision(value => value + 1); void message.success(editingLesson ? 'Занятие перенесено' : 'Занятие создано')
     } catch (cause) { report(cause) }
@@ -310,7 +311,7 @@ export function SchedulePage() {
       <Button onClick={() => setWorkloadOpen(true)}>Нагрузка лошадей</Button>
       <Select aria-label="Группировка расписания" value={grouping} style={{ width: compactLayout ? '100%' : 210 }} onChange={setGrouping}
         options={[{ value: 'calendar', label: 'Календарь' }, { value: 'trainers', label: 'По тренерам' }, { value: 'horses', label: 'По лошадям' }, { value: 'arenas', label: 'По локациям' }]} />
-      {canManage && <Button type="primary" icon={<PlusOutlined />} disabled={!ready} onClick={() => openBooking()}>Записать на тренировку</Button>}
+      {canManage && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={!ready} onClick={() => openBooking()}>Записать на тренировку</Button>}
     </Space>
     {(triadError || triadAvailability.error) && <Alert type="error" showIcon message="Не удалось загрузить бронирования или доступность ресурсов" description={triadError || triadAvailability.error}
       action={<Button icon={<ReloadOutlined />} onClick={() => setRevision(r => r + 1)}>Повторить загрузку</Button>} />}
@@ -375,10 +376,10 @@ export function SchedulePage() {
     <EntryOverlay variant="drawer" title="Перенос занятия" open={bookingOpen} onCancel={() => { if (!saving) setBookingOpen(false) }} footer={null} forceRender width={720} keyboard={!saving} maskClosable={!saving} closable={!saving}>
       {failure}
       <Form form={form} noValidate layout="vertical" onFinish={saveReschedule} disabled={saving}>
-        {editingLesson && <><Typography.Paragraph type="secondary">Можно изменить время, длительность, тренера и манеж. Переносимое занятие исключено из текущей нагрузки.</Typography.Paragraph><LessonGroupSummary lesson={editingLesson} /></>}
+        {editingLesson && <><Typography.Paragraph type="secondary">Можно изменить время, длительность, {editingLesson.trainer ? 'тренера и манеж' : 'манеж'}. Переносимое занятие исключено из текущей нагрузки.</Typography.Paragraph><LessonGroupSummary lesson={editingLesson} /></>}
         <Form.Item name="serviceId" label="Услуга" rules={[{ required: true, message: 'Выберите услугу' }]}><Select disabled={Boolean(editingLesson)} showSearch optionFilterProp="label" options={services.map(row => ({ value: row.id, label: row.title || row.name }))} /></Form.Item>
         <ScheduleConflictNotice entries={conflicts.entries} trainerId={selectedTrainer} horseIds={selectedHorseIds} error={conflicts.error} />
-        <Form.Item name="trainerId" label="Тренер" rules={[{ required: true, message: 'Выберите тренера' }]}><Select aria-label="Тренер" disabled={Boolean(editingLesson && isLessonTrainerLocked(editingLesson))} showSearch optionFilterProp="label" options={trainerOptions} /></Form.Item>
+        {editingLesson?.trainer && <Form.Item name="trainerId" label="Тренер" rules={[{ required: true, message: 'Выберите тренера' }]}><Select aria-label="Тренер" disabled={isLessonTrainerLocked(editingLesson)} showSearch optionFilterProp="label" options={trainerOptions} /></Form.Item>}
         <Form.Item name="arenaId" label="Манеж" extra="Необязательно для выездного или теоретического занятия."><Select showSearch optionFilterProp="label" options={arenaOptions} /></Form.Item>
         <Form.Item name="startTime" label="Время начала" rules={[{ required: true }, { validator: (_, value: string) => { try { toInstant(value); return Promise.resolve() } catch (cause) { return Promise.reject(cause) } } }]}><BookingDateTimeInput /></Form.Item>
         <Form.Item name="durationMinutes" label="Длительность, мин" rules={[{ required: true }, { type: 'integer', min: 1 }]}><InputNumber min={1} precision={0} /></Form.Item>
@@ -406,8 +407,8 @@ export function SchedulePage() {
             <span>{personName(booking.client)}</span>
             <Tag>{booking.horse?.name || 'Без лошади'}</Tag>
             <HorseWorkloadBadge date={toLocalInput(new Date(detail.startTime)).slice(0, 10)} workload={dayWorkloads.byDate[toLocalInput(new Date(detail.startTime)).slice(0, 10)]?.find(row => row.horseId === booking.horse?.id)} />
-            {detail.trainer && detail.status === 'SCHEDULED' && new Date(detail.startTime) > new Date() && <ReplaceHorseAction
-              bookingId={booking.id} trainerId={detail.trainer.id} horseId={booking.horse?.id} startTime={detail.startTime} endTime={detail.endTime} horses={horses}
+            {detail.status === 'SCHEDULED' && new Date(detail.startTime) > new Date() && <ReplaceHorseAction
+              bookingId={booking.id} trainerId={detail.trainer?.id} horseId={booking.horse?.id} startTime={detail.startTime} endTime={detail.endTime} horses={horses}
               disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready} report={report} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }}
               onSaved={() => { setDetail(undefined); setRevision(value => value + 1) }} />}
             {booking.membership && <Tag color="green">Абонемент: {booking.membership.remainedLessons} / {booking.membership.totalLessons}</Tag>}

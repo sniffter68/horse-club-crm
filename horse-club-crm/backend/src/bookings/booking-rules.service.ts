@@ -8,7 +8,7 @@ export interface BookingRuleInput {
   /** Availability previews do not reserve resources. Writes always acquire locks. */
   lockResources?: boolean;
   requireRiderWeight?: boolean;
-  trainerId: string;
+  trainerId: string | null;
   arenaId?: string | null;
   participants: readonly { clientId: string; horseId?: string | null; requiredAnimalType?: HorseAnimalType }[];
   start: Date;
@@ -49,13 +49,13 @@ export class BookingRulesService {
     if (input.lockResources !== false) {
       if (arenaId) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Arena" WHERE "id" = ${arenaId}::uuid FOR UPDATE`);
       for (const id of horseIds) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Horse" WHERE "id" = ${id}::uuid FOR UPDATE`);
-      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Trainer" WHERE "id" = ${trainerId}::uuid FOR UPDATE`);
+      if (trainerId) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Trainer" WHERE "id" = ${trainerId}::uuid FOR UPDATE`);
       for (const id of clientIds) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Client" WHERE "id" = ${id}::uuid FOR UPDATE`);
     }
 
-    const trainer = await tx.trainer.findUnique({ where: { id: trainerId } });
-    if (!trainer) throw new BookingValidationError('RESOURCE_NOT_FOUND', 'Тренер не найден');
-    if (!trainer.isActive) throw new BookingValidationError('TRAINER_UNAVAILABLE', 'Тренер недоступен для тренировок');
+    const trainer = trainerId ? await tx.trainer.findUnique({ where: { id: trainerId } }) : null;
+    if (trainerId && !trainer) throw new BookingValidationError('RESOURCE_NOT_FOUND', 'Тренер не найден');
+    if (trainer && !trainer.isActive) throw new BookingValidationError('TRAINER_UNAVAILABLE', 'Тренер недоступен для тренировок');
     const arena = arenaId ? await tx.arena.findUnique({ where: { id: arenaId } }) : null;
     if (arenaId && !arena) throw new BookingValidationError('RESOURCE_NOT_FOUND', 'Манеж не найден');
     if (arena && (!arena.isActive || arena.isUnavailable)) throw new BookingValidationError('ARENA_UNAVAILABLE', 'Манеж недоступен для тренировок');
@@ -104,20 +104,7 @@ export class BookingRulesService {
     if (reservations.some(r => r.clientIds.some(id => clientIds.includes(id)) && overlaps(r.start, r.end, start, end))) {
       throw new BookingValidationError('CLIENT_BUSY', 'Клиент уже записан на занятие в это время');
     }
-    const maxParallelLessons = trainer.maxParallelLessons ?? 4;
-    const trainerEvents = reservations.filter(r => r.trainerId === trainerId && overlaps(r.start, r.end, start, end)).flatMap(r => [
-      { at: Math.max(+start, +r.start), delta: Math.max(1, r.riders) },
-      { at: Math.min(+end, +r.end), delta: -Math.max(1, r.riders) },
-    ]).sort((a, b) => a.at - b.at || a.delta - b.delta);
-    let trainerRiders = Math.max(1, input.participants.length + (input.existingRiders ?? 0));
-    const assertTrainerCapacity = () => {
-      if (trainerRiders > maxParallelLessons) throw new BookingValidationError('TRAINER_BUSY', `У тренера достигнут максимум одновременных всадников (${maxParallelLessons})`, { trainerId, maxParallelLessons });
-    };
-    assertTrainerCapacity();
-    for (const event of trainerEvents) {
-      trainerRiders += event.delta;
-      assertTrainerCapacity();
-    }
+    if (trainer) this.validateTrainerCapacity(input, trainer.maxParallelLessons ?? 4, reservations);
     for (const horse of horses) {
       const work = reservations.filter(r => r.horseIds.includes(horse.id));
       if (work.some(r => overlaps(r.start, r.end, start, end))) {
@@ -150,17 +137,34 @@ export class BookingRulesService {
     }
   }
 
+  private validateTrainerCapacity(input: BookingRuleInput, maxParallelLessons: number, reservations: Reservation[]) {
+    const { trainerId, start, end } = input;
+    const trainerEvents = reservations.filter(r => r.trainerId === trainerId && overlaps(r.start, r.end, start, end)).flatMap(r => [
+      { at: Math.max(+start, +r.start), delta: Math.max(1, r.riders) },
+      { at: Math.min(+end, +r.end), delta: -Math.max(1, r.riders) },
+    ]).sort((a, b) => a.at - b.at || a.delta - b.delta);
+    let trainerRiders = Math.max(1, input.participants.length + (input.existingRiders ?? 0));
+    const assertTrainerCapacity = () => {
+      if (trainerRiders > maxParallelLessons) throw new BookingValidationError('TRAINER_BUSY', `У тренера достигнут максимум одновременных всадников (${maxParallelLessons})`, { trainerId, maxParallelLessons });
+    };
+    assertTrainerCapacity();
+    for (const event of trainerEvents) {
+      trainerRiders += event.delta;
+      assertTrainerCapacity();
+    }
+  }
+
   private async reservations(tx: Prisma.TransactionClient, input: BookingRuleInput, horseIds: string[], start: Date, end: Date): Promise<Reservation[]> {
     const clientIds = input.participants.map(p => p.clientId);
     const direct = await tx.booking.findMany({ where: {
       lessonId: null, status: { in: ['scheduled', 'completed'] }, startTime: { lt: end }, endTime: { gt: start },
       ...(input.excludeBookingId ? { id: { not: input.excludeBookingId } } : {}),
-      OR: [{ clientId: { in: clientIds } }, { trainerId: input.trainerId }, ...(input.arenaId ? [{ arenaId: input.arenaId }] : []), { horseId: { in: horseIds } }],
+      OR: [{ clientId: { in: clientIds } }, ...(input.trainerId ? [{ trainerId: input.trainerId }] : []), ...(input.arenaId ? [{ arenaId: input.arenaId }] : []), { horseId: { in: horseIds } }],
     } });
     const lessons = await tx.lesson.findMany({ where: {
       deletedAt: null, status: { in: ['SCHEDULED', 'COMPLETED'] }, startTime: { lt: end }, endTime: { gt: start },
       ...(input.excludeLessonId ? { id: { not: input.excludeLessonId } } : {}),
-      OR: [{ bookings: { some: { clientId: { in: clientIds } } } }, { trainerId: input.trainerId }, ...(input.arenaId ? [{ arenaId: input.arenaId }] : []), { bookings: { some: { horseId: { in: horseIds } } } }],
+      OR: [{ bookings: { some: { clientId: { in: clientIds } } } }, ...(input.trainerId ? [{ trainerId: input.trainerId }] : []), ...(input.arenaId ? [{ arenaId: input.arenaId }] : []), { bookings: { some: { horseId: { in: horseIds } } } }],
     }, include: { bookings: { where: { status: { in: ['scheduled', 'completed', 'no_show'] } }, select: { horseId: true, clientId: true } } } });
     return [
       ...direct.map(b => ({ trainerId: b.trainerId, arenaId: b.arenaId, clientIds: [b.clientId], horseIds: b.horseId ? [b.horseId] : [], riders: 1, start: b.startTime, end: b.endTime })),

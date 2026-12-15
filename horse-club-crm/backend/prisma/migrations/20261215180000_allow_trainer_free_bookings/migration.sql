@@ -1,0 +1,1 @@
+ALTER TABLE "Booking" ALTER COLUMN "trainerId" DROP NOT NULL;

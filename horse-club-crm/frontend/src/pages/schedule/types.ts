@@ -40,7 +40,7 @@ export interface BookingParticipantValues {
 export interface BookingValues {
   participantsCount?: number; pricePerPerson?: number;
   cost?: number; prepaymentAmount?: number; prepaymentMethod?: PaymentMethod;
-  participants: BookingParticipantValues[]; serviceId: string; trainerId: string; arenaId?: string; startTime: string; durationMinutes: number;
+  participants: BookingParticipantValues[]; serviceId: string; trainerId?: string; arenaId?: string; startTime: string; durationMinutes: number;
 }
 export const statuses: Record<Status, { badge: string; event: string; label: string }> = {
   SCHEDULED: { badge: 'accent', event: 'var(--crm-saddle)', label: 'Запланировано' },

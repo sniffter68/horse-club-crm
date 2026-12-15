@@ -13,9 +13,9 @@ export const defaultRolePermissions = (role: Role): RolePermissions => ({
   horseReplaceOwn: role !== 'STABLE_WORKER', horseReplaceAny: (isAdministrativeRole(role) || role === 'MANAGER'), healthRead: true,
   healthWrite: (isAdministrativeRole(role) || role === 'MANAGER' || role === 'VET'), financeRead: (isAdministrativeRole(role) || role === 'MANAGER'), boardingAccess: true,
 });
-export function assertHorseReplacement(user: AuthUser, trainerId: string, permissions: RolePermissions) {
+export function assertHorseReplacement(user: AuthUser, trainerId: string | null, permissions: RolePermissions) {
   if (!user) throw new ForbiddenException('Недостаточно прав для замены лошади');
   if (isAdministrativeRole(user.role) || user.role === 'MANAGER') return;
-  if (user.role === 'TRAINER' && (permissions.horseReplaceAny || permissions.horseReplaceOwn && (user.trainerId ?? user.id) === trainerId)) return;
+  if (user.role === 'TRAINER' && trainerId && (permissions.horseReplaceAny || permissions.horseReplaceOwn && (user.trainerId ?? user.id) === trainerId)) return;
   throw new ForbiddenException('Вы можете заменять лошадей только в своих занятиях');
 }

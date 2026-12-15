@@ -388,8 +388,8 @@ for (const width of [1440, 390]) for (const count of [2, 3]) test(`independent l
   await page.screenshot({ path: `test-results/independent-lessons-${count}-${width}.png`, animations: 'disabled' })
 })
 
-async function setup(page: Page, prepaid?: number, group = false) {
-  const selectedService = group ? { ...service, title: 'Экскурсия', name: 'Экскурсия', isPerPerson: true, price: '500' } : service
+async function setup(page: Page, prepaid?: number, group = false, trainerParticipation = true) {
+  const selectedService = group ? { ...service, title: 'Экскурсия', name: 'Экскурсия', isPerPerson: true, price: '500', trainerParticipation } : service
   await page.clock.setFixedTime(new Date('2026-10-20T08:00:00Z'))
   await page.addInitScript(() => {
     localStorage.setItem('horsecrm.access_token', 'cookie-session'); localStorage.setItem('horsecrm.role', 'ADMIN'); localStorage.setItem('horsecrm.email', 'qa@example.com')
@@ -412,6 +412,7 @@ async function setup(page: Page, prepaid?: number, group = false) {
   await page.route('**/api/lessons', async route => {
     const body = route.request().postDataJSON(); state.posts.push(body)
     state.lesson = { ...makeLesson(body.prepaymentAmount ?? 0), startTime: body.startTime, endTime: new Date(+new Date(body.startTime) + body.durationMinutes * 60000).toISOString() }
+    state.lesson.trainer = body.trainerId ? trainer : null
     state.lesson.service = selectedService
     state.lesson.cost = body.cost
     state.lesson.participantsCount = body.participantsCount
@@ -454,14 +455,22 @@ async function choose(page: Page, form: Locator, label: string, text: string) {
   await page.locator('.ant-select-dropdown:visible').getByText(text, { exact: false }).click()
 }
 
-for (const width of [1440, 390]) test(`excursion for 20 guests calculates total and posts prepayment at ${width}px`, async ({ page }) => {
+for (const { width, trainerParticipation } of [
+  { width: 1440, trainerParticipation: true },
+  { width: 390, trainerParticipation: true },
+  { width: 390, trainerParticipation: false },
+]) test(`excursion for 20 guests ${trainerParticipation ? 'with' : 'without'} trainer at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 })
-  const state = await setup(page, undefined, true)
+  const state = await setup(page, undefined, true, trainerParticipation)
   await page.goto('/schedule')
   await page.getByRole('button', { name: 'Записать на тренировку', exact: true }).click()
   const form = page.getByRole('dialog', { name: 'Записать на тренировку', exact: true })
   await choose(page, form, 'Услуга', 'Экскурсия')
-  await choose(page, form, 'Тренер', trainer.name)
+  if (trainerParticipation) await choose(page, form, 'Тренер', trainer.name)
+  else {
+    await expect(form.getByRole('combobox', { name: 'Тренер', exact: true })).toHaveCount(0)
+    await expect(form.getByText('Начисление тренеру', { exact: false })).toHaveCount(0)
+  }
   await choose(page, form, 'Клиент', client.name)
   await form.getByRole('button', { name: '20', exact: true }).click()
   await expect(form.getByLabel('Количество участников')).toHaveValue('20')
@@ -472,18 +481,40 @@ for (const width of [1440, 390]) test(`excursion for 20 guests calculates total 
   await form.getByRole('button', { name: 'Записать на тренировку', exact: true }).click()
   await expect(form).not.toBeVisible()
   expect(state.posts[0]).toMatchObject({ participantsCount: 20, pricePerPerson: 500, cost: 10000, prepaymentAmount: 3000 })
+  expect(state.posts[0].trainerId).toBe(trainerParticipation ? trainer.id : undefined)
   expect(state.lesson?.bookings[0].horse).toBeNull()
   await page.goto('/cash-desk')
   await expect(page.getByText('Предоплата за занятие', { exact: true })).toBeVisible()
   expect(state.receipts[0].amount).toBe(3000)
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
-  await expect(page.getByRole('dialog', { name: 'Карточка занятия' })).toContainText('20 чел.')
+  const detail = page.getByRole('dialog', { name: 'Карточка занятия' })
+  await expect(detail).toContainText('20 чел.')
+  if (!trainerParticipation) {
+    let moves = 0
+    await page.route(`**/api/lessons/${id(4)}/reschedule`, route => {
+      const body = route.request().postDataJSON()
+      expect(body.trainerId).toBeUndefined()
+      expect(body.durationMinutes).toBe(90)
+      const lesson = state.lesson!
+      lesson.endTime = new Date(+new Date(body.startTime) + body.durationMinutes * 60000).toISOString()
+      moves++
+      return route.fulfill({ json: lesson })
+    })
+    await detail.getByRole('button', { name: 'Перенести занятие' }).click()
+    const move = page.getByRole('dialog', { name: 'Перенос занятия' })
+    await expect(move.getByRole('combobox', { name: 'Тренер', exact: true })).toHaveCount(0)
+    await move.getByLabel('Длительность, мин').fill('90')
+    await move.getByRole('button', { name: 'Сохранить перенос' }).click()
+    await expect(move).not.toBeVisible()
+    expect(moves).toBe(1)
+    await page.locator('.fc-event').first().click()
+  }
   await page.getByRole('button', { name: 'Отметить присутствие' }).click()
   const completion = page.getByRole('dialog', { name: 'Занятие состоялось' })
   await expect(completion).toContainText('7 000 ₽')
   await completion.getByText('Перевод на карту владельца', { exact: true }).click()
-  await page.screenshot({ path: `test-results/excursion-${width}.png`, fullPage: true, animations: 'disabled' })
+  await page.screenshot({ path: `test-results/excursion-${width}${trainerParticipation ? '' : '-without-trainer'}.png`, fullPage: true, animations: 'disabled' })
   await completion.getByRole('button', { name: 'Завершить занятие', exact: true }).click()
   await expect(completion).not.toBeVisible()
   expect(state.receipts.map(row => row.amount)).toEqual([3000, 7000])

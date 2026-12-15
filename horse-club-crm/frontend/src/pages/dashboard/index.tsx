@@ -31,7 +31,7 @@ interface DashboardAlert extends LessonMoney {
   id: string
   startTime: string
   endTime: string
-  trainer: { id: string; name: string }
+  trainer: { id: string; name: string } | null
   service: { id: string; name: string; title: string }
   bookings: DashboardAlertBooking[]
   unlinkedBookingsCount: number
@@ -261,7 +261,7 @@ export function DashboardPage() {
       render: (_, row) => <Space direction="vertical" size={0}>
         <LessonPaymentBadge lesson={row} />
         <Link to={`/services/edit/${row.service.id}`}><Typography.Text strong>{row.service.title || row.service.name}</Typography.Text></Link>
-        <Link to={`/trainers/edit/${row.trainer.id}`}><Typography.Text type="secondary">{row.trainer.name}</Typography.Text></Link>
+        {row.trainer ? <Link to={`/trainers/edit/${row.trainer.id}`}><Typography.Text type="secondary">{row.trainer.name}</Typography.Text></Link> : <Typography.Text type="secondary">Без тренера</Typography.Text>}
       </Space>,
     },
     {
@@ -316,7 +316,7 @@ export function DashboardPage() {
                 <div>
                   <Link to={`/services/edit/${row.service.id}`}><Typography.Text strong>{row.service.title || row.service.name}</Typography.Text></Link>
                   <br />
-                  <Link to={`/trainers/edit/${row.trainer.id}`}><Typography.Text type="secondary">{row.trainer.name}</Typography.Text></Link>
+                  {row.trainer ? <Link to={`/trainers/edit/${row.trainer.id}`}><Typography.Text type="secondary">{row.trainer.name}</Typography.Text></Link> : <Typography.Text type="secondary">Без тренера</Typography.Text>}
                 </div>
                 {renderBookings(row)}
                 {modules.canWrite('SCHEDULE') && <div className="dashboard-alert-actions">

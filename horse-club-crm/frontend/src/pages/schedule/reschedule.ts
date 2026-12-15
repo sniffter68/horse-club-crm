@@ -9,5 +9,5 @@ export function moveConflict(entry: ScheduleEntry, move: ScheduleMove, entries: 
   if (others.some(e => +new Date(e.startTime) < to && +new Date(e.endTime) > from && e.horses.some(h => entry.horses.some(own => own.id === h.id)))) return 'Лошадь уже занята в это время'
   if (others.some(e => e.horses.some(h => entry.horses.some(own => own.id === h.id && +new Date(e.startTime) < to + own.restMinutes * 60000 && +new Date(e.endTime) + own.restMinutes * 60000 > from)))) return 'Лошади нужен отдых между тренировками'
   const limit = trainers.find(t => t.id === move.trainerId)?.maxParallelLessons ?? 4
-  if (peakOccupancy(others.filter(e => e.trainerId === move.trainerId), from, to) + Math.max(1, entry.riders.length) > limit) return `У тренера достигнут максимум одновременных всадников (${limit})`
+  if (move.trainerId && peakOccupancy(others.filter(e => e.trainerId === move.trainerId), from, to) + Math.max(1, entry.riders.length) > limit) return `У тренера достигнут максимум одновременных всадников (${limit})`
 }

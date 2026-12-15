@@ -1,12 +1,16 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEmail, IsInt, IsISO8601, IsNotEmpty, IsObject, IsOptional, IsPhoneNumber, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsBoolean, IsEmail, IsInt, IsISO8601, IsNotEmpty, IsObject, IsOptional, IsPhoneNumber, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 
 export class LeadLessonDto {
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @IsOptional()
   @IsUUID()
-  trainerId!: string;
+  trainerId?: string;
 
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @ValidateIf((lesson: LeadLessonDto) => Boolean(lesson.trainerId) || lesson.horseId != null)
   @IsUUID()
-  horseId!: string;
+  horseId?: string;
 
   @IsOptional()
   @IsUUID()

@@ -29,7 +29,7 @@ export class BookingLifecycleService {
           // matching legacy attendance; Serializable retries cover concurrent edits.
           if (initial.arenaId) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Arena" WHERE "id" = ${initial.arenaId}::uuid FOR UPDATE`);
           if (initial.horseId) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Horse" WHERE "id" = ${initial.horseId}::uuid FOR UPDATE`);
-          await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Trainer" WHERE "id" = ${initial.trainerId}::uuid FOR UPDATE`);
+          if (initial.trainerId) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Trainer" WHERE "id" = ${initial.trainerId}::uuid FOR UPDATE`);
           await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Client" WHERE "id" = ${initial.clientId}::uuid FOR UPDATE`);
           // Idempotency is based on the committed terminal state, not on a newly
           // evaluated cancellation window, which can change between retries.
@@ -55,7 +55,7 @@ export class BookingLifecycleService {
             await tx.$queryRaw`SELECT reverse_booking_revenue(${id}::uuid)::text`;
             await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'BOOKING_MEMBERSHIP_REFUNDED', actorId, actorName: actorId,
               details: { bookingId: id, membershipId: membership.id, reason: cancellation.reason } } });
-            await queueTrainerCancellation(tx, `booking:${id}:cancelled`, initial.trainerId, initial.startTime);
+            if (initial.trainerId) await queueTrainerCancellation(tx, `booking:${id}:cancelled`, initial.trainerId, initial.startTime);
             return tx.booking.update({ where: { id }, data: { status: 'cancelled_club', cancellationReason: cancellation.reason,
               attended: false, attendanceStatus: 'PENDING', financialActorId: actorId } });
           }
@@ -102,7 +102,7 @@ export class BookingLifecycleService {
             const validTo = DateTime.fromJSDate(membership.validTo, { zone: process.env.CLUB_TIME_ZONE || 'Europe/Moscow' }).plus({ days: 7 }).toJSDate();
             await tx.membership.update({ where: { id: membership.id }, data: { validTo } });
           }
-          if (action === 'cancel') await queueTrainerCancellation(tx, `booking:${id}:cancelled`, initial.trainerId, initial.startTime);
+          if (action === 'cancel' && initial.trainerId) await queueTrainerCancellation(tx, `booking:${id}:cancelled`, initial.trainerId, initial.startTime);
           return tx.booking.update({ where: { id }, data: {
             ...(actorId ? { financialActorId: actorId } : {}),
             status, membershipId: billable ? membership?.id ?? initial.membershipId : initial.membershipId,

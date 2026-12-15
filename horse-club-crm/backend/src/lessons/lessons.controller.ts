@@ -41,7 +41,7 @@ import type { LessonDetails } from './lessons.service';
 import { LessonsService } from './lessons.service';
 
 export function trainerLessonView(lesson: LessonDetails, actor: AuthUser) {
-  const isOwn = lesson.trainerId === actor.trainerId;
+  const isOwn = lesson.trainerId != null && lesson.trainerId === actor.trainerId;
   return { id: lesson.id, trainerId: lesson.trainerId, startTime: lesson.startTime, endTime: lesson.endTime, status: lesson.status, isOwn,
     trainerNote: isOwn ? lesson.trainerNote : null,
     trainer: lesson.trainer ? { id: lesson.trainer.id, name: lesson.trainer.name } : null,

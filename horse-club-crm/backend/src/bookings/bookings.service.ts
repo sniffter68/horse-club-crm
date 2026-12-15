@@ -49,7 +49,7 @@ export class BookingsService {
       client: b.client, startTime: b.lesson?.startTime ?? b.startTime, endTime: b.lesson?.endTime ?? b.endTime })) };
   }
 
-  private async authorizeReplacement(tx: Prisma.TransactionClient, actor: AuthUser, trainerId: string) {
+  private async authorizeReplacement(tx: Prisma.TransactionClient, actor: AuthUser, trainerId: string | null) {
     const permissions = actor?.role === 'TRAINER'
       ? await tx.roleAccess.findUnique({ where: { role: 'TRAINER' } }) ?? defaultRolePermissions('TRAINER')
       : defaultRolePermissions(actor?.role);
@@ -74,7 +74,7 @@ export class BookingsService {
     }
     const requiredAnimalType = requiredHorseAnimalType(lesson?.service);
     // Validate the changed participant; other riders may also need a replacement.
-    return { trainerId: lesson?.trainerId ?? booking.trainerId!, arenaId: lesson ? lesson.arenaId : booking.arenaId,
+    return { trainerId: lesson?.trainerId ?? booking.trainerId, arenaId: lesson ? lesson.arenaId : booking.arenaId,
       participants: [{ clientId: booking.clientId, horseId, ...(requiredAnimalType ? { requiredAnimalType } : {}) }], start, end, excludeBookingId: id,
       excludeLessonId: lesson?.id, existingRiders: lesson ? lesson.bookings.length - 1 : 0, requireRiderWeight: true };
   }

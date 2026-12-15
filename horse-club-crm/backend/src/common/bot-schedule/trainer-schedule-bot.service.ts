@@ -112,7 +112,7 @@ export class TrainerScheduleBotService {
         orderBy: [{ startTime: 'asc' }, { trainerId: 'asc' }, { id: 'asc' }],
       }),
     ]);
-    const trainer = (row: { trainer: { name: string; fullName: string } | null }) => row.trainer?.fullName || row.trainer?.name || '��� �������';
+    const trainer = (row: { trainer: { name: string; fullName: string } | null }) => row.trainer?.fullName || row.trainer?.name || 'без тренера';
     const participant = (row: { client: { name: string; firstName: string; lastName: string }; horse: { name: string } | null; arena: { name: string } | null }) =>
       `Всадник: ${row.client.name || [row.client.lastName, row.client.firstName].filter(Boolean).join(' ') || 'Не указан'}\nЛошадь: ${row.horse?.name || 'пока не назначена'}${row.arena ? `\nМанеж: ${row.arena.name}` : ''}`;
     const status = (value: LessonStatus | BookingStatus, confirmed: boolean) => {

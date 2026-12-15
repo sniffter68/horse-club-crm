@@ -99,6 +99,22 @@ test('admin shift summary, filters, week, finance and retry', async ({ page }) =
   await page.screenshot({ path: 'test-results/workspace-admin.png', fullPage: true })
 })
 
+test('admin summary displays an appointment without a trainer', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('horsecrm.access_token', 'cookie-session')
+    localStorage.setItem('horsecrm.email', 'admin@test.local')
+    localStorage.setItem('horsecrm.role', 'ADMIN')
+  })
+  const appointment = { ...lesson, trainerId: null, trainer: null }
+  await page.route('**/api/workspace/admin-summary', route => route.fulfill({ json: {
+    date: '2026-11-17', generatedAt: '2026-11-17T06:00:00Z', timeZone: 'Europe/Moscow',
+    kpi: { lessonsToday: 1, activeRiders: 1, awaitingConfirmation: 1, newLeads: 0 },
+    today: [appointment], week: [appointment], unconfirmed: [appointment], leadRequests: [], finance: null, actions: [],
+  } }))
+  await page.goto('/dashboard')
+  await expect(page.locator('.workspace-lesson')).toContainText('Без тренера')
+})
+
 test('trainer read-only, empty state and keyboard date picker', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => { localStorage.setItem('horsecrm.access_token', 'cookie-session'); localStorage.setItem('horsecrm.email', 'trainer@test.local'); localStorage.setItem('horsecrm.role', 'TRAINER') })

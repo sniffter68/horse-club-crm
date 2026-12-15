@@ -30,7 +30,7 @@ export class TmaBookingService {
     private readonly lessons: LessonsService) {}
 
   async services() {
-    const services = await this.prisma.service.findMany({ where: { isPublic: true, durationMinutes: { gt: 0 } },
+    const services = await this.prisma.service.findMany({ where: { isPublic: true, trainerParticipation: true, durationMinutes: { gt: 0 } },
       orderBy: [{ order: 'asc' }, { id: 'asc' }], take: 100,
       select: { id: true, title: true, name: true, description: true, price: true, durationMinutes: true } });
     return { services, consentVersion: currentLeadConsentVersion() };
@@ -46,7 +46,7 @@ export class TmaBookingService {
   }
 
   private async service(tx: Prisma.TransactionClient, id?: string) {
-    const service = await tx.service.findFirst({ where: { ...(id ? { id } : {}), isPublic: true, durationMinutes: { gt: 0 } },
+    const service = await tx.service.findFirst({ where: { ...(id ? { id } : {}), isPublic: true, trainerParticipation: true, durationMinutes: { gt: 0 } },
       orderBy: [{ order: 'asc' }, { id: 'asc' }] });
     if (!service) throw new NotFoundException('Услуга недоступна для онлайн-записи');
     return service;

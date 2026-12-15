@@ -59,7 +59,7 @@ export class TelegramPersonalService {
     const client = await this.client(sender);
     const rows = await this.prisma.booking.findMany({ where: { clientId: client.id, startTime: { gte: new Date() }, OR: [{ lesson: null }, { lesson: { deletedAt: null } }] },
       include: { trainer: true }, orderBy: { startTime: 'asc' }, take: 20 });
-    return rows.map(row => `${telegramDate(row.startTime)} · ${row.trainer.name} · ${row.status}`).join('\n') || 'Предстоящих записей нет';
+    return rows.map(row => `${telegramDate(row.startTime)} · ${row.trainer?.name ?? 'Без тренера'} · ${row.status}`).join('\n') || 'Предстоящих записей нет';
   }
 
   async balance(sender: string) {

@@ -36,7 +36,7 @@ export class QuickTrainerBookingService {
     if (!day.isValid || day.toISODate() !== date) throw new BadRequestException('Некорректная дата');
     const start = day.startOf('day').toJSDate(), end = day.plus({ days: 1 }).startOf('day').toJSDate();
     const [services, trainers, horses, arenas, schedule, lessons, bookings] = await Promise.all([
-      this.prisma.service.findMany({ orderBy: [{ order: 'asc' }, { id: 'asc' }], select: { id: true, name: true, title: true, durationMinutes: true, allowMembership: true } }),
+      this.prisma.service.findMany({ where: { trainerParticipation: true }, orderBy: [{ order: 'asc' }, { id: 'asc' }], select: { id: true, name: true, title: true, durationMinutes: true, allowMembership: true } }),
       this.prisma.trainer.findMany({ where: { isActive: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, name: true, fullName: true } }),
       this.prisma.horse.findMany({ where: { deletedAt: null }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, name: true, animalType: true, status: true, healthStatus: true, isUnavailable: true, maxDailyMinutes: true, maxDailyWorkloadMinutes: true } }),
       this.prisma.arena.findMany({ where: { isActive: true, isUnavailable: false }, orderBy: { id: 'asc' }, select: { id: true, name: true } }),

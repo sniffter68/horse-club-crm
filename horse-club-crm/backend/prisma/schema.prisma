@@ -572,7 +572,7 @@ model Booking {
   finalPaymentMethod PaymentMethod?
   horseChanges BookingHorseChange[]
   isPaid Boolean @default(false)
-  trainerId           String              @db.Uuid
+  trainerId           String?             @db.Uuid
   arenaId             String?             @db.Uuid
   startTime           DateTime            @db.Timestamptz(6)
   endTime             DateTime            @db.Timestamptz(6)
@@ -582,7 +582,7 @@ model Booking {
   cancellationReason  String?
   clientConfirmed     Boolean             @default(false)
   clientCancellationRequested Boolean     @default(false)
-  trainer             Trainer             @relation(fields: [trainerId], references: [id], onDelete: Restrict)
+  trainer             Trainer?            @relation(fields: [trainerId], references: [id], onDelete: Restrict)
   arena               Arena?              @relation(fields: [arenaId], references: [id], onDelete: Restrict)
   transactions        LedgerTransaction[]
   legacyLessonBinding Boolean             @default(false)

@@ -27,7 +27,7 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
   const [catalogRevision, setCatalogRevision] = useState(0)
   const pending = useRef(false)
   const locked = isLessonTrainerLocked(lesson)
-  const editable = modules.canWrite('SCHEDULE') && (isAdministrativeRole(access.role) || access.role === 'MANAGER') && !locked
+  const editable = Boolean(lesson.trainer) && modules.canWrite('SCHEDULE') && (isAdministrativeRole(access.role) || access.role === 'MANAGER') && !locked
   useEffect(() => {
     if (!editable) return
     const controller = new AbortController()
@@ -55,7 +55,7 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
     <label htmlFor={id}>Тренер</label>
     {editable ? <Select id={id} aria-label="Тренер" showSearch optionFilterProp="label" style={{ width: '100%' }}
       value={trainer.id} title={financial.reason(lesson.startTime)} disabled={disabled || busy || financial.isClosed(lesson.startTime)} loading={busy} onChange={value => void change(value)}
-      options={[lesson.trainer, ...trainers.filter(trainer => trainer.id !== trainer.id && trainer.isActive !== false)]
+      options={[trainer, ...trainers.filter(row => row.id !== trainer.id && row.isActive !== false)]
         .map(trainer => ({ value: trainer.id, label: trainer.fullName || trainer.name }))} />
       : <Typography.Paragraph>{trainer.fullName || trainer.name}</Typography.Paragraph>}
     <Typography.Paragraph type="secondary" role="status">{locked ? 'Тренер зафиксирован после оплаты' : `Начисление получит: ${trainer.fullName || trainer.name}. Замена сохраняется сразу.`}</Typography.Paragraph>

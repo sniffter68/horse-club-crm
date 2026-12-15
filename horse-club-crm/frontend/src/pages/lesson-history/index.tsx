@@ -33,7 +33,7 @@ interface JournalLesson {
   startTime: string
   endTime: string
   status: Status
-  trainer: Trainer
+  trainer: Trainer | null
   service: Service
   arena: Arena | null
   bookings: JournalBooking[]
@@ -172,7 +172,7 @@ export function LessonHistoryPage() {
           { key: 'startTime', title: 'Дата и время', render: (_: unknown, row) => <Button className="data-mono" type="link" style={{ padding: 0 }} onClick={() => setSelected(row)}>{dateTime(row.startTime)}</Button> },
           { key: 'service', title: 'Услуга', render: (_: unknown, row) => row.service.title || row.service.name },
           { key: 'clients', title: 'Клиенты', render: (_: unknown, row) => row.bookings.length ? <Space wrap>{row.bookings.map(booking => <Tag key={booking.id}>{personName(booking.client)}</Tag>)}</Space> : 'Без участников' },
-          { key: 'trainer', title: 'Тренер', render: (_: unknown, row) => row.trainer.name },
+          { key: 'trainer', title: 'Тренер', render: (_: unknown, row) => row.trainer?.name ?? 'Без тренера' },
           { key: 'horses', title: 'Лошади', render: (_: unknown, row) => [...new Set(row.bookings.map(booking => booking.horse?.name).filter(Boolean))].join(', ') || '—' },
           { key: 'status', title: 'Статус', render: (_: unknown, row) => <Tag className={`crm-tag crm-tag--${statuses[row.status].badge}`} bordered={false}>{statuses[row.status].label}</Tag> },
           { key: 'actions', title: 'Действия', render: (_: unknown, row) => <Button onClick={() => setSelected(row)}>Открыть</Button> },
@@ -186,7 +186,7 @@ export function LessonHistoryPage() {
           { key: 'time', label: 'Дата и время', children: <span className="data-mono">{dateTime(selected.startTime)} — {dateTime(selected.endTime)}</span> },
           { key: 'status', label: 'Статус', children: <Tag className={`crm-tag crm-tag--${statuses[selected.status].badge}`} bordered={false}>{statuses[selected.status].label}</Tag> },
           { key: 'service', label: 'Услуга', children: selected.service.title || selected.service.name },
-          { key: 'trainer', label: 'Тренер', children: selected.trainer.name },
+          { key: 'trainer', label: 'Тренер', children: selected.trainer?.name ?? 'Без тренера' },
           { key: 'arena', label: 'Манеж', span: 2, children: selected.arena?.name || '—' },
         ]} />
         <section><Typography.Title level={5}>Участники</Typography.Title>

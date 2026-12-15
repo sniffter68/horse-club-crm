@@ -58,7 +58,9 @@ export function PendingLeads({ leads, loading, onProcessed }: {
       to = new Date(+new Date(from) + lesson.durationMinutes * 60000).toISOString()
     }
   } catch { /* Form validation owns invalid dates. */ }
-  const ponyOnly = isPonyService(catalogs.services.find(row => row.id === lesson?.serviceId))
+  const service = catalogs.services.find(row => row.id === lesson?.serviceId)
+  const trainerParticipates = service?.trainerParticipation !== false
+  const ponyOnly = isPonyService(service)
   const serviceHorses = ponyOnly ? catalogs.horses.filter(row => row.animalType === 'PONY') : catalogs.horses
   const availability = useTriadAvailability(from, to, revision, report, undefined, undefined, lesson?.serviceId)
   const loads = availability.data?.horseWorkloads ?? []
@@ -196,11 +198,11 @@ export function PendingLeads({ leads, loading, onProcessed }: {
                 }
               }} />
           </Form.Item>
-          <Form.Item name={['lesson', 'trainerId']} label="Тренер" rules={[{ required: true, message: 'Выберите тренера' }]}>
+          {trainerParticipates && <Form.Item name={['lesson', 'trainerId']} label="Тренер" preserve={false} rules={[{ required: true, message: 'Выберите тренера' }]}>
             <Select onKeyDown={stopPopupEscape} showSearch optionFilterProp="label" loading={catalogs.loading} placeholder="Выберите тренера" notFoundContent="Активных тренеров нет"
               options={catalogs.trainers.map(row => ({ value: row.id, label: row.fullName || row.name }))} />
-          </Form.Item>
-          <Form.Item name={['lesson', 'horseId']} label="Лошадь" rules={[{ required: true, message: 'Выберите лошадь' }]}>
+          </Form.Item>}
+          <Form.Item name={['lesson', 'horseId']} label="Лошадь" rules={trainerParticipates ? [{ required: true, message: 'Выберите лошадь' }] : []}>
             <Select onKeyDown={stopPopupEscape} showSearch optionFilterProp="label" loading={catalogs.loading || availability.loading} placeholder="Выберите лошадь" notFoundContent="Доступных лошадей нет"
               options={serviceHorses.map(row => ({ value: row.id, label: row.name, disabled: !from || horseBlocked(row.id) }))} />
           </Form.Item>

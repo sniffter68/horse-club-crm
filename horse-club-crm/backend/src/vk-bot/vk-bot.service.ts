@@ -280,7 +280,7 @@ export class VkBotService {
       }
       if (identity.type === 'CLIENT' && command === 'next-booking') {
         const booking = identity.nextBooking;
-        await this.send(peer, eventId, booking ? `📅 Ближайшая тренировка: ${trainingDate(booking.startTime)}\nТренер: ${booking.trainer.name}\nЛошадь: ${booking.horse?.name || 'пока не назначена'}` : 'Предстоящих тренировок пока нет.', keyboard);
+        await this.send(peer, eventId, booking ? `📅 Ближайшая запись: ${trainingDate(booking.startTime)}${booking.trainer ? `\nТренер: ${booking.trainer.name}` : ''}${booking.horse || booking.trainer ? `\nЛошадь: ${booking.horse?.name || 'пока не назначена'}` : ''}` : 'Предстоящих тренировок пока нет.', keyboard);
         return;
       }
       if (client && command === 'membership') {

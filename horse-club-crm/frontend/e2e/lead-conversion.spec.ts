@@ -53,6 +53,20 @@ test('client-only conversion omits hidden lesson data when the switch is turned 
   expect(payload).not.toHaveProperty('assignLesson')
 })
 
+test('a lead for a trainer-free service can be scheduled without trainer or horse', async ({ page }) => {
+  await page.route('**/api/services?*', route => route.fulfill({ json: [{ ...service, title: 'Экскурсия', trainerParticipation: false }],
+    headers: { 'x-total-count': '1' } }))
+  const modal = await open(page)
+  await modal.getByLabel('Сразу назначить тренировку').check()
+  await modal.getByLabel('Дата и время', { exact: true }).fill('2026-10-14T13:00')
+  await expect(modal.getByRole('combobox', { name: 'Тренер', exact: true })).toHaveCount(0)
+  const accepted = page.waitForRequest(request => request.method() === 'PATCH' && request.url().endsWith(`/leads/${lead.id}/accept`))
+  await page.route(`**/api/leads/${lead.id}/accept`, route => route.fulfill({ json: { success: true } }))
+  await modal.getByRole('button', { name: 'Создать клиента и назначить занятие', exact: true }).click()
+  expect((await accepted).postDataJSON().lesson).toEqual({ serviceId: service.id, durationMinutes: 60, startTime: '2026-10-14T10:00:00.000Z' })
+  await expect(modal).not.toBeVisible()
+})
+
 test('conflict retains the draft and retry sends one atomic request with club time', async ({ page }) => {
   const payloads: Record<string, unknown>[] = []
   await page.route('**/api/leads/00000000-0000-4000-8000-000000000602/accept', route => {

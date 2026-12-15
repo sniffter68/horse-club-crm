@@ -3,7 +3,7 @@ import { toInstant } from '../schedule/time'
 export interface LeadFormValues {
   firstName: string; lastName?: string; phone: string; email?: string; preferences?: string;
   isRider: boolean; isPayer: boolean; assignLesson?: boolean;
-  lesson?: { startTime: string; durationMinutes: number; serviceId: string; trainerId: string; horseId: string; arenaId?: string }
+  lesson?: { startTime: string; durationMinutes: number; serviceId: string; trainerId?: string; horseId?: string; arenaId?: string }
 }
 
 export function leadConversionPayload(values: LeadFormValues) {

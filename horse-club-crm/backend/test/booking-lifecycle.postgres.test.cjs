@@ -4,6 +4,8 @@ const { randomUUID } = require('node:crypto');
 require('reflect-metadata');
 const { PrismaClient } = require('@prisma/client');
 const { BookingLifecycleService } = require('../dist/bookings/booking-lifecycle.service');
+const { BookingRulesService } = require('../dist/bookings/booking-rules.service');
+const { LessonsService } = require('../dist/lessons/lessons.service');
 const { MembershipLedgerService } = require('../dist/memberships/membership-ledger.service');
 const { ClientsService } = require('../dist/clients/clients.service');
 const hasCode = code => e => e.getStatus?.() === 409 && e.getResponse().code === code;
@@ -33,6 +35,29 @@ test('PostgreSQL lifecycle, journal bridge and concurrent financial outcomes', {
   const balance = id => p.membership.findUniqueOrThrow({ where: { id } });
   const journal = id => p.ledgerTransaction.findMany({ where: { bookingId: id } });
   try {
+    await t.test('a trainer-free excursion persists its organizer, move and cash receipts', async () => {
+      const email = `excursion-${randomUUID()}@test.local`;
+      const actor = await p.user.create({ data: { email, role: 'ADMIN', passwordHash: 'unused' } });
+      const client = await p.client.create({ data: { name: 'Организатор экскурсии' } });
+      const service = await p.service.create({ data: { name: 'Экскурсия', durationMinutes: 60, price: 500,
+        isPerPerson: true, trainerParticipation: false } });
+      const lessons = new LessonsService(p, new MembershipLedgerService(p), new BookingRulesService());
+      const dto = { serviceId: service.id, clientId: client.id, participantsCount: 20,
+        startTime: '2026-10-20T09:00:00Z' };
+      const lesson = await lessons.createLesson({ ...dto, prepaymentAmount: 3000, prepaymentMethod: 'CASH' }, undefined, actor);
+      assert.equal(lesson.trainerId, null);
+      assert.equal(lesson.bookings[0].trainerId, null);
+      assert.equal(lesson.bookings[0].clientId, client.id);
+      assert.equal(lesson.cost.toNumber(), 10000);
+      await assert.rejects(lessons.createLesson(dto, undefined, actor), { code: 'CLIENT_BUSY' });
+      const start = '2026-10-20T11:00:00.000Z';
+      const moved = await lessons.rescheduleLesson(lesson.id, start, 60, undefined, undefined, actor);
+      assert.equal(moved.bookings[0].startTime.toISOString(), start);
+      const completed = await lessons.updateLessonStatus(lesson.id, 'COMPLETED', { payRemaining: true, paymentMethod: 'CARD' }, actor);
+      assert.equal(completed.paymentStatus, 'PAID');
+      const receipts = await p.payment.findMany({ where: { bookingId: lesson.bookings[0].id, status: 'PAID' }, orderBy: { amount: 'asc' } });
+      assert.deepEqual(receipts.map(receipt => [receipt.method, receipt.amount.toNumber()]), [['CASH', 3000], ['CARD', 7000]]);
+    });
     await t.test('concurrent club cancellation of a completed visit refunds exact units once', async () => {
       for (const type of ['fixed_lessons', 'deposit']) {
         const f = await fixture({ type, units: type === 'deposit' ? '2000.50' : '8', cost: '1250.75' });

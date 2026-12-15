@@ -34,9 +34,9 @@ export function AdminDashboardPage() {
   const permissions = usePermissions()
   if (loading) return <div className="workspace-loading"><Spin aria-label="Загрузка сводки" /></div>
   if (error || !data) return <Alert type="error" showIcon message={error || 'Сводка недоступна'} action={<Button onClick={refresh}>Повторить</Button>} />
-  const trainers = [...new Map(data.week.map(row => [row.trainer.id, row.trainer])).values()]
+  const trainers = [...new Map(data.week.flatMap(({ trainer }) => trainer ? [[trainer.id, trainer] as const] : [])).values()]
   const arenas = [...new Map(data.week.flatMap(row => row.arena ? [[row.arena.id, row.arena] as const] : [])).values()]
-  const lessons = (period === 'Сегодня' ? data.today : data.week).filter(row => (!trainer || row.trainer.id === trainer) && (!arena || row.arena?.id === arena))
+  const lessons = (period === 'Сегодня' ? data.today : data.week).filter(row => (!trainer || row.trainer?.id === trainer) && (!arena || row.arena?.id === arena))
   const finance = data.finance
   const latestAction = data.actions.reduce<AdminSummary['actions'][number] | undefined>((latest, row) => !latest || Date.parse(row.createdAt) > Date.parse(latest.createdAt) ? row : latest, undefined)
   const percent = finance && Number(finance.accrued) > 0 ? Math.min(100, Math.round(Number(finance.paid) / Number(finance.accrued) * 100)) : 0
@@ -57,14 +57,14 @@ export function AdminDashboardPage() {
         <Space wrap aria-label="Фильтр по площадкам"><Button aria-pressed={!arena} onClick={() => setArena(undefined)}>Все площадки</Button>{arenas.map(row => <Button key={row.id} aria-pressed={arena === row.id} onClick={() => setArena(arena === row.id ? undefined : row.id)}>{row.name}</Button>)}</Space>
       </Space>
       {!lessons.length && <Empty description="Нет занятий с выбранными фильтрами" />}
-      {lessons.map(lesson => <article className="workspace-lesson" key={lesson.id} style={lessonAccent(lesson.trainer.id)}>
+      {lessons.map(lesson => <article className="workspace-lesson" key={lesson.id} style={lesson.trainer ? lessonAccent(lesson.trainer.id) : undefined}>
         <time dateTime={lesson.startTime}>{localTime(lesson.startTime)}–{DateTime.fromISO(lesson.endTime, { zone: 'Europe/Moscow' }).toFormat('HH:mm')}</time>
-        <div><strong>{lesson.bookings.map(row => row.client?.name).filter(Boolean).join(', ') || 'Всадник не назначен'}</strong><div>{lesson.trainer.name} · {lesson.bookings.map(row => row.horse?.name).filter(Boolean).join(', ') || 'Без лошади'} · {lesson.arena?.name || 'Без площадки'}</div></div>
+        <div><strong>{lesson.bookings.map(row => row.client?.name).filter(Boolean).join(', ') || 'Всадник не назначен'}</strong><div>{lesson.trainer?.name ?? 'Без тренера'} · {lesson.bookings.map(row => row.horse?.name).filter(Boolean).join(', ') || 'Без лошади'} · {lesson.arena?.name || 'Без площадки'}</div></div>
         <Tag color={lesson.status === 'COMPLETED' ? 'success' : 'default'}>{statusNames[lesson.status]}</Tag>
         <Tag color={lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'success' : 'warning'}>{lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'Подтверждено' : 'Ждём подтверждения'}</Tag>
       </article>)}
       <Typography.Title level={5}>Без подтверждения в ближайшие 24 часа</Typography.Title>
-      {data.unconfirmed.length ? data.unconfirmed.map(row => <p key={row.id}>{localTime(row.startTime)} · {row.trainer.name} · {row.bookings.filter(b => !b.clientConfirmed).map(b => b.client?.name).join(', ')}</p>) : <Typography.Text type="secondary">Все ближайшие занятия подтверждены</Typography.Text>}
+      {data.unconfirmed.length ? data.unconfirmed.map(row => <p key={row.id}>{localTime(row.startTime)} · {row.trainer?.name ?? 'Без тренера'} · {row.bookings.filter(b => !b.clientConfirmed).map(b => b.client?.name).join(', ')}</p>) : <Typography.Text type="secondary">Все ближайшие занятия подтверждены</Typography.Text>}
     </Card>
       {finance && <Card className="workspace-main-card workspace-finance-card" title={<span className="club-icon-label"><ClubIcon name="wallet" />Финансы за месяц</span>}><Typography.Text>Собрано оплат</Typography.Text><Progress className="monthly-payment-progress" percent={percent} />
         <dl className="workspace-finance">{([

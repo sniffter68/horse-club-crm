@@ -66,7 +66,7 @@ export class VkReminders implements OnModuleInit {
       try {
         const firstName = booking.client.firstName.trim() || booking.client.name.trim().split(/\s+/)[0] || 'гость';
         const trainer = booking.lesson?.trainer || booking.trainer;
-        const message = reminderMessage(kind, start, firstName, trainer.name, booking.horse?.name);
+        const message = reminderMessage(kind, start, firstName, trainer?.name, booking.horse?.name);
         // Unique upsert also protects against simultaneous ticks in multiple processes.
         await queueVkNotification(this.prisma, key, peer, message);
         this.logger.log({ event: 'vk_reminder_queued', bookingId: booking.id, key, peerId: String(peer) });
