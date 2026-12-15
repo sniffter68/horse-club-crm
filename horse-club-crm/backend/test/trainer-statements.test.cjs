@@ -74,6 +74,20 @@ test('an open period without completed lessons generates zero rows', async () =>
   assert.equal(f.state().row, undefined);
 });
 
+test('a saved draft in a closed month requires a review of changed lessons and paid advances', async () => {
+  const f = payrollFixture();
+  const [draft] = await f.service.generate({ type: 'FINAL_SALARY', month: '2026-10' }, actor);
+  f.close();
+  f.setExtraLessons([{ id: 'later-completed' }]);
+  await assert.rejects(() => f.service.transition(draft.id, false, actor), /Состав занятий изменился/);
+  assert.equal(f.state().row.status, 'DRAFT');
+  f.setExtraLessons([]);
+  await f.service.transition(draft.id, false, actor);
+  f.setPaid([{ type: 'ADVANCE', totalAmount: d(100) }]);
+  await assert.rejects(() => f.service.transition(draft.id, true, actor), /Сумма выплаченных авансов изменилась/);
+  assert.equal(f.state().expenses.length, 0);
+});
+
 test('individual 0/30/100/fractional commissions use nominal price and freeze approved/paid snapshots', async () => {
   for (const [rate, expected] of [[0, '0.00'], [30, '300.15'], [100, '1000.50'], [33.33, '333.47']]) {
     const f = payrollFixture(rate);

@@ -40,11 +40,11 @@ for (const width of [1440, 390]) test(`paid days lock, admin reopens and edits a
   await page.screenshot({ path: info.outputPath(`paid-days-${width}.png`), fullPage: true })
   let created = false
   await page.route('**/api/staff/shifts', route => {
-    expect(route.request().postDataJSON().dates.every((date: string) => date < '2026-10-10' || date > '2026-10-15')).toBe(true)
+    expect(route.request().postDataJSON()).toMatchObject({ staffId: id, dates: [width === 1440 ? '2026-10-17' : '2026-10-01'] })
     created = true
     return route.fulfill({ json: { count: 1 } })
   })
-  await page.getByRole('button', { name: 'Запланировать смену', exact: true }).click()
+  await page.getByRole('button', { name: width === 1440 ? 'Запланировать смену: Анна Иванова, 17.10' : 'Запланировать смену', exact: true }).click()
   const createDrawer = page.getByRole('dialog', { name: 'Запланировать смену', exact: true })
   await createDrawer.getByRole('button', { name: 'Запланировать смену', exact: true }).click()
   await expect(createDrawer).toBeHidden()
@@ -69,4 +69,44 @@ for (const width of [1440, 390]) test(`paid days lock, admin reopens and edits a
   await expect(drawer).toBeVisible()
   await drawer.getByRole('button', { name: 'Сохранить смену', exact: true }).click()
   await expect(drawer).toBeHidden()
+})
+
+test('owner opens and pays a saved staff calculation from a closed month without resaving it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.addInitScript(() => {
+    localStorage.setItem('horsecrm.access_token', 'cookie-session')
+    localStorage.setItem('horsecrm.role', 'OWNER')
+    localStorage.setItem('horsecrm.email', 'owner@test.local')
+  })
+  const from = '2026-10-01', to = '2026-10-31'
+  const staff = { fullName: 'Анна Иванова', roleTitle: 'Администратор' }
+  const statement = { id: statementId, staffId: id, staff, periodStart: from, periodEnd: to, totalAmount: '1500', isPaid: false }
+  let savedAgain = false, payout: unknown
+  await page.route('**/api/payroll/calculations?*', route => route.fulfill({ json: { data: [statement], total: 1 } }))
+  await page.route('**/api/payroll/calculations', route => {
+    savedAgain = true
+    return route.fulfill({ status: 409, json: { message: 'Финансовый период закрыт' } })
+  })
+  await page.route('**/api/payroll/calculate?*', route => {
+    const params = new URL(route.request().url()).searchParams
+    expect(params.get('staffId')).toBe(id)
+    expect(params.get('from')).toBe(from)
+    expect(params.get('to')).toBe(to)
+    return route.fulfill({ json: { data: [{ ...statement, ...staff, isPaid: !!payout, periodClosed: true, shiftsCount: 1, lessonsCount: 0 }], total: 1 } })
+  })
+  await page.route('**/api/payroll/payout', route => {
+    payout = route.request().postDataJSON()
+    return route.fulfill({ json: { ...statement, isPaid: true } })
+  })
+  await page.goto('/staff?tab=statements')
+  await page.getByRole('button', { name: 'Открыть расчет' }).click()
+  await expect(page.getByRole('button', { name: 'Сохранить ведомость' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Выплатить', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Выплатить зарплату' })
+  await expect(dialog).toContainText(staff.fullName)
+  await dialog.getByRole('button', { name: 'Выплатить зарплату' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Выплачено', { exact: true })).toBeVisible()
+  expect(savedAgain).toBe(false)
+  expect(payout).toMatchObject({ calculationId: statementId, expectedTotal: 1500, paymentMethod: 'CASH' })
 })

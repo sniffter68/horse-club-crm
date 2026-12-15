@@ -140,11 +140,12 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
   </StableEntryModal>
 }
 
-export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedDate, onClose, onSaved, onDelete }: { variant?: 'modal' | 'drawer'; leading?: ReactNode; staff: Staff[]; shift?: Shift; selectedDate: string; onClose: () => void; onSaved: () => void; onDelete?: (shift: Shift) => void }) {
+export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedDate, initialStaffId, onClose, onSaved, onDelete }: { variant?: 'modal' | 'drawer'; leading?: ReactNode; staff: Staff[]; shift?: Shift; selectedDate: string; initialStaffId?: string; onClose: () => void; onSaved: () => void; onDelete?: (shift: Shift) => void }) {
   const financial = useFinancialPeriods()
   const [form] = Form.useForm<{ staffId: string; dates: Dayjs[]; times: [Dayjs, Dayjs]; status: ShiftStatus; notes?: string; force?: boolean }>()
   const { data: role } = usePermissions<Role>({})
-  const selectedStaff = Form.useWatch('staffId', form) ?? staff.find(row => row.isActive)?.id
+  const defaultStaffId = initialStaffId ?? staff.find(row => row.isActive)?.id
+  const selectedStaff = Form.useWatch('staffId', form) ?? defaultStaffId
   const staffId = shift?.staffId ?? selectedStaff
   const force = Form.useWatch('force', form) === true && isAdministrativeRole(role)
   const [periodState, setPeriodState] = useState<{ staffId: string; periods: PaidPeriod[] }>()
@@ -185,7 +186,8 @@ export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedD
   }, [staffId])
   const periodsReady = periodState?.staffId === staffId && !periodError
   const isClosed = (date: string) => financial.isClosed(date) || !!paidPeriodFor(periodState?.periods ?? [], staffId ?? '', date)
-  return <StableEntryModal variant={variant} title={shift ? 'Изменить смену' : 'Запланировать смену'} form={form} submitDisabled={previewBusy || financial.isClosed(shift?.date ?? selectedDate) || dates?.some(date => financial.isClosed(date.format('YYYY-MM-DD')))} submitLabel={shift ? 'Сохранить смену' : 'Запланировать смену'} resources={['staff']} onClose={onClose} onSaved={onSaved}
+  const hasFinancialClosure = shift ? financial.isClosed(shift.date) : (dates ?? [dayjs(selectedDate)]).some(date => financial.isClosed(date.format('YYYY-MM-DD')))
+  return <StableEntryModal variant={variant} title={shift ? 'Изменить смену' : 'Запланировать смену'} form={form} submitDisabled={previewBusy || hasFinancialClosure} submitLabel={shift ? 'Сохранить смену' : 'Запланировать смену'} resources={['staff']} onClose={onClose} onSaved={onSaved}
     save={values => {
       if (!isUuid(shift?.id ?? values.staffId)) throw new Error('Некорректный идентификатор сотрудника или смены')
       if (!periodsReady) throw new Error('Не удалось проверить закрытые периоды. Закройте форму и повторите попытку')
@@ -212,7 +214,7 @@ export function ShiftModal({ variant = 'modal', leading, staff, shift, selectedD
     </Space>
     {periodError && <Alert showIcon type="error" message="Не удалось загрузить закрытые периоды" description={periodError} />}
     {isAdministrativeRole(role) && <Form.Item name="force" valuePropName="checked"><Checkbox>Подтверждаю корректировку закрытых дат: отменить оплату затронутых ведомостей и связанные расходы, вернуть ведомости в черновик</Checkbox></Form.Item>}
-    {!shift && <><Form.Item name="staffId" label="Сотрудник" initialValue={staff.find(row => row.isActive)?.id} rules={required}><Select aria-label="Сотрудник" options={staff.filter(row => row.isActive).map(row => ({ value: row.id, label: row.fullName }))} /></Form.Item>
+    {!shift && <><Form.Item name="staffId" label="Сотрудник" initialValue={defaultStaffId} rules={required}><Select aria-label="Сотрудник" options={staff.filter(row => row.isActive).map(row => ({ value: row.id, label: row.fullName }))} /></Form.Item>
       <Form.Item name="dates" label="Даты смен (до 31 даты)" initialValue={[dayjs(selectedDate)]} rules={[...required, { validator: (_, dates: Dayjs[]) => dates?.length > 31 ? Promise.reject(new Error('Выберите не более 31 даты')) : dates?.some(date => !force && isClosed(date.format('YYYY-MM-DD'))) ? Promise.reject(new Error('Выберите даты вне оплаченных периодов')) : Promise.resolve() }]}><DatePicker multiple locale={ruDatePicker} disabled={!periodsReady} disabledDate={date => financial.isClosed(date.format('YYYY-MM-DD')) || !force && isClosed(date.format('YYYY-MM-DD'))} format="DD.MM.YYYY" style={{ width: '100%' }} /></Form.Item></>}
     <Form.Item name="times" label="Время смены (Москва)" initialValue={[dayjs(`2000-01-01T${shift?.startTime ?? '08:00'}`), dayjs(`2000-01-01T${shift?.endTime ?? '20:00'}`)]} rules={required}><TimePicker.RangePicker onChange={() => setPreview(undefined)} aria-label="Время смены (Москва)" locale={ruDatePicker} placeholder={['Начало', 'Окончание']} format="HH:mm" /></Form.Item>
     <Typography.Paragraph aria-live="polite">Продолжительность: {times?.[0] && times[1] ? intervalHours(times[0].format('HH:mm'), times[1].format('HH:mm')) : 0} ч</Typography.Paragraph>

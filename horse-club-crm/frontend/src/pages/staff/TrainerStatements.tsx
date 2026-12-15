@@ -14,7 +14,7 @@ import { usePermissions } from '../../modulePermissions'
 
 type PayoutType = 'ADVANCE' | 'FINAL_SALARY'
 type Lesson = { payScheme?: string; fixedPay?: string; commissionPercent?: number; id: string; startTime: string; serviceName: string; nominalPrice: string; trainerPayout: string }
-type Statement = { commissionPercent?: number | string; id: string; type: PayoutType; status: 'DRAFT' | 'APPROVED' | 'PAID'; trainer?: { name: string; fullName: string } | null; staff?: { fullName: string } | null; periodStart: string; periodEnd: string;
+type Statement = { commissionPercent?: number | string; id: string; type: PayoutType; status: 'DRAFT' | 'APPROVED' | 'PAID'; trainer?: { name: string; fullName: string } | null; staff?: { fullName: string } | null; periodStart: string; periodEnd: string; accrualMonthClosed?: boolean;
   lessonsCount: number; nominalBase: string; accrued: string; advanceDeducted: string; totalAmount: string; lessonBreakdown: Lesson[] }
 const money = (value: string) => `${Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} руб.`
 const statuses = { DRAFT: 'Черновик', APPROVED: 'Утверждено', PAID: 'Выплачено' }
@@ -114,6 +114,18 @@ export function TrainerStatements({ canPay }: { canPay: boolean }) {
   }
   const visible = rows.filter(row => row.type === type)
   const unpaid = visible.filter(row => row.status !== 'PAID')
+  const paymentDate = DateTime.now().setZone('Europe/Moscow').toISODate()!
+  const settlementAction = (row: Statement) => {
+    if (!writable || row.status === 'PAID') return null
+    const pay = row.status === 'APPROVED'
+    if (pay && !canPay) return null
+    const blockedDate = pay ? paymentDate
+      : row.accrualMonthClosed ? undefined
+      : [row.periodStart, row.periodEnd].find(financial.isClosed)
+    return <Button title={blockedDate ? financial.reason(blockedDate) : undefined}
+      disabled={busy || !!blockedDate && financial.isClosed(blockedDate)}
+      onClick={() => transition(row, pay)}>{pay ? 'Выплатить из основной кассы' : 'Утвердить'}</Button>
+  }
   return <><Card title="Зарплата и выплаты тренерам">
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
       <Typography.Paragraph type="secondary">Индивидуальная ставка тренера от номинальной цены услуги за проведённые занятия. Скидки клиента не уменьшают начисления. Из зарплаты вычитаются выплаченные авансы этого месяца.</Typography.Paragraph>
@@ -135,7 +147,7 @@ export function TrainerStatements({ canPay }: { canPay: boolean }) {
           ...(['nominalBase', 'accrued', 'advanceDeducted', 'totalAmount'] as const).map((key, index) => ({ key, title: ['База по номиналу, руб.', 'Начислено, руб.', 'Удержано аванса, руб.', 'К выплате, руб.'][index], render: (_: unknown, row: Statement) => <span className="tabular-nums">{money(row[key])}</span> })),
           { title: 'Статус', render: (_, row) => <Tag color={row.status === 'PAID' ? 'success' : row.status === 'APPROVED' ? 'processing' : 'default'}>{statuses[row.status]}</Tag> },
           { title: 'Занятия', render: (_, row) => <Collapse ghost size="small" items={[{ key: row.id, label: 'Детализация', children: <Space direction="vertical">{row.lessonBreakdown.map(lesson => <div key={lesson.id}>{DateTime.fromISO(lesson.startTime).setZone('Europe/Moscow').toFormat('dd.MM HH:mm')} · {lesson.serviceName}<br /><span className="tabular-nums">{lesson.payScheme === 'FIXED' ? 'Фикс за занятие' : `${money(lesson.nominalPrice)} × ${Number(lesson.commissionPercent ?? row.commissionPercent ?? 30)}%`} → {money(lesson.trainerPayout)}</span></div>)}</Space> }]} /> },
-          { key: 'actions', title: 'Действия', render: (_, row) => writable && (row.status === 'DRAFT' || row.status === 'APPROVED' && canPay) && <Button title={financial.reason(row.periodStart)} disabled={(row.status === 'DRAFT' ? financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd) : financial.isClosed(DateTime.now().setZone('Europe/Moscow').toISODate()!)) || busy} onClick={() => transition(row, row.status === 'APPROVED')}>{row.status === 'DRAFT' ? 'Утвердить' : 'Выплатить из основной кассы'}</Button> },
+          { key: 'actions', title: 'Действия', render: (_, row) => settlementAction(row) },
         ]} />
     </Space>
   </Card>
@@ -146,6 +158,10 @@ export function TrainerStatements({ canPay }: { canPay: boolean }) {
       closable={!busy} maskClosable={!busy} keyboard={!busy} onCancel={() => setConfirmation(undefined)}
       afterOpenChange={open => { if (open) cancelRef.current?.focus() }} footer={<Space><Button ref={cancelRef} disabled={busy} onClick={() => setConfirmation(undefined)}>Отмена</Button><Button disabled={busy} aria-label={confirmation?.pay ? 'Выплатить' : 'Утвердить'} type="primary" loading={busy} onClick={() => { void confirm() }}>{confirmation?.pay ? 'Выплатить' : 'Утвердить'}</Button></Space>}>
       {confirmation && <Typography.Paragraph>{trainerName(confirmation.row)}: {money(confirmation.row.totalAmount)}. {confirmation.pay ? 'Будет создан расход основной кассы. Повторная выплата исключена.' : 'Проверьте детализацию занятий перед утверждением.'}</Typography.Paragraph>}
+      {confirmation?.row.accrualMonthClosed && <Typography.Paragraph>
+        {confirmation.pay ? `Выплата за закрытый месяц будет проведена ${dayjs(paymentDate).format('DD.MM.YYYY')} как расход прошлого периода.`
+          : 'Месяц закрыт. Ведомость будет утверждена на сохранённую сумму.'}
+      </Typography.Paragraph>}
       {confirmationError && <Alert role="alert" type="error" showIcon message={confirmationError} />}
     </Modal>
   </>

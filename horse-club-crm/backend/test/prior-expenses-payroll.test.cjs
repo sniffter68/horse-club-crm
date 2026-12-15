@@ -38,7 +38,7 @@ test('late cash expense lowers the real balance without reducing monthly net tur
 for (const linkExpense of [true, false]) test('reconciles multiple trainer statements ' + (linkExpense ? 'against one payment' : 'by confirmation'), async () => {
   const expense = { id: 'expense', amount: money(125300), date: new Date('2026-12-01T09:00:00Z') };
   let rows = [100000, 25300].map((amount, index) => ({ id: 'statement-' + index, month: '2026-11', type: 'FINAL_SALARY',
-    periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'), status: 'DRAFT', trainerId: 'trainer-' + index, totalAmount: money(amount) }));
+    periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'), status: 'DRAFT', trainerId: 'trainer-' + index, totalAmount: money(amount), advanceDeducted: money(0) }));
   const audit = [];
   const tx = {
     $queryRaw: async sql => sql.join('').includes('AS closed') ? [{ closed: true }] : [],
@@ -68,16 +68,14 @@ for (const linkExpense of [true, false]) test('reconciles multiple trainer state
   assert.equal(audit[0].details.amount, '125300.00');
 });
 
-test('ADMIN cannot post a salary expense, pay staff, pay a trainer statement or reconcile it', () => {
+test('ADMIN can access payroll payout while reconciliation remains OWNER-only', () => {
   const actor = { id: 'admin', email: 'admin@test', role: 'ADMIN' };
-  const db = { $transaction: () => assert.fail('403 must be returned before starting a transaction') };
+  const db = { $transaction: () => assert.fail('payout authorization is checked before starting a transaction') };
   const staff = new StaffService(db);
   const finance = new FinanceService(db);
   const statements = new TrainerPayoutService(db);
-  for (const action of [
-    () => finance.create({ category: 'SALARY' }, actor.id, actor.role),
-    () => staff.payout({}, actor),
-    () => statements.transition('id', true, actor),
-    () => statements.reconcile({ statementIds: ['id'] }, actor),
-  ]) assert.throws(action, { status: 403 });
+  assert.throws(() => finance.create({ category: 'SALARY' }, actor.id, actor.role), { status: 403 });
+  assert.throws(() => statements.reconcile({ statementIds: ['id'] }, actor), { status: 403 });
+  assert.throws(() => statements.transition('id', true, actor), /не найдена/);
+  assert.throws(() => staff.payout({}, { ...actor, role: 'MANAGER' }), { status: 403 });
 });

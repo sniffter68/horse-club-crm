@@ -43,7 +43,7 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) test(`we
   await page.screenshot({ path: info.outputPath(`week-${width}-${theme}.png`), fullPage: true, animations: 'disabled' })
   await drawer.getByRole('button', { name: 'Применить к неделе', exact: true }).click()
   await expect(drawer).toBeVisible()
-  await expect(page.getByText('Неделя изменилась. Повторите сохранение')).toBeVisible()
+  await expect(drawer.getByText('Неделя изменилась. Повторите сохранение')).toBeVisible()
   await drawer.getByRole('button', { name: 'Применить к неделе', exact: true }).click()
   await expect(drawer).toBeHidden()
   expect(payloads[1].days).toHaveLength(7)

@@ -48,7 +48,7 @@ export class PayrollController {
   generateStatements(@Body() dto: GenerateTrainerStatementDto, @Req() req: { user: AuthUser }) { return this.statements.generate(dto, req.user); }
   @Patch('statements/:id/approve') @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   approveStatement(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) { return this.statements.transition(id, false, req.user); }
-  @Patch('statements/:id/pay') @Roles(Role.OWNER)
+  @Patch('statements/:id/pay') @Roles(Role.OWNER, Role.ADMIN)
   @RequireAdditionalModule('CASHBOX', 'FULL')
   payStatement(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) { return this.statements.transition(id, true, req.user); }
   @Get('statements/reconciliation-expenses') @Roles(Role.OWNER)
@@ -66,7 +66,7 @@ export class PayrollController {
   @Get('calculate') calculate(@Query() query: PayrollQueryDto, @Req() req: { user: AuthUser }) { return this.service.calculate(query, req.user); }
   @Post('calculations') @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   save(@Body() dto: SavePayrollDto, @Req() req: { user: AuthUser }) { return this.service.savePayroll(dto, req.user); }
-  @Post('payout') @Roles(Role.OWNER)
+  @Post('payout') @Roles(Role.OWNER, Role.ADMIN)
   @RequireAdditionalModule('CASHBOX', 'FULL')
   payout(@Body() dto: PayoutDto, @Req() req: { user: AuthUser }) { return this.service.payout(dto, req.user); }
 }

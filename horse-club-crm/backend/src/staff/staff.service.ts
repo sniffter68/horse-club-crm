@@ -321,14 +321,15 @@ export class StaffService {
     const { periodStart, periodEnd } = payrollRange(query.from, query.to);
     return this.prisma.$transaction(async tx => {
       const id = await this.scope(tx, user, query.staffId);
+      const periodClosed = await isAccrualPeriodClosed(tx, periodStart, periodEnd);
       const where = { id };
       const staff = await tx.staffProfile.findMany({ where, include: person, orderBy: [{ fullName: 'asc' }, { id: 'asc' }], skip: ((query.page ?? 1) - 1) * (query.pageSize ?? 20), take: query.pageSize ?? 20 });
       const data = [];
       for (const profile of staff) {
         const saved = await tx.payrollCalculation.findUnique({ where: { staffId_periodStart_periodEnd: { staffId: profile.id, periodStart, periodEnd } } });
         const overlap = await tx.payrollCalculation.findFirst({ where: { staffId: profile.id, isPaid: true, periodStart: { lte: periodEnd }, periodEnd: { gte: periodStart } } });
-        const computed = saved?.isPaid ? undefined : await this.compute(tx, profile, query.from!, query.to!, saved?.bonuses, saved?.penalties);
-        data.push({ ...saved, ...computed?.amounts, lessonBreakdown: computed?.lessonBreakdown ?? saved?.lessonBreakdown, commissionPercent: profile.user.trainer?.commissionPercent, staffId: profile.id, fullName: profile.fullName, roleTitle: profile.roleTitle, isPaid: saved?.isPaid ?? false, blocked: !!overlap && !saved?.isPaid });
+        const computed = saved && (saved.isPaid || periodClosed) ? undefined : await this.compute(tx, profile, query.from!, query.to!, saved?.bonuses, saved?.penalties);
+        data.push({ ...saved, ...computed?.amounts, lessonBreakdown: computed?.lessonBreakdown ?? saved?.lessonBreakdown, commissionPercent: profile.user.trainer?.commissionPercent, staffId: profile.id, fullName: profile.fullName, roleTitle: profile.roleTitle, isPaid: saved?.isPaid ?? false, blocked: !!overlap && !saved?.isPaid, periodClosed });
       }
       return { data, total: await tx.staffProfile.count({ where }) };
     }, { isolationLevel: 'RepeatableRead' });
@@ -348,7 +349,7 @@ export class StaffService {
     });
   }
   payout(dto: PayoutDto, user: AuthUser) {
-    if (user.role !== Role.OWNER) throw new ForbiddenException('Выплата зарплаты доступна только владельцу');
+    if (user.role !== Role.OWNER && user.role !== Role.ADMIN) throw new ForbiddenException('Выплата зарплаты доступна владельцу или администратору');
     return this.atomic(async tx => {
       const row = await tx.payrollCalculation.findUnique({ where: { id: dto.calculationId }, include: { staff: { include: person }, expense: true } });
       if (!row) throw new NotFoundException('Ведомость не найдена');

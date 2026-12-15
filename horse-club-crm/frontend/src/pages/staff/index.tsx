@@ -4,7 +4,7 @@ import { trainerRateLabel } from './trainerRate'
 import { trainerServiceSettings } from './specialization'
 import { TrainerStatements } from './TrainerStatements'
 import { CrmAccessToggle } from './CrmAccessToggle'
-import { EditOutlined, LockOutlined } from '@ant-design/icons'
+import { EditOutlined, LockOutlined, PlusOutlined } from '@ant-design/icons'
 import { usePermissions as useModules } from '../../modulePermissions'
 import { useEffect, useRef, useState } from 'react'
 import { usePermissions, useOnError } from '@refinedev/core'
@@ -37,7 +37,7 @@ export function StaffPage() {
     person.user?.role === 'OWNER' ? role === 'OWNER' && !!email && person.user.email === email
       : person.user?.role !== 'ADMIN' || isAdministrativeRole(role)
   )
-  const canPay = canManage && role === 'OWNER' && modules.canWrite('CASHBOX')
+  const canPay = canManage && (role === 'OWNER' || role === 'ADMIN') && modules.canWrite('CASHBOX')
   const { modal, message } = App.useApp()
   const { mutate: authError } = useOnError()
   const screens = Grid.useBreakpoint()
@@ -55,7 +55,10 @@ export function StaffPage() {
   const quickFilter = staffGroup ?? roleFilter ?? ''
   const activity = params.get('activity') || undefined
   const duty = params.get('duty') || undefined
-  const mobileDay = params.get('day') ? validDate(params.get('day'), month) : undefined
+  const selectedDay = params.get('day')
+  const mobileDay = selectedDay?.startsWith(month.slice(0, 7)) ? validDate(selectedDay, month) : undefined
+  const payrollStaffParam = params.get('staffId')
+  const payrollStaffId = payrollStaffParam && isUuid(payrollStaffParam) ? payrollStaffParam : undefined
   const rawPage = Number(params.get('page') ?? 1)
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1
   const update = (values: Record<string, string>) => setParams(current => {
@@ -75,7 +78,7 @@ export function StaffPage() {
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const [profileModal, setProfileModal] = useState<Staff | 'new'>()
-  const [shiftModal, setShiftModal] = useState<Shift | 'new'>()
+  const [shiftModal, setShiftModal] = useState<Shift | { date: string; staffId?: string }>()
   const [templateOpen, setTemplateOpen] = useState(false)
   const [adjustment, setAdjustment] = useState<Payroll>()
   const [payout, setPayout] = useState<Payroll>()
@@ -91,7 +94,7 @@ export function StaffPage() {
         if (controller.signal.aborted) return
         setStatements(response.data.data); setTotal(response.data.total)
       } else if (tab === 'payroll') {
-        const response = await httpClient.get<PageData<Payroll>>(`${API_URL}/payroll/calculate`, { params: { from, to, page, pageSize: 10 }, signal: controller.signal })
+        const response = await httpClient.get<PageData<Payroll>>(`${API_URL}/payroll/calculate`, { params: { from, to, page, pageSize: 10, staffId: payrollStaffId }, signal: controller.signal })
         if (controller.signal.aborted) return
         setPayroll(response.data.data); setTotal(response.data.total)
         if (page > Math.max(1, Math.ceil(response.data.total / 10))) setParams(current => { const next = new URLSearchParams(current); next.set('page', '1'); return next })
@@ -121,7 +124,7 @@ export function StaffPage() {
       if (failure.statusCode === 401) authError(failure)
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [tab, roleFilter, staffGroup, activity, duty, page, from, to, month, version, roleLoading, role, authError, setParams])
+  }, [tab, roleFilter, staffGroup, activity, duty, page, from, to, month, payrollStaffId, version, roleLoading, role, authError, setParams])
 
   const changed = () => { setProfileModal(undefined); setShiftModal(undefined); setAdjustment(undefined); setPayout(undefined); refresh(value => value + 1) }
   const run = async (work: () => Promise<unknown>) => {
@@ -153,17 +156,30 @@ export function StaffPage() {
       await httpClient.delete(`${API_URL}/staff/shifts/${shift.id}`); changed(); void message.success('Смена удалена')
     })
   } })
-  const preparePayout = (row: Payroll) => run(async () => {
+  const saveCalculation = async (row: Payroll) => {
     if (!isUuid(row.staffId)) throw new Error('Некорректный идентификатор сотрудника')
-    const saved = await httpClient.post(`${API_URL}/payroll/calculations`, { staffId: row.staffId, from, to, bonuses: Number(row.bonuses), penalties: Number(row.penalties), expectedUpdatedAt: row.updatedAt ?? null })
-    if (Number(saved.data.totalAmount) !== Number(row.totalAmount)) throw new Error('Начисления изменились. Нажмите «Обновить» и проверьте расчет перед выплатой')
-    setPayout({ ...row, ...saved.data })
+    const { data } = await httpClient.post<Partial<Payroll>>(`${API_URL}/payroll/calculations`, { staffId: row.staffId, from, to, bonuses: Number(row.bonuses), penalties: Number(row.penalties), expectedUpdatedAt: row.updatedAt ?? null })
+    return { ...row, ...data }
+  }
+  const preparePayout = (row: Payroll) => run(async () => {
+    const saved = row.periodClosed ? row : await saveCalculation(row)
+    if (!saved.id || !isUuid(saved.id)) throw new Error('Сначала сохраните ведомость')
+    if (Number(saved.totalAmount) !== Number(row.totalAmount)) throw new Error('Начисления изменились. Нажмите «Обновить» и проверьте расчет перед выплатой')
+    setPayout(saved)
   })
-  const shiftActions = (shift: Shift) => canManage && <Space wrap>
-    {shift.status === 'SCHEDULED' && shift.date.slice(0, 10) <= now.toISODate()! && <Button size="small" disabled={busy || !!closedPeriod(shift)} onClick={() => complete(shift)}>Отметить смену отработанной</Button>}
-    <Button size="small" disabled={busy || !!closedPeriod(shift)} onClick={() => setShiftModal(shift)}>Изменить смену</Button>
-    {isAdministrativeRole(role) && <Button size="small" danger disabled={busy || !!closedPeriod(shift)} onClick={() => remove(shift)}>Удалить смену</Button>}
-  </Space>
+  const shiftActions = (shift: Shift) => {
+    const disabled = busy || !!closedPeriod(shift) || financial.isClosed(shift.date)
+    return canManage && <Space wrap>
+      {shift.status === 'SCHEDULED' && shift.date.slice(0, 10) <= now.toISODate()! && <Button size="small" disabled={disabled} onClick={() => complete(shift)}>Отметить смену отработанной</Button>}
+      <Button size="small" disabled={disabled} onClick={() => setShiftModal(shift)}>Изменить смену</Button>
+      {isAdministrativeRole(role) && <Button size="small" danger disabled={disabled} onClick={() => remove(shift)}>Удалить смену</Button>}
+    </Space>
+  }
+  const shiftDate = mobileDay ?? (month.slice(0, 7) === now.toFormat('yyyy-MM') ? now.toISODate()! : month)
+  const today = now.toISODate()!
+  const emptyDescription = tab === 'statements' ? 'Сформированных ведомостей пока нет'
+    : tab === 'employees' && canManage ? 'Сотрудников пока нет. Нажмите «+ Добавить сотрудника».'
+    : 'Сотрудники не найдены'
   const periodPreset = (offset: number) => {
     const start = now.plus({ months: offset }).startOf('month')
     update({ from: start.toISODate()!, to: start.endOf('month').toISODate()!, page: '1' })
@@ -182,10 +198,11 @@ export function StaffPage() {
       <Select aria-label="Статус присутствия" placeholder="Все смены" allowClear value={duty} style={{ minWidth: 160 }} options={[{ value: 'on', label: 'На смене' }, { value: 'off', label: 'Выходной' }]} onChange={value => update({ duty: value ?? '', page: '1' })} />
     </>}
     {tab === 'shifts' && <><Typography.Text>Месяц</Typography.Text><DatePicker aria-label="Месяц графика" picker="month" locale={ruDatePicker} allowClear={false} value={dayjs(month)} onChange={value => value && update({ month: value.format('YYYY-MM'), page: '1' })} />
-      {canManage && <><Button type="primary" disabled={!staff.some(person => person.isActive) || loading || busy} onClick={() => setShiftModal('new')}>Запланировать смену</Button><Button disabled={!staff.some(person => person.isActive) || loading || busy} onClick={() => setTemplateOpen(true)}>Применить шаблон</Button></>}</>}
+      {canManage && <><Button type="primary" disabled={!staff.some(person => person.isActive) || loading || busy} onClick={() => setShiftModal({ date: shiftDate })}>Запланировать смену</Button><Button disabled={!staff.some(person => person.isActive) || loading || busy} onClick={() => setTemplateOpen(true)}>Применить шаблон</Button></>}</>}
     {tab === 'payroll' && <><DatePicker.RangePicker aria-label="Период расчета" locale={ruDatePicker} format="DD.MM.YYYY" allowClear={false} value={[dayjs(from), dayjs(to)]} onChange={values => values?.[0] && values[1] && update({ from: values[0].format('YYYY-MM-DD'), to: values[1].format('YYYY-MM-DD'), page: '1' })} />
-      <Button onClick={() => periodPreset(0)}>Текущий месяц</Button><Button onClick={() => periodPreset(-1)}>Прошлый месяц</Button></>}
-    {canManage && <Button type="primary" disabled={busy} onClick={() => setProfileModal('new')}>+ Добавить сотрудника</Button>}
+      <Button onClick={() => periodPreset(0)}>Текущий месяц</Button><Button onClick={() => periodPreset(-1)}>Прошлый месяц</Button>
+      {payrollStaffId && <Button onClick={() => update({ staffId: '', page: '1' })}>Все сотрудники</Button>}</>}
+    {canManage && tab === 'employees' && <Button type="primary" disabled={busy} onClick={() => setProfileModal('new')}>+ Добавить сотрудника</Button>}
     <Button disabled={loading || busy} onClick={() => refresh(value => value + 1)}>{error ? 'Повторить' : 'Обновить'}</Button>
   </Space>
   if (roleLoading) return <div className="loading-page"><Spin aria-label="Загрузка прав" /></div>
@@ -197,14 +214,14 @@ export function StaffPage() {
       {(tab !== 'employees' || loading || !total) && toolbar}
       {error && <Alert className="staff-feedback" showIcon type="error" message="Не удалось выполнить операцию" description={error} />}
       {tab === 'shifts' && !screens.md && <Space wrap className="staff-toolbar"><Typography.Text>Компактный график</Typography.Text><DatePicker aria-label="День графика" placeholder="Все дни месяца" locale={ruDatePicker} format="DD.MM.YYYY" value={mobileDay ? dayjs(mobileDay) : null} disabledDate={date => date.format('YYYY-MM') !== month.slice(0, 7)} onChange={date => update({ day: date?.format('YYYY-MM-DD') ?? '' })} /></Space>}
-      {loading ? <div className="stable-loading"><Spin aria-label="Загрузка персонала" /></div> : !total ? <Empty description={tab === 'statements' ? 'Сформированных ведомостей пока нет' : canManage ? 'Сотрудников пока нет. Нажмите «+ Добавить сотрудника».' : 'Профиль сотрудника пока не создан. Обратитесь к администратору.'} /> : <>
+      {loading ? <div className="stable-loading"><Spin aria-label="Загрузка персонала" /></div> : !total ? <Empty description={emptyDescription} /> : <>
         {tab === 'shifts' && (screens.md ? <div className="staff-grid-scroll"><table className="staff-grid"><caption>График смен за {DateTime.fromISO(month).setLocale('ru').toFormat('LLLL yyyy')}</caption><thead><tr><th scope="col">Сотрудник</th>{dates.map(date => <th scope="col" key={date.day}>{date.day}<small>{date.setLocale('ru').toFormat('ccc')}</small></th>)}</tr></thead>
           <tbody>{staff.map(person => <tr key={person.id}><th scope="row" style={{ borderInlineStart: `4px solid ${person.scheduleColor || 'transparent'}` }}>{person.fullName}{canEditStaff(person) && <Button size="small" icon={<EditOutlined />} aria-label={`Редактировать: ${person.fullName}`} onClick={() => setProfileModal(person)} />}<small>{person.roleTitle}{!person.isActive && ' · Неактивен'}</small></th>{dates.map(date => {
             const shift = shifts.find(row => row.staffId === person.id && row.date.slice(0, 10) === date.toISODate())
             const period = paidPeriodFor(paidPeriods, person.id, date.toISODate()!)
             return <td key={date.day} className={period ? 'staff-day-locked' : undefined}>
               {period && <Tooltip trigger={['hover', 'focus']} title={closedLabel(period)}><span tabIndex={0} aria-label={closedLabel(period)}><LockOutlined /> Закрыто</span></Tooltip>}{shift ? <div>{canManage ? <Button className="staff-shift-button" size="small" title={financial.reason(date.toISODate()!)} disabled={financial.isClosed(date.toISODate()!) || busy || !!period} onClick={() => setShiftModal(shift)}><Tag color={shiftColor(shift)}>{shiftLabel(shift)}<br />{shiftInterval(shift)}</Tag></Button> : <Tag color={shiftColor(shift)}>{shiftLabel(shift)}<br />{shiftInterval(shift)}</Tag>}
-              {canManage && shift.status === 'SCHEDULED' && date.toISODate()! <= now.toISODate()! && <Button size="small" title={financial.reason(date.toISODate()!)} disabled={financial.isClosed(date.toISODate()!) || busy || !!period} aria-label={`Отметить смену отработанной: ${person.fullName}, ${date.toFormat('dd.MM')}`} onClick={() => complete(shift)}>Отработана</Button>}</div> : <span aria-label="Нет смены">?</span>}</td>
+              {canManage && shift.status === 'SCHEDULED' && date.toISODate()! <= now.toISODate()! && <Button size="small" title={financial.reason(date.toISODate()!)} disabled={financial.isClosed(date.toISODate()!) || busy || !!period} aria-label={`Отметить смену отработанной: ${person.fullName}, ${date.toFormat('dd.MM')}`} onClick={() => complete(shift)}>Отработана</Button>}</div> : canManage && person.isActive && !period && !financial.isClosed(date.toISODate()!) ? <Button type="text" size="small" icon={<PlusOutlined />} disabled={busy} aria-label={`Запланировать смену: ${person.fullName}, ${date.toFormat('dd.MM')}`} onClick={() => setShiftModal({ date: date.toISODate()!, staffId: person.id })} /> : <span aria-label="Нет смены">—</span>}</td>
           })}</tr>)}</tbody></table></div> : <ResponsiveTable<Shift> rowKey="id" dataSource={mobileDay ? shifts.filter(shift => shift.date.slice(0, 10) === mobileDay) : shifts} pagination={{ pageSize: 10 }} locale={{ emptyText: 'В этом месяце смен нет' }} columns={[
             { title: 'Сотрудник', render: (_, row) => staff.find(person => person.id === row.staffId)?.fullName }, { title: 'Дата', render: (_, row) => <>{dayjs(row.date.slice(0, 10)).format('DD.MM.YYYY')}{closedPeriod(row) && <Typography.Paragraph><LockOutlined /> {closedLabel(closedPeriod(row)!)}</Typography.Paragraph>}</> }, { title: 'Время', render: (_, row) => shiftInterval(row) }, { title: 'Статус', render: (_, row) => <Tag color={shiftColor(row)}>{shiftLabel(row)}</Tag> }, ...(canManage ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Shift) => shiftActions(row) }] : []),
           ]} />)}
@@ -231,21 +248,25 @@ export function StaffPage() {
         {tab === 'payroll' && <ConfigurableTable<Payroll> storageKey="horse_crm_staff_payroll_columns_v1" defaultHiddenColumns={['roleTitle', 'shiftsTotal', 'lessonsTotal', 'bonuses', 'penalties']} rowKey="staffId" dataSource={payroll} pagination={false} columns={[
           { key: 'fullName', width: 180, fixed: 'left' as const, title: 'Сотрудник', dataIndex: 'fullName' }, { key: 'roleTitle', width: 130, title: 'Должность', dataIndex: 'roleTitle' }, { key: 'shiftsCount', width: 80, align: 'right', title: 'Смен', dataIndex: 'shiftsCount' }, { key: 'lessonsCount', width: 80, align: 'right', title: 'Занятий', dataIndex: 'lessonsCount' },
           { key: 'shiftsTotal', width: 110, align: 'right', title: 'За смены', render: (_, row) => currency(row.shiftsTotal) }, { key: 'lessonsTotal', width: 110, align: 'right', title: 'За занятия', render: (_, row) => currency(row.lessonsTotal) }, { key: 'bonuses', width: 110, align: 'right', title: 'Премии', render: (_, row) => currency(row.bonuses) }, { key: 'penalties', width: 110, align: 'right', title: 'Удержания', render: (_, row) => currency(row.penalties) }, { key: 'totalAmount', width: 120, align: 'right', title: 'Итого', render: (_, row) => <strong>{currency(row.totalAmount)}</strong> },
-          { key: 'status', width: 150, align: 'center', title: 'Статус', render: (_, row) => <Tag color={row.isPaid ? 'green' : row.blocked ? 'orange' : undefined}>{row.isPaid ? 'Выплачено' : row.blocked ? 'Пересекается с выплатой' : 'К выплате'}</Tag> },
+          { key: 'status', width: 190, align: 'center', title: 'Статус', render: (_, row) => <Tag color={row.isPaid ? 'green' : row.blocked ? 'orange' : undefined}>{row.isPaid ? 'Выплачено' : row.blocked ? 'Пересекается с выплатой' : row.id ? row.periodClosed ? 'К выплате' : 'Черновик' : row.periodClosed ? 'Ведомость не сохранена' : 'Предварительный расчёт'}</Tag> },
           { key: 'lessonBreakdown', width: 360, title: 'Начисление за занятия', render: (_, row) => row.isPaid && !row.lessonBreakdown?.length ? 'Сохранённая оплаченная ведомость' : <Space direction="vertical">{row.lessonBreakdown?.map(lesson => <div key={lesson.id}>
             <strong>{DateTime.fromISO(lesson.startTime).setZone('Europe/Moscow').toFormat('dd.MM HH:mm')} · {lesson.serviceName}</strong>
             <div>Номинал по прайсу: {currency(lesson.nominalPrice)}</div>
             <div>Оплачено клиентом: {currency(lesson.clientPaid)}</div>
             <div>Начислено тренеру {lesson.payScheme === 'FIXED' ? '(фикс)' : `${lesson.commissionPercent ?? 30}%`}: {currency(lesson.trainerPayout)}</div>
           </div>)}</Space> },
-          ...(canManage ? [{ key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_: unknown, row: Payroll) => !row.isPaid && !row.blocked && <Space wrap><Button title={financial.reason(from)} disabled={busy || financial.isClosed(from) || financial.isClosed(to)} onClick={() => setAdjustment(row)}>Премии / Штрафы</Button>{canPay && <Button type="primary" disabled={busy || Number(row.totalAmount) <= 0} onClick={() => preparePayout(row)}>Выплатить</Button>}</Space> }] : []),
+          ...(canManage ? [{ key: 'actions', width: 210, fixed: 'right' as const, title: 'Действия', render: (_: unknown, row: Payroll) => !row.isPaid && !row.blocked && <Space wrap>
+            {!row.periodClosed && <><Button disabled={busy} onClick={() => setAdjustment(row)}>Премии / Штрафы</Button>
+              <Button disabled={busy || Number(row.totalAmount) < 0} onClick={() => run(async () => { await saveCalculation(row); void message.success('Ведомость сохранена') })}>Сохранить ведомость</Button></>}
+            {canPay && (!row.periodClosed || row.id) && <Button type="primary" title={financial.reason(today)} disabled={busy || financial.isClosed(today) || Number(row.totalAmount) <= 0} onClick={() => preparePayout(row)}>Выплатить</Button>}
+          </Space> }] : []),
         ]} />}
         {tab === 'statements' && <ConfigurableTable<PayrollStatement> storageKey="horse_crm_staff_statements_columns_v1" defaultHiddenColumns={[]} rowKey="id" dataSource={statements} pagination={false} columns={[
           { key: 'staff', width: 180, fixed: 'left' as const, title: 'Сотрудник', render: (_, row) => row.staff.fullName },
           { key: 'period', width: 180, title: 'Период', render: (_, row) => `${dayjs(row.periodStart.slice(0, 10)).format('DD.MM.YYYY')}–${dayjs(row.periodEnd.slice(0, 10)).format('DD.MM.YYYY')}` },
           { key: 'totalAmount', width: 120, align: 'right', title: 'Сумма', render: (_, row) => currency(row.totalAmount) },
           { key: 'status', width: 120, align: 'center', title: 'Статус', render: (_, row) => <Tag color={row.isPaid ? 'green' : undefined}>{row.isPaid ? 'Выплачено' : 'Черновик'}</Tag> },
-          { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Space wrap><Button onClick={() => update({ tab: 'payroll', from: row.periodStart.slice(0, 10), to: row.periodEnd.slice(0, 10), page: '1' })}>Открыть расчет</Button>{isAdministrativeRole(role) && canManage && row.isPaid && <Button danger title={financial.reason(row.periodStart)} disabled={busy || financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd)} onClick={() => reopen(row)}>Отменить оплату</Button>}</Space> },
+          { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => <Space wrap><Button onClick={() => update({ tab: 'payroll', staffId: row.staffId, from: row.periodStart.slice(0, 10), to: row.periodEnd.slice(0, 10), page: '1' })}>Открыть расчет</Button>{isAdministrativeRole(role) && canManage && row.isPaid && <Button danger title={financial.reason(row.periodStart)} disabled={busy || financial.isClosed(row.periodStart) || financial.isClosed(row.periodEnd)} onClick={() => reopen(row)}>Отменить оплату</Button>}</Space> },
         ]} />}
         {tab === 'rates' && <ConfigurableTable<Staff> storageKey="horse_crm_staff_rates_columns_v1" defaultHiddenColumns={['roleTitle', 'groupLessonRate']} rowKey="id" dataSource={staff} pagination={false} columns={[
           { key: 'fullName', width: 180, fixed: 'left' as const, title: 'ФИО', dataIndex: 'fullName' }, { key: 'roleTitle', width: 130, title: 'Должность', dataIndex: 'roleTitle' }, { key: 'shiftRate', width: 110, align: 'right', title: 'За смену', render: (_, row) => currency(row.shiftRate ?? 0) }, { key: 'lessonRate', width: 125, align: 'right', title: 'Индивидуальное занятие', render: (_, row) => currency(row.lessonRate ?? 0) }, { key: 'groupLessonRate', width: 130, align: 'right', title: 'Групповое занятие', render: (_, row) => row.groupLessonRate == null ? 'По индивидуальной ставке' : currency(row.groupLessonRate) }, { key: 'lessonPercentage', width: 90, align: 'right', title: 'Ставка тренера', render: (_, row) => trainerRateLabel(row) }, { key: 'status', width: 120, align: 'center', title: 'Статус', render: (_, row) => row.isActive ? 'Активен' : 'Неактивен' }, { key: 'actions', width: 190, fixed: 'right' as const, title: 'Действия', render: (_, row) => canEditStaff(row) && <Button icon={<EditOutlined />} onClick={() => setProfileModal(row)}>Редактировать</Button> },
@@ -255,7 +276,7 @@ export function StaffPage() {
     </Card>}
     {templateOpen && <WeekTemplateDrawer staff={staff} date={month.slice(0, 7) === now.toFormat('yyyy-MM') ? now.toISODate()! : month} onClose={() => setTemplateOpen(false)} onSaved={() => { setTemplateOpen(false); changed() }} />}
     {profileModal && <ProfileModal staff={profileModal === 'new' ? undefined : profileModal} onClose={() => setProfileModal(undefined)} onSaved={changed} onTelegramChanged={() => refresh(value => value + 1)} />}
-    {shiftModal && <ShiftModal variant="drawer" staff={staff} shift={shiftModal === 'new' ? undefined : shiftModal} selectedDate={month.slice(0, 7) === now.toFormat('yyyy-MM') ? now.toISODate()! : month} onClose={() => setShiftModal(undefined)} onSaved={changed} onDelete={isAdministrativeRole(role) ? remove : undefined} />}
+    {shiftModal && <ShiftModal variant="drawer" staff={staff} shift={'id' in shiftModal ? shiftModal : undefined} selectedDate={shiftModal.date.slice(0, 10)} initialStaffId={shiftModal.staffId} onClose={() => setShiftModal(undefined)} onSaved={changed} onDelete={isAdministrativeRole(role) ? remove : undefined} />}
     {adjustment && <AdjustmentModal row={adjustment} from={from} to={to} onClose={() => setAdjustment(undefined)} onSaved={changed} />}
     {canPay && payout && <PayoutModal row={payout} from={from} to={to} onClose={() => setPayout(undefined)} onSaved={changed} />}
   </div>

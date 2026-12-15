@@ -9,7 +9,7 @@ export const plannedKind = (shift: Shift) => shift.status === 'ABSENT' ? shift.n
 export const shiftLabel = (shift: Shift) => plannedKind(shift) === 'OFF' ? 'Выходной' : plannedKind(shift) === 'VACATION' ? 'Отпуск' : shiftStatuses[shift.status]
 export const shiftInterval = (shift: Shift) => plannedKind(shift) ? '—' : `${shift.startTime}–${shift.endTime}`
 export const shiftColor = (shift: Shift) => plannedKind(shift) ? 'default' : shiftColors[shift.status]
-export type Payroll = { id?: string; updatedAt?: string; staffId: string; fullName: string; roleTitle: string; shiftsCount: number; shiftsTotal: string; lessonsCount: number; lessonsTotal: string; bonuses: string; penalties: string; totalAmount: string; isPaid: boolean; blocked: boolean; paidAt?: string; expenseId?: string;
+export type Payroll = { id?: string; updatedAt?: string; staffId: string; fullName: string; roleTitle: string; shiftsCount: number; shiftsTotal: string; lessonsCount: number; lessonsTotal: string; bonuses: string; penalties: string; totalAmount: string; isPaid: boolean; blocked: boolean; periodClosed?: boolean; paidAt?: string; expenseId?: string;
   lessonBreakdown?: Array<{ id: string; startTime: string; serviceName?: string; payScheme?: string; commissionPercent?: number; nominalPrice: number; clientPaid: string; trainerPayout: number }> }
 export type PageData<T> = { data: T[]; total: number }
 export type PaidPeriod = { id: string; staffId: string; periodStart: string; periodEnd: string; createdAt: string }

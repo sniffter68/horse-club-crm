@@ -61,6 +61,26 @@ test('trainer is scoped to own profiles and shifts, foreign identifiers are forb
   await service.profiles(trainer, {}); assert.equal(seen.at(-1).id, '00000000-0000-0000-0000-000000000000');
   assert.throws(() => service.createShifts(shift, trainer), e => e.status === 403);
 });
+test('a saved payroll in a closed period keeps its settlement amount after the shift rate changes', async () => {
+  const saved = { id: randomUUID(), totalAmount: new Prisma.Decimal(1500), isPaid: false };
+  const profile = { id: staffId, fullName: 'Иван Иванов', shiftRate: new Prisma.Decimal(2000), user: { trainerId: null } };
+  let closed = true;
+  const tx = {
+    $queryRaw: async strings => strings.join('').includes('AS closed') ? [{ closed }] : [],
+    staffProfile: { findMany: async () => [profile], count: async () => 1 },
+    payrollCalculation: { findUnique: async () => saved, findFirst: async () => null },
+    workShift: { count: async () => { assert.equal(closed, false); return 1; } },
+  };
+  const service = new StaffService({ $transaction: operation => operation(tx) });
+  const period = { from: '2026-10-01', to: '2026-10-31', staffId };
+  const frozen = (await service.calculate(period, admin)).data[0];
+  assert.equal(frozen.periodClosed, true);
+  assert.equal(frozen.totalAmount.toFixed(2), '1500.00');
+  closed = false;
+  const preview = (await service.calculate(period, admin)).data[0];
+  assert.equal(preview.periodClosed, false);
+  assert.equal(preview.totalAmount.toFixed(2), '2000.00');
+});
 test('invalid shift range, future completion, paid shift modification and manager deletion are rejected', async () => {
   let paid = false;
   const service = new StaffService({ $transaction: work => work({ workShift: { findUnique: async () => ({ ...shift, date: new Date('2099-01-01'), id: 'shift' }) }, payrollCalculation: { findMany: async () => paid ? [{ id: 'paid' }] : [] } }) });

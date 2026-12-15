@@ -2,6 +2,41 @@ import { test, expect } from './fixtures'
 
 const id = '11111111-1111-4111-8111-111111111111'
 
+test('owner approves a saved trainer draft and pays it after month close', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T09:00:00Z'))
+  await page.addInitScript(() => {
+    localStorage.setItem('horsecrm.access_token', 'cookie-session')
+    localStorage.setItem('horsecrm.role', 'OWNER')
+    localStorage.setItem('horsecrm.email', 'owner@test.local')
+  })
+  await page.route('**/api/finance/closed-periods', route => route.fulfill({ json: [{ from: '0001-01-01', to: '2026-12-01' }] }))
+  const statement = {
+    id, type: 'FINAL_SALARY', status: 'DRAFT', trainer: { name: 'Анна Иванова' },
+    periodStart: '2026-11-01', periodEnd: '2026-11-30', lessonBreakdown: [], lessonsCount: 1,
+    nominalBase: '1000', accrued: '300', advanceDeducted: '0', totalAmount: '300', accrualMonthClosed: true,
+  }
+  await page.route('**/api/payroll/statements?*', route => route.fulfill({ json: [statement] }))
+  await page.route(`**/api/payroll/statements/${id}/approve`, route => {
+    statement.status = 'APPROVED'
+    return route.fulfill({ json: statement })
+  })
+  await page.route(`**/api/payroll/statements/${id}/pay`, route => {
+    expect(statement.status).toBe('APPROVED')
+    statement.status = 'PAID'
+    return route.fulfill({ json: statement })
+  })
+  await page.goto('/staff?tab=trainers&from=2026-11-01&to=2026-11-30')
+  await page.getByRole('button', { name: 'Утвердить', exact: true }).click()
+  const approval = page.getByRole('dialog', { name: 'Утвердить ведомость?' })
+  await expect(approval.getByText('Ведомость будет утверждена на сохранённую сумму.', { exact: false })).toBeVisible()
+  await approval.getByRole('button', { name: 'Утвердить', exact: true }).click()
+  await page.getByRole('button', { name: 'Выплатить из основной кассы' }).click()
+  const payout = page.getByRole('dialog', { name: 'Выплатить из основной кассы?' })
+  await expect(payout).toContainText('01.12.2026 как расход прошлого периода')
+  await payout.getByRole('button', { name: 'Выплатить', exact: true }).click()
+  await expect(page.getByText('Выплачено', { exact: true })).toBeVisible()
+})
+
 test('trainer statement uses URL dates and explains closed and empty periods', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-01T09:00:00Z'))
   await page.addInitScript(() => {

@@ -4,6 +4,9 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { PrismaClient } = require('@prisma/client');
 const { StaffService } = require('../dist/staff/staff.service');
+const { TrainerPayoutService } = require('../dist/staff/trainer-payout.service');
+const { PeriodClosingService } = require('../dist/payments/period-closing.service');
+const { MonthlyClosingService } = require('../dist/payments/monthly-closing.service');
 const { FinanceService } = require('../dist/payments/finance.service');
 const { UsersService } = require('../dist/users/users.service');
 
@@ -82,5 +85,66 @@ test('PostgreSQL payroll: actual lessons, rollback after expense insertion, conc
     const reader = { id: user.id, role: 'TRAINER' };
     assert.equal((await service.calculate(period, reader)).total, 1);
     await assert.rejects(() => service.calculate({ ...period, staffId: randomUUID() }, reader), e => e.status === 403);
+
+    const closedPeriod = { staffId: staff.id, from: '2026-03-01', to: '2026-03-31' };
+    await service.createShifts({ staffId: staff.id, date: '2026-03-05', startTime: '08:00', endTime: '20:00' }, actor);
+    const marchShift = (await service.shifts(closedPeriod, actor)).data[0];
+    await service.changeShift(marchShift.id, { status: 'COMPLETED' }, actor);
+    const march = await service.savePayroll({ ...closedPeriod, bonuses: 0, penalties: 0 }, actor);
+    await p.monthlyFinancialClosing.create({ data: {
+      year: 2026, month: 3, closedById: owner.id, cashFlowIncome: 0, cashFlowExpense: 0,
+      recognizedRevenue: 0, deferredRevenueCarriedOver: 0, activeMembershipsCarriedOver: 0,
+    } });
+    await p.staffProfile.update({ where: { id: staff.id }, data: { shiftRate: 1500 } });
+    const frozen = (await service.calculate(closedPeriod, actor)).data[0];
+    assert.equal(frozen.periodClosed, true);
+    assert.equal(frozen.totalAmount.toFixed(2), '9999.00');
+    const settled = await service.payout({ calculationId: march.id, expectedTotal: 9999, paymentMethod: 'CASH' }, owner);
+    assert.equal(settled.isPaid, true);
+    const marchExpense = await p.expense.findUnique({ where: { id: settled.expenseId } });
+    assert.equal(marchExpense.amount.toFixed(2), '9999.00');
+  } finally { await p.$disconnect(); }
+});
+
+test('PostgreSQL: a trainer draft can be approved and paid at its frozen amount after month close', { skip: process.env.RUN_STAFF_TESTS !== '1' }, async () => {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
+  assert.match(url.searchParams.get('schema'), /^staff_check_\d+$/);
+  const p = new PrismaClient();
+  try {
+    const admin = await p.user.create({ data: { email: 'late-trainer-admin@test.local', passwordHash: 'test', role: 'ADMIN' } });
+    const owner = await p.user.create({ data: { email: 'late-trainer-owner@test.local', passwordHash: 'test', role: 'OWNER' } });
+    const trainer = await p.trainer.create({ data: { name: 'Выплата после закрытия' } });
+    const offering = await p.service.create({ data: { name: 'Урок', price: '1000.50', durationMinutes: 60 } });
+    await p.lesson.create({ data: {
+      trainerId: trainer.id, serviceId: offering.id, status: 'COMPLETED',
+      startTime: new Date('2026-04-20T08:00Z'), endTime: new Date('2026-04-20T09:00Z'),
+    } });
+    const payroll = new TrainerPayoutService(p);
+    const closing = new PeriodClosingService(p, new MonthlyClosingService(p));
+    const dto = { type: 'FINAL_SALARY', month: '2026-04', trainerId: trainer.id };
+    const [draft] = await payroll.generate(dto, admin);
+    assert.equal(draft.status, 'DRAFT');
+    const period = { type: 'MONTH', month: dto.month };
+    const closed = await closing.close(period, admin);
+    assert.equal(closed.isClosed, true);
+    await assert.rejects(() => p.trainerPayout.update({ where: { id: draft.id }, data: { status: 'APPROVED', commissionPercent: 50 } }), /закрыт/);
+    await assert.rejects(() => payroll.generate(dto, admin), /уже сохранены/);
+    await assert.rejects(() => payroll.transition(draft.id, true, owner), /Сначала утвердите/);
+    await p.service.update({ where: { id: offering.id }, data: { price: 2500 } });
+    assert.equal((await payroll.list({ month: dto.month })).find(row => row.id === draft.id).accrualMonthClosed, true);
+    const approved = await payroll.transition(draft.id, false, admin);
+    assert.equal(approved.status, 'APPROVED');
+    assert.deepEqual(approved.lessonBreakdown, draft.lessonBreakdown);
+    assert.throws(() => payroll.transition(draft.id, true, admin), { status: 403 });
+    const payments = await Promise.all([payroll.transition(draft.id, true, owner), payroll.transition(draft.id, true, owner)]);
+    const [paid] = payments;
+    assert.equal(payments[1].expenseId, paid.expenseId);
+    assert.equal(paid.totalAmount.toFixed(2), '300.15');
+    const expense = await p.expense.findUniqueOrThrow({ where: { id: paid.expenseId } });
+    assert.equal(expense.isPriorPeriodExpense, true);
+    assert.equal(expense.createdById, owner.id);
+    assert.deepEqual(expense.date, paid.paidAt);
+    assert.deepEqual((await closing.preview(period)).cashboxes, closed.cashboxes);
   } finally { await p.$disconnect(); }
 });
