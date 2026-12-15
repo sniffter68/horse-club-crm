@@ -31,6 +31,7 @@ import interactionPlugin from '@fullcalendar/interaction'
 import luxonPlugin from '@fullcalendar/luxon3'
 import ruLocale from '@fullcalendar/core/locales/ru'
 import { Alert, App, Button, Card, Descriptions, Form, Grid, Input, InputNumber, Modal, Select, Space, Spin, Tag, Typography } from 'antd'
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useOnError } from '@refinedev/core'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { useCatalogPermissions } from '../catalogs/permissions'
@@ -300,7 +301,7 @@ export function SchedulePage() {
       <Select aria-label="Фильтр по тренеру" placeholder="Все тренеры" allowClear showSearch optionFilterProp="label" style={{ width: compactLayout ? '100%' : 240 }} options={trainerOptions} value={trainerId} onChange={setTrainerId} />
       <Select aria-label="Фильтр по лошади" placeholder="Все лошади" allowClear showSearch optionFilterProp="label" style={{ width: compactLayout ? '100%' : 240 }} options={horseOptions.map(option => ({ ...option, disabled: false }))} value={horseId} onChange={setHorseId} />
       <Select aria-label="Фильтр по манежу" placeholder="Все манежи" allowClear showSearch optionFilterProp="label" style={{ width: compactLayout ? '100%' : 240 }} options={arenaOptions.map(option => ({ ...option, disabled: false }))} value={arenaId} onChange={setArenaId} />
-      <Button onClick={() => { setError(undefined); setRevision(value => value + 1) }}>Обновить</Button>
+      <Button icon={<ReloadOutlined />} onClick={() => { setError(undefined); setRevision(value => value + 1) }}>Обновить</Button>
       <label className="horse-workload-date">Дата нагрузки<Input aria-label="Дата нагрузки" type="date" value={workloadDate} onChange={event => {
         const date = event.target.value
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
@@ -309,14 +310,14 @@ export function SchedulePage() {
       <Button onClick={() => setWorkloadOpen(true)}>Нагрузка лошадей</Button>
       <Select aria-label="Группировка расписания" value={grouping} style={{ width: compactLayout ? '100%' : 210 }} onChange={setGrouping}
         options={[{ value: 'calendar', label: 'Календарь' }, { value: 'trainers', label: 'По тренерам' }, { value: 'horses', label: 'По лошадям' }, { value: 'arenas', label: 'По локациям' }]} />
-      {canManage && <Button type="primary" disabled={!ready} onClick={() => openBooking()}>Записать на тренировку</Button>}
+      {canManage && <Button type="primary" icon={<PlusOutlined />} disabled={!ready} onClick={() => openBooking()}>Записать на тренировку</Button>}
     </Space>
     {(triadError || triadAvailability.error) && <Alert type="error" showIcon message="Не удалось загрузить бронирования или доступность ресурсов" description={triadError || triadAvailability.error}
-      action={<Button onClick={() => setRevision(r => r + 1)}>Повторить загрузку</Button>} />}
+      action={<Button icon={<ReloadOutlined />} onClick={() => setRevision(r => r + 1)}>Повторить загрузку</Button>} />}
     {grouping !== 'calendar' && <Space wrap><Button onClick={() => { const next = DateTime.fromISO(workloadDate).minus({ days: 1 }).toISODate()!; setWorkloadDate(next); calendarRef.current?.getApi().gotoDate(next) }}>Предыдущий день</Button>
       <Button onClick={() => { const next = DateTime.fromISO(workloadDate).plus({ days: 1 }).toISODate()!; setWorkloadDate(next); calendarRef.current?.getApi().gotoDate(next) }}>Следующий день</Button></Space>}
     {dayWorkloads.error && <Alert type="error" showIcon message="Не удалось загрузить нагрузку лошадей" description={dayWorkloads.error}
-      action={<Button onClick={() => setWorkloadRevision(value => value + 1)}>Повторить</Button>} />}
+      action={<Button icon={<ReloadOutlined />} onClick={() => setWorkloadRevision(value => value + 1)}>Повторить</Button>} />}
     <Space wrap>{Object.entries(statuses).map(([status, item]) => <Tag className={`crm-tag crm-tag--${item.badge}`} bordered={false} key={status}>{item.label}</Tag>)}</Space>
     {selectedHours && !selectedHours.isWorkingDay && <ClubClosedNotice canConfigure={isAdministrativeRole(role) || role === 'MANAGER'} />}
     <Card className="schedule-calendar"><Spin spinning={loading || triadLoading || (!ready && !error)}>
@@ -382,7 +383,7 @@ export function SchedulePage() {
         <Form.Item name="startTime" label="Время начала" rules={[{ required: true }, { validator: (_, value: string) => { try { toInstant(value); return Promise.resolve() } catch (cause) { return Promise.reject(cause) } } }]}><BookingDateTimeInput /></Form.Item>
         <Form.Item name="durationMinutes" label="Длительность, мин" rules={[{ required: true }, { type: 'integer', min: 1 }]}><InputNumber min={1} precision={0} /></Form.Item>
         {bookingWorkloads.error && <Alert type="error" showIcon message="Не удалось проверить нагрузку лошадей" description={bookingWorkloads.error}
-          action={<Button onClick={() => setWorkloadRevision(value => value + 1)}>Повторить проверку</Button>} />}
+          action={<Button icon={<ReloadOutlined />} onClick={() => setWorkloadRevision(value => value + 1)}>Повторить проверку</Button>} />}
         {workloadBlocked && !bookingWorkloads.loading && !bookingWorkloads.error && <Typography.Paragraph type="danger" role="status">Выбранная лошадь недоступна или суточный лимит будет превышен.</Typography.Paragraph>}
         <Button type="primary" htmlType="submit" aria-label="Сохранить перенос" aria-busy={saving}
           loading={saving} disabled={!ready || workloadBlocked || horseBusy || conflicts.loading} style={{ marginTop: 16 }}>Сохранить перенос</Button>

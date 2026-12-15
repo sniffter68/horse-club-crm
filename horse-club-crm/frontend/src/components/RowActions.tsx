@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Popover, Space } from 'antd'
-import { DownOutlined } from '@ant-design/icons'
+import { MoreOutlined } from '@ant-design/icons'
 
 /** Keep row height stable while preserving each action's own permissions and confirmation. */
 export function RowActions({ children }: { children: ReactNode }) {
@@ -20,6 +20,6 @@ export function RowActions({ children }: { children: ReactNode }) {
   }, [open])
   return <Popover trigger="click" placement="bottomRight" open={open} onOpenChange={setOpen}
     content={<div ref={content}><Space direction="vertical" className="row-actions-menu">{children}</Space></div>}>
-    <Button ref={trigger} size="small" aria-expanded={open} onClick={() => setOpen(!open)}>Действия <DownOutlined /></Button>
+    <Button ref={trigger} size="small" icon={<MoreOutlined />} aria-expanded={open} onClick={() => setOpen(!open)}>Действия</Button>
   </Popover>
 }

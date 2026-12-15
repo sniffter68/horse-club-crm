@@ -515,9 +515,9 @@ html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); borde
 .stable-dashboard { padding: 24px; background: var(--crm-alabaster); border-radius: 24px; min-width: 0; }
 @media (max-width: 576px) { .stable-dashboard { padding: 16px; } .stable-section .ant-picker-range { max-width: 100%; } }
 
-.cash-desk-header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; padding: 12px 24px; }
-.cashbox-header-link { display: flex; gap: 10px; align-items: baseline; white-space: nowrap; padding: 8px 12px; border: 1px solid var(--crm-border); border-radius: 12px; color: inherit; cursor: pointer; }
-.cashbox-header-link > .club-icon { align-self: center; }
+.cash-desk-header { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; justify-content: space-between; padding: 10px 16px; min-width: 0; }
+.cashbox-header-link { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; padding: 6px 10px; border: 1px solid var(--crm-border); border-radius: 10px; color: inherit; cursor: pointer; min-width: 0; max-width: 100%; }
+.cashbox-header-link > .club-icon { align-self: center; flex: 0 0 auto; }
 .cashbox-header-link:hover { background: var(--crm-paper); color: var(--crm-saddle); }
 .cashbox-header-link:focus-visible { outline: 2px solid var(--crm-saddle); outline-offset: 3px; }
 .cash-desk-change { padding: 20px; margin-bottom: 20px; border: 1px solid var(--color-border, #E4DAD0); border-radius: 16px; font-variant-numeric: tabular-nums; }
@@ -537,7 +537,7 @@ html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); borde
 .cashbox-breakdown { gap: 12px 24px !important; color: var(--crm-ink); }
 .cash-unknown-balance { white-space: normal; }
 .cashbox-breakdown strong, .cashbox-header-link strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cashbox-header-funds { display: flex; flex-wrap: wrap; gap: 4px 8px; padding-block-end: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cashbox-header-funds { display: flex; flex-wrap: wrap; gap: 4px 10px; padding-block-end: 2px; font-size: 12px; font-variant-numeric: tabular-nums; min-width: 0; }
 .cash-bank-details { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .cash-journal-filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(180px, 1fr)); gap: 24px; }
 @media (max-width: 1279px) {
@@ -626,7 +626,7 @@ html[data-theme='dark'] .dashboard-quick-actions .ant-btn-default { color: var(-
 /* Navigation and content have independent viewport-bounded scroll owners. */
 .crm-app-layout { height: 100vh; height: 100dvh; overflow: hidden; }
 .crm-workspace { min-width: 0; min-height: 0; }
-.crm-main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: var(--crm-page-gutter); scrollbar-gutter: stable; }
+.crm-main { flex: 1; min-width: 0; min-height: 0; overflow-x: clip; overflow-y: auto; padding: var(--crm-page-gutter); scrollbar-gutter: stable; }
 .crm-sidebar .ant-layout-sider-children { height: 100%; min-height: 0; }
 .sidebar-title-row--desktop { flex-shrink: 0; }
 .crm-sidebar .ant-menu { min-height: 0; }
@@ -687,13 +687,13 @@ html[data-theme='dark'] .dashboard-quick-actions .ant-btn-default { color: var(-
 .crm-main .ant-page-header { padding: 0 0 var(--crm-section-gap); }
 .crm-main .ant-page-header-heading { align-items: center; gap: var(--crm-section-gap); }
 .crm-main .ant-page-header-heading-title { font-size: 22px; line-height: 32px; }
-.crm-main .ant-page-header-heading-left, .crm-main .ant-page-header-heading-extra { margin-block: 0; }
+.crm-main .ant-page-header-heading-left, .crm-main .ant-page-header-heading-extra { margin-block: 0; display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .crm-main > .ant-space-vertical, .cash-desk-page.ant-space { gap: var(--crm-section-gap) !important; }
 .crm-main .ant-table-cell { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .crm-main .ant-table-tbody > tr > td { height: var(--crm-row-height); padding: 8px 12px; vertical-align: middle; }
 .crm-main .ant-table-thead > tr > th { padding: 8px 12px; }
 .crm-main .ant-table-cell .ant-space { max-width: 100%; flex-wrap: wrap; gap: 4px !important; }
-.catalog-table-toolbar { align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.catalog-table-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
 .crm-list-toolbar { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .catalog-table-toolbar .crm-list-toolbar { margin-bottom: 0; }
 .catalog-table-toolbar > .staff-toolbar { display: contents; }
@@ -702,8 +702,8 @@ html[data-theme='dark'] .dashboard-quick-actions .ant-btn-default { color: var(-
 .crm-list-toolbar .ant-form-item { margin: 0; min-width: 0; max-width: 100%; }
 .crm-list-toolbar .ant-form-item:first-child { flex: 1 1 220px; }
 .crm-list-toolbar .ant-form-item:first-child .ant-select { width: 100%; }
-.cash-desk-header { flex: none; min-height: 44px; padding: 4px var(--crm-page-gutter); gap: 8px; container-type: inline-size; }
-.cashbox-header-widget { min-width: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cash-desk-header { flex: none; min-height: 44px; padding: 8px var(--crm-page-gutter); gap: 8px; container-type: inline-size; }
+.cashbox-header-widget { min-width: 0; max-width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
 .cashbox-header-link { padding: 3px 8px; gap: 8px; border-radius: 8px; }
 @container (max-width: 320px) {
   .cashbox-header-link { padding-inline: 6px; gap: 4px; font-size: 11px; }
@@ -738,3 +738,34 @@ html[data-theme='dark'] .dashboard-quick-actions .ant-btn-default { color: var(-
   .demo-banner { padding-inline-start: 88px; }
 }
 main.login-page { padding-top: max(24px, env(safe-area-inset-top, 0px)); padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
+
+/* UI polish: prevent horizontal overflow and keep controls compact. */
+.crm-main, .crm-workspace, .crm-app-layout, .ant-layout { min-width: 0; }
+.crm-main img, .crm-main svg { max-width: 100%; }
+.crm-main .ant-card, .crm-main .ant-card-body, .crm-main .ant-space, .crm-main .ant-space-item { min-width: 0; max-width: 100%; }
+.crm-main .ant-btn { max-width: 100%; }
+.crm-main .ant-btn > span { overflow: hidden; text-overflow: ellipsis; }
+.crm-main .ant-page-header-heading { flex-wrap: wrap; }
+.crm-main .ant-page-header-heading-left { min-width: 0; flex: 1 1 220px; }
+.crm-main .ant-page-header-heading-extra { flex: 0 1 auto; justify-content: flex-start; }
+.crm-list-toolbar .ant-input-affix-wrapper, .crm-list-toolbar .ant-select { max-width: 100%; }
+.crm-list-toolbar .ant-btn { white-space: nowrap; }
+.cashbox-header-widget.ant-space { row-gap: 6px !important; flex-wrap: wrap; }
+.cashbox-header-funds > span, .cashbox-header-funds .cash-bank-details { min-width: 0; }
+.crm-list-toolbar { overflow-x: clip; }
+.crm-list-toolbar > * { min-width: 0; max-width: 100%; }
+.crm-main .ant-table-wrapper { max-width: 100%; }
+.crm-main .ant-table-container { max-width: 100%; }
+.crm-main .ant-table-content { overflow-x: auto; overflow-y: hidden; }
+.crm-main .ant-table-cell { white-space: normal; word-break: break-word; }
+.crm-main .ant-table-cell .ant-space { flex-wrap: wrap; }
+@media (max-width: 767px) {
+  .cash-desk-header { justify-content: flex-start; }
+  .cashbox-header-link { white-space: normal; }
+  .cashbox-header-link strong { white-space: normal; }
+  .crm-main .ant-page-header-heading-extra .ant-btn { width: 100%; }
+  .crm-main .ant-page-header-heading-extra > * { width: 100%; }
+}
+@media (max-width: 1023px) {
+  .cashbox-header-link { white-space: normal; }
+}

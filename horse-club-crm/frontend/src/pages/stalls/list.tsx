@@ -2,6 +2,7 @@ import { StallRiskSettings } from './StallRiskSettings'
 import { useCatalogPermissions } from '../catalogs/permissions'
 import { useState } from 'react'
 import { Button, Empty, List, Popover, Space, Tag } from 'antd'
+import { AlertOutlined } from '@ant-design/icons'
 import { money } from '../catalogs/format'
 import { CatalogList } from '../catalogs/shared'
 import type { Stall } from '../catalogs/types'
@@ -20,7 +21,7 @@ export function StallList() {
   return <>
     <CatalogList<Stall> resource="stalls" title="Денники" toolbar={<Popover trigger="click" open={riskOpen} onOpenChange={setRiskOpen}
       title="Проверка соседства" content={<div className="stall-risk-popover"><StallRiskSettings canManage={canManage} /></div>}>
-      <Button aria-expanded={riskOpen} onClick={() => setRiskOpen(!riskOpen)}>Проверка соседства</Button>
+      <Button icon={<AlertOutlined />} aria-expanded={riskOpen} onClick={() => setRiskOpen(!riskOpen)}>Проверка соседства</Button>
     </Popover>} editAction={stall => <CatalogEditAction resource="stalls" id={stall.id}><StallForm action="edit" /></CatalogEditAction>} extraActions={stall => <StallDeleteAction id={stall.id} />} columns={[
       { key: 'name', title: 'Название', sorter: true, render: (_: unknown, row) => <CardLink onClick={() => setSelectedId(row.id)}>{row.name || `Денник ${row.number ?? 'без номера'}`}</CardLink> },
       { key: 'number', title: 'Номер', align: 'right', render: (_: unknown, row) => row.type === 'SERVICE' ? null : row.number },

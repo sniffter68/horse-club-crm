@@ -31,9 +31,10 @@ function columnLabel<T extends object>(column: ColumnType<T>): ReactNode {
 export function ResponsiveTable<T extends object>({ columns = [], compact = false, ...tableProps }: TableProps<T> & { compact?: boolean }) {
   const screens = Grid.useBreakpoint()
   if (screens.md) {
-    // Fit the laptop workspace using proportional column budgets instead of a fixed pixel minimum.
+    // Fit the workspace using proportional column budgets instead of a fixed pixel minimum,
+    // so compact tables don't force horizontal scrolling on medium screens.
     const totalWidth = columns.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 150), 0)
-    const fitted = screens.lg && compact ? columns.map(column => ({ ...column,
+    const fitted = compact ? columns.map(column => ({ ...column,
       width: `${(typeof column.width === 'number' ? column.width : 150) / totalWidth * 100}%`,
       ...(column.key === 'actions' && column.render ? { render: (value: unknown, record: T, index: number) => {
         const actions = column.render?.(value, record, index) as ReactNode
@@ -41,7 +42,7 @@ export function ResponsiveTable<T extends object>({ columns = [], compact = fals
       } } : {}),
     })) : columns
     return <Table<T> {...tableProps} tableLayout="fixed" columns={fitted}
-      scroll={screens.lg && compact ? { ...tableProps.scroll, x: undefined } : tableProps.scroll} />
+      scroll={compact ? { ...tableProps.scroll, x: undefined } : tableProps.scroll} />
   }
 
   const pagination: false | PaginationConfig | undefined = tableProps.pagination && typeof tableProps.pagination === 'object'

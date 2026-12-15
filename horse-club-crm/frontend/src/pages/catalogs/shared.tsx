@@ -10,6 +10,7 @@ import { CatalogFormActivity } from './CatalogFormActivity'
 import { type BaseRecord, type HttpError } from '@refinedev/core'
 import { Create, CreateButton, Edit, List, EditButton, DeleteButton, useForm, useTable } from '@refinedev/antd'
 import { Alert, Button, Checkbox, Form, Input, InputNumber, Result, Select, Space, Spin, Tag, type TableColumnsType } from 'antd'
+import { DeleteOutlined, EditOutlined, PlusOutlined, SaveOutlined, SearchOutlined } from '@ant-design/icons'
 import { useCatalogPermissions } from './permissions'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { ConfigurableTable } from '../../components/ConfigurableTable'
@@ -44,10 +45,10 @@ export function CatalogList<T extends BaseRecord>({ resource, title, columns, ex
   const actions: TableColumnsType<T> = canManage ? [{
     key: 'actions', title: 'Действия', width: layout === 'clients' ? 220 : storageKey ? 180 : 250, fixed: layout === 'clients' || storageKey ? 'right' : undefined, align: 'left',
     render: (_: unknown, record: T) => <Space wrap>
-      {resource === 'horses' && record.deletedAt ? null : editAction ? editAction(record) : <EditButton resource={resource} recordItemId={record.id} size="small" aria-label="Редактировать">Редактировать</EditButton>}
+      {resource === 'horses' && record.deletedAt ? null : editAction ? editAction(record) : <EditButton resource={resource} recordItemId={record.id} size="small" aria-label="Редактировать" icon={<EditOutlined />}>Редактировать</EditButton>}
       {extraActions?.(record)}
       {resource === 'boarding-contracts' && <ServiceCancellationAction resource="boarding-contracts" id={String(record.id)} label="Отменить постой" />}
-      {!(resource === 'horses' && record.deletedAt) && resource !== 'stalls' && resource !== 'boarding-contracts' && resource !== 'clients' && (resource !== 'horse-health-logs' || role !== 'TRAINER') && <DeleteButton resource={resource} recordItemId={record.id} size="small" aria-label="Удалить"
+      {!(resource === 'horses' && record.deletedAt) && resource !== 'stalls' && resource !== 'boarding-contracts' && resource !== 'clients' && (resource !== 'horse-health-logs' || role !== 'TRAINER') && <DeleteButton resource={resource} recordItemId={record.id} size="small" aria-label="Удалить" icon={<DeleteOutlined />}
         successNotification={resource === 'horses' ? () => ({ type: 'success', message: 'Лошадь удалена из клуба', description: 'Если у лошади была история, она сохранена в архиве.' }) : undefined}
         confirmTitle={resource === 'horses' ? 'Удалить лошадь из клуба? Если по лошади есть история занятий или постоя, она будет перенесена в архив с сохранением всех отчётов' : 'Удалить запись?'} confirmOkText="Удалить" confirmCancelText="Отмена">Удалить</DeleteButton>}
     </Space>,
@@ -68,9 +69,9 @@ export function CatalogList<T extends BaseRecord>({ resource, title, columns, ex
         initialValue={filters.some(f => 'field' in f && f.field === 'includeArchived' && f.value === 'true')}>
         <Checkbox onChange={() => searchFormProps.form?.submit()}>Показать архивных</Checkbox>
       </Form.Item>}
-      <Button htmlType="submit">Найти</Button>
+      <Button htmlType="submit" icon={<SearchOutlined />}>Найти</Button>
       {toolbar}
-      {canManage && <CreateButton resource={resource}>Создать</CreateButton>}
+      {canManage && <CreateButton resource={resource} icon={<PlusOutlined />}>Создать</CreateButton>}
     </Form>
   return <List title={<Space size={8}><span>{title}</span>{total !== undefined && <Tag>{total}</Tag>}</Space>} canCreate={false}>
     {!storageKey && <div className="catalog-table-toolbar">{controls}</div>}
@@ -116,7 +117,7 @@ function WritableCatalogForm<T extends BaseRecord, V extends object>({ resource,
   }
   const Wrapper = action === 'create' ? Create : Edit
   return <CatalogFormActivity.Provider value={setUploading}><Wrapper title={title} isLoading={formLoading} canDelete={false}
-    saveButtonProps={{ ...saveButtonProps, children: 'Сохранить', 'aria-label': 'Сохранить', loading: saving || saveButtonProps.loading, disabled: saving || saveButtonProps.disabled || !!query?.error || uploading }}>
+    saveButtonProps={{ ...saveButtonProps, children: <><SaveOutlined /> Сохранить</>, 'aria-label': 'Сохранить', loading: saving || saveButtonProps.loading, disabled: saving || saveButtonProps.disabled || !!query?.error || uploading }}>
     {saveError && <Alert type="error" role="alert" showIcon message={saveError} />}
     {query?.error ? <Alert type="error" showIcon message="Не удалось загрузить запись" description={query.error.message} /> :
       <Form<V> {...formProps} noValidate disabled={saving} onFinish={submit} layout="vertical" style={{ maxWidth: 720 }}
