@@ -7,7 +7,7 @@ import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
 import { DateTime } from 'luxon'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { useRoleAccess } from '../../access'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
@@ -27,10 +27,12 @@ function HealthEditor({ horse, onClose, onSaved }: { horse: VetHorse; onClose: (
   const status = Form.useWatch('healthStatus', form) || horse.healthStatus
   return <StableEntryModal variant="drawer" title={`Здоровье: ${horse.name}`} form={form} submitLabel="Сохранить здоровье" onClose={onClose} onSaved={onSaved}
     save={async values => { await httpClient.patch(`${API_URL}/vet/horses/${horse.id}/health-status`, { healthStatus: values.healthStatus,
-      quarantineUntil: values.healthStatus === 'QUARANTINE' && values.quarantineUntil ? toInstant(`${values.quarantineUntil.format('YYYY-MM-DD')}T23:59:59`) : null }); window.dispatchEvent(new Event('horse-status-changed')) }}>
-    <Typography.Paragraph>Карантин, лечение и выбытие запрещают новые назначения на тренировки. Проверьте предстоящие занятия в карточке лошади и замените её. Снятие карантина — вручную после решения врача.</Typography.Paragraph>
+      quarantineUntil: values.healthStatus === 'QUARANTINE' && values.quarantineUntil ? values.quarantineUntil.format('YYYY-MM-DD') : null }); window.dispatchEvent(new Event('horse-status-changed')) }}>
+    <Typography.Paragraph>Карантин, лечение и выбытие запрещают новые назначения на тренировки. Предстоящие занятия можно проверить в карточке лошади.</Typography.Paragraph>
     <Form.Item name="healthStatus" label="Состояние здоровья" initialValue={horse.healthStatus || 'HEALTHY'} rules={[{ required: true }]}><Select aria-label="Состояние здоровья" options={Object.entries(healthStatuses).map(([value, label]) => ({ value, label }))} /></Form.Item>
-    {status === 'QUARANTINE' && <Form.Item name="quarantineUntil" label="Карантин до (необязательно)" initialValue={horse.quarantineUntil ? dayjs(DateTime.fromISO(horse.quarantineUntil, { zone: 'Europe/Moscow' }).toISODate()) : undefined}><DatePicker locale={ruDatePicker} format="DD.MM.YYYY" /></Form.Item>}
+    {status === 'QUARANTINE' && <Form.Item name="quarantineUntil" label="Карантин до (необязательно)"
+      extra="Срок действует до конца выбранного дня по Москве. Без даты карантин снимается вручную."
+      initialValue={horse.quarantineUntil ? dayjs(DateTime.fromISO(horse.quarantineUntil, { zone: 'Europe/Moscow' }).toISODate()) : undefined}><DatePicker locale={ruDatePicker} format="DD.MM.YYYY" /></Form.Item>}
   </StableEntryModal>
 }
 function DueTag({ record }: { record: VetRecord }) {
@@ -99,6 +101,7 @@ export function VetRecordsJournal({ horseId, scope = 'horse' }: { horseId?: stri
     {r.passportEntry && <Tag className="crm-tag crm-tag--success">В ветпаспорте</Tag>}
     {r.notes && <Typography.Paragraph style={{ whiteSpace: 'pre-wrap' }}>{r.notes}</Typography.Paragraph>}{r.cost != null && <div>{r.cost} ₽</div>}</>
   return <section aria-label="Ветзаписи" className="stable-section">
+    {scope === 'all' && <Link to="/horse-health-logs">Старый журнал здоровья</Link>}
     <>
       {summaryQuery.isLoading && <p role="status">Загрузка сводки…</p>}
       {summaryQuery.isError && <Alert type="error" message="Не удалось загрузить сводку" action={<Button onClick={() => void summaryQuery.refetch()}>Повторить</Button>} />}

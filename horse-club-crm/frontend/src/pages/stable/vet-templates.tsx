@@ -50,7 +50,7 @@ export function VetSettingsFields({ initial, onIntervalChange }: { initial?: Vet
       <InputNumber min={0} max={3650} placeholder="Без раннего напоминания" style={{ width: '100%' }} />
     </Form.Item>
     <Form.Item name="quarantineDays" label="Карантин, дней" initialValue={initial?.quarantineDays}
-      extra="Карантин начнётся после проведения процедуры. Статус снимается вручную."
+      extra="После проведения процедуры доступная лошадь уйдёт на карантин. По истечении срока карантин снимется автоматически."
       rules={[{ type: 'integer', min: 1, max: 3650, message: 'Укажите целое число от 1 до 3650' }]}>
       <InputNumber min={1} max={3650} placeholder="Без карантина" />
     </Form.Item>

@@ -28,6 +28,23 @@ test.beforeEach(async ({ page }) => {
   await page.route(`**/api/vet/horses/${horseId}/passport*`, route => route.fulfill({ json: { horse: { ...horse, vetRecords: [seed], vetEvents: [], healthLogs: [] }, generatedAt: '2026-10-18T09:00Z' } }))
 })
 
+test('the legacy health log is reachable from veterinary records without a sidebar entry', async ({ page }) => {
+  await page.route('**/api/horse-health-logs?*', route => route.fulfill({ json: [
+    { id: seed.id, horseId, horse, type: 'FARRIER', occurredAt: seed.performedAt, notes: 'Запись из прежнего журнала' },
+  ], headers: { 'x-total-count': '1' } }))
+  await page.goto('/vet')
+  const legacy = page.getByRole('link', { name: 'Старый журнал здоровья', exact: true })
+  await expect(legacy).toBeVisible()
+  const sidebar = page.getByRole('complementary')
+  const veterinary = sidebar.getByRole('menuitem', { name: /Ветеринария/ })
+  if (await veterinary.getAttribute('aria-expanded') !== 'true') await veterinary.click()
+  await expect(sidebar.getByRole('link', { name: 'Журнал здоровья', exact: true })).toHaveCount(0)
+  await legacy.click()
+  await expect(page).toHaveURL(/\/horse-health-logs$/)
+  await expect(page.getByRole('main').getByText('Старый журнал здоровья', { exact: true })).toBeVisible()
+  await expect(page.getByText('Запись из прежнего журнала', { exact: true })).toBeVisible()
+})
+
 test('vet catalogs use drawer editing and write controls follow module access', async ({ page }) => {
   let edited: Record<string, unknown> | undefined
   await page.route(`**/api/vet/procedures/${catalogProcedure.id}`, route => {

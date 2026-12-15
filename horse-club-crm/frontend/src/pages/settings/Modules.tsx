@@ -13,7 +13,7 @@ const moduleLabels: Record<SystemModule, string> = {
 }
 const descriptions: Record<SystemModule, string> = {
   SCHEDULE: 'Занятия, бронирования и загрузка лошадей.', STABLES: 'Карта денников, заселение и договоры постоя.',
-  VETERINARY: 'Процедуры, журнал здоровья и ветеринарные карты.', CASHBOX: 'Платежи, расходы, кассовые смены и отчеты.',
+  VETERINARY: 'Ветжурнал, календарь процедур и ветеринарные карты.', CASHBOX: 'Платежи, расходы, кассовые смены и отчеты.',
   STAFF_PAYROLL: 'График смен, ставки и расчет начислений сотрудникам.',
 }
 const roles: Role[] = ['OWNER', 'ADMIN', 'MANAGER', 'TRAINER', 'STABLE_WORKER', 'GROOM', 'VET', 'OTHER']

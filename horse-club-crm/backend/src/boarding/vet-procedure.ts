@@ -81,7 +81,7 @@ export async function applyProcedureQuarantine(tx: Prisma.TransactionClient, hor
   if (until <= now) return;
   await tx.horse.updateMany({
     where: { id: horseId, deletedAt: null, OR: [
-      { healthStatus: { not: 'QUARANTINE' } },
+      { healthStatus: 'HEALTHY', status: 'active', isUnavailable: false },
       { healthStatus: 'QUARANTINE', quarantineUntil: { lt: until } },
     ] },
     data: { healthStatus: 'QUARANTINE', status: 'quarantine', isUnavailable: true, quarantineUntil: until },

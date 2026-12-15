@@ -5,12 +5,53 @@ const { randomUUID } = require('node:crypto');
 const { PrismaClient } = require('@prisma/client');
 const { VetRecordService } = require('../dist/boarding/vet-record.service');
 const { VetCalendarService } = require('../dist/boarding/vet-calendar.service');
+const { QuarantineExpirationService } = require('../dist/horses/quarantine-expiration.service');
+const { applyProcedureQuarantine } = require('../dist/boarding/vet-procedure');
 const { HorseHealthLogsService } = require('../dist/horse-health-logs/horse-health-logs.service');
 const { BookingRulesService } = require('../dist/bookings/booking-rules.service');
 const { NotificationDigestService } = require('../dist/settings/notification-digest.service');
 const { clubNotificationPending } = require('../dist/settings/club-notifications');
 const { seedVet } = require('../prisma/seed-vet.cjs');
 const { DateTime } = require('luxon');
+
+test('PostgreSQL expires dated quarantine at the Moscow boundary and preserves other restrictions', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname) && url.pathname.startsWith('/horse_os_triad_check_'));
+  const p = new PrismaClient();
+  const ids = Array.from({ length: 5 }, () => randomUUID());
+  const [expiring, openEnded, extended, archived, treatment] = ids;
+  const cutoff = new Date('2099-01-01T21:00:00.000Z');
+  try {
+    const quarantine = { status: 'quarantine', healthStatus: 'QUARANTINE', isUnavailable: true };
+    await p.horse.createMany({ data: [
+      { id: expiring, name: 'Карантин с датой' },
+      { id: openEnded, name: 'Бессрочный карантин', ...quarantine },
+      { id: extended, name: 'Продлённый карантин', ...quarantine, quarantineUntil: new Date('2099-01-03T21:00Z') },
+      { id: archived, name: 'Архивная лошадь', ...quarantine, quarantineUntil: cutoff, deletedAt: cutoff },
+      { id: treatment, name: 'Лечение', healthStatus: 'TREATMENT', status: 'sick', isUnavailable: true },
+    ] });
+    const records = new VetRecordService(p);
+    const saved = await records.health(expiring, { healthStatus: 'QUARANTINE', quarantineUntil: '2099-01-01' });
+    assert.equal(+saved.quarantineUntil, +cutoff - 1);
+    const service = new QuarantineExpirationService(p);
+    await service.releaseExpired(new Date(+cutoff - 2));
+    const find = id => p.horse.findUniqueOrThrow({ where: { id } });
+    assert.equal((await find(expiring)).healthStatus, 'QUARANTINE');
+    await applyProcedureQuarantine(p, treatment, cutoff, 5, cutoff);
+    await Promise.all([service.releaseExpired(cutoff), service.releaseExpired(cutoff)]);
+    const released = await find(expiring);
+    assert.deepEqual([released.healthStatus, released.status, released.isUnavailable, released.quarantineUntil], ['HEALTHY', 'active', false, null]);
+    for (const id of [openEnded, extended, archived]) {
+      const current = await find(id);
+      assert.equal(current.healthStatus, 'QUARANTINE');
+      assert.equal(current.isUnavailable, true);
+    }
+    assert.equal((await find(treatment)).healthStatus, 'TREATMENT');
+  } finally {
+    try { await p.horse.deleteMany({ where: { id: { in: ids } } }); }
+    finally { await p.$disconnect(); }
+  }
+});
 
 test('PostgreSQL vet settings, active pauses and independent reminders with one preferred delivery', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
   const url = new URL(process.env.DATABASE_URL);

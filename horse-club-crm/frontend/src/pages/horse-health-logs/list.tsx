@@ -25,7 +25,7 @@ function formatDate(value: string | null): string {
 }
 
 export function HorseHealthLogList() {
-  return <CatalogList<HorseHealthLog> resource="horse-health-logs" title="Журнал здоровья" columns={[
+  return <CatalogList<HorseHealthLog> resource="horse-health-logs" title="Старый журнал здоровья" columns={[
     { key: 'horse', title: 'Лошадь', render: (_, { horse }) => <>{horse.name}
       {horse.healthStatus === 'QUARANTINE' && <div><Tag className="crm-tag crm-tag--warning">
         Карантин{horse.quarantineUntil && ` до ${dateOnly(horse.quarantineUntil)}`}
