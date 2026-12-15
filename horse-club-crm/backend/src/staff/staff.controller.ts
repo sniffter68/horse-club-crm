@@ -8,7 +8,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { DutyDto, StaffQueryDto, CreateShiftDto, PayoutDto, PayrollQueryDto, SavePayrollDto, ShiftQueryDto, StaffProfileDto, UpdateShiftDto, UpdateStaffProfileDto } from './staff.dto';
 import { StaffService } from './staff.service';
 import { TrainerPayoutService } from './trainer-payout.service';
-import { GenerateTrainerStatementDto, ReconcileTrainerStatementsDto, TrainerStatementQueryDto } from './trainer-payout.dto';
+import { GenerateTrainerStatementDto, ManualTrainerAdvanceDto, ReconcileTrainerStatementsDto, TrainerStatementQueryDto } from './trainer-payout.dto';
 
 @RequireModule('STAFF_PAYROLL')
 @Controller('staff')
@@ -46,6 +46,8 @@ export class PayrollController {
   statementsList(@Query() dto: TrainerStatementQueryDto) { return this.statements.list(dto); }
   @Post('statements/generate') @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   generateStatements(@Body() dto: GenerateTrainerStatementDto, @Req() req: { user: AuthUser }) { return this.statements.generate(dto, req.user); }
+  @Post('statements/manual-advance') @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
+  manualAdvance(@Body() dto: ManualTrainerAdvanceDto, @Req() req: { user: AuthUser }) { return this.statements.manualAdvance(dto, req.user); }
   @Patch('statements/:id/approve') @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   approveStatement(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) { return this.statements.transition(id, false, req.user); }
   @Patch('statements/:id/pay') @Roles(Role.OWNER, Role.ADMIN)

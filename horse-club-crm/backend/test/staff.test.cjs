@@ -92,7 +92,7 @@ test('invalid shift range, future completion, paid shift modification and manage
 });
 test('HTTP RBAC and validation: trainers read only, managers cannot delete, authors cannot be spoofed', async () => {
   let role = 'TRAINER', received;
-  const module = await Test.createTestingModule({ controllers: [StaffController, PayrollController], providers: [RolesGuard, { provide: TrainerPayoutService, useValue: {} }, { provide: StaffService, useValue: {
+  const module = await Test.createTestingModule({ controllers: [StaffController, PayrollController], providers: [RolesGuard, { provide: TrainerPayoutService, useValue: { transition: async () => ({}) } }, { provide: StaffService, useValue: {
     profiles: async () => ({ data: [], total: 0 }), shifts: async () => ({ data: [], total: 0 }), calculate: async () => ({ data: [], total: 0 }),
     createShifts: async (dto, user) => { received = user.id; return { count: 1 }; }, changeShift: async () => ({}), payout: async () => ({}), reopenPayroll: async () => ({ isPaid: false }), payrolls: async () => ({ data: [], total: 0 }),
   } }] }).overrideGuard(require('../dist/auth/module-access.guard').ModuleAccessGuard).useValue({ canActivate: () => true })
@@ -116,8 +116,8 @@ test('HTTP RBAC and validation: trainers read only, managers cannot delete, auth
     await request(server).post('/api/payroll/payout').send({ calculationId: randomUUID(), expectedTotal: 1, paymentMethod: 'TRANSFER' }).expect(400);
     await request(server).post('/api/payroll/payout').send({ calculationId: randomUUID(), expectedTotal: 1, paymentMethod: 'CASH' }).expect(201);
     role = 'ADMIN';
-    await request(server).post('/api/payroll/payout').send({ calculationId: randomUUID(), expectedTotal: 1, paymentMethod: 'CASH' }).expect(403);
-    await request(server).patch('/api/payroll/statements/' + randomUUID() + '/pay').expect(403);
+    await request(server).post('/api/payroll/payout').send({ calculationId: randomUUID(), expectedTotal: 1, paymentMethod: 'CASH' }).expect(201);
+    await request(server).patch('/api/payroll/statements/' + randomUUID() + '/pay').expect(200);
     await request(server).post('/api/payroll/statements/reconcile').send({ statementIds: [randomUUID()] }).expect(403);
     await request(server).delete(`/api/staff/shifts/${randomUUID()}`).expect(200);
     await request(server).post(`/api/payroll/calculations/${randomUUID()}/reopen`).expect(201);

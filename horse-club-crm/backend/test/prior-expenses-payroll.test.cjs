@@ -68,7 +68,7 @@ for (const linkExpense of [true, false]) test('reconciles multiple trainer state
   assert.equal(audit[0].details.amount, '125300.00');
 });
 
-test('ADMIN can access payroll payout while reconciliation remains OWNER-only', () => {
+test('ADMIN can access payroll payouts while reconciliation remains OWNER-only', async () => {
   const actor = { id: 'admin', email: 'admin@test', role: 'ADMIN' };
   const db = { $transaction: () => assert.fail('payout authorization is checked before starting a transaction') };
   const staff = new StaffService(db);
@@ -76,6 +76,6 @@ test('ADMIN can access payroll payout while reconciliation remains OWNER-only', 
   const statements = new TrainerPayoutService(db);
   assert.throws(() => finance.create({ category: 'SALARY' }, actor.id, actor.role), { status: 403 });
   assert.throws(() => statements.reconcile({ statementIds: ['id'] }, actor), { status: 403 });
-  assert.throws(() => statements.transition('id', true, actor), /не найдена/);
+  await assert.rejects(statements.transition('id', true, actor), /payout authorization is checked before starting a transaction/);
   assert.throws(() => staff.payout({}, { ...actor, role: 'MANAGER' }), { status: 403 });
 });

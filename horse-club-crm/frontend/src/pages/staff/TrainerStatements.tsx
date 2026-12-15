@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, App, Button, Card, Collapse, DatePicker, Empty, Modal, Select, Space, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, Collapse, DatePicker, Empty, InputNumber, Modal, Select, Space, Tag, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { DateTime } from 'luxon'
 import { useSearchParams } from 'react-router-dom'
@@ -14,7 +14,7 @@ import { usePermissions } from '../../modulePermissions'
 
 type PayoutType = 'ADVANCE' | 'FINAL_SALARY'
 type Lesson = { payScheme?: string; fixedPay?: string; commissionPercent?: number; id: string; startTime: string; serviceName: string; nominalPrice: string; trainerPayout: string }
-type Statement = { commissionPercent?: number | string; id: string; type: PayoutType; status: 'DRAFT' | 'APPROVED' | 'PAID'; trainer?: { name: string; fullName: string } | null; staff?: { fullName: string } | null; periodStart: string; periodEnd: string; accrualMonthClosed?: boolean;
+type Statement = { commissionPercent?: number | string; id: string; type: PayoutType; status: 'DRAFT' | 'APPROVED' | 'PAID'; trainer?: { id?: string; name: string; fullName: string } | null; staff?: { fullName: string } | null; periodStart: string; periodEnd: string; accrualMonthClosed?: boolean;
   lessonsCount: number; nominalBase: string; accrued: string; advanceDeducted: string; totalAmount: string; lessonBreakdown: Lesson[] }
 const money = (value: string) => `${Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} руб.`
 const statuses = { DRAFT: 'Черновик', APPROVED: 'Утверждено', PAID: 'Выплачено' }
@@ -64,6 +64,10 @@ export function TrainerStatements({ canPay }: { canPay: boolean }) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   const [confirmation, setConfirmation] = useState<{ row: Statement; pay: boolean }>()
   const [confirmationError, setConfirmationError] = useState<string>()
+  const [manualOpen, setManualOpen] = useState(false)
+  const [trainers, setTrainers] = useState<Array<{ id: string; name: string }>>([])
+  const [manualTrainerId, setManualTrainerId] = useState<string>()
+  const [manualAmount, setManualAmount] = useState<number | null>(null)
   useEffect(() => {
     const controller = new AbortController()
     void Promise.resolve().then(() => { if (!controller.signal.aborted) { setLoading(true); setError(undefined); setRows([]) } })
@@ -113,6 +117,18 @@ export function TrainerStatements({ canPay }: { canPay: boolean }) {
     } catch (cause) { setConfirmationError(toHttpError(cause).message) }
   }
   const visible = rows.filter(row => row.type === type)
+  const openManualAdvance = async () => {
+    try {
+      const { data } = await httpClient.get<{ data: Array<{ id: string; fullName: string; user?: { trainer?: { id: string } } }> }>(`${API_URL}/staff`, { params: { page: 1, pageSize: 100, role: 'TRAINER' } })
+      setTrainers(data.data.flatMap(person => person.user?.trainer?.id ? [{ id: person.user.trainer.id, name: person.fullName }] : []))
+      setManualTrainerId(undefined); setManualAmount(null); setManualOpen(true)
+    } catch (cause) { setError(toHttpError(cause).message) }
+  }
+  const submitManualAdvance = async () => {
+    if (!manualTrainerId || !manualAmount || !Number.isFinite(manualAmount)) return
+    await run(() => httpClient.post(`${API_URL}/payroll/statements/manual-advance`, { trainerId: manualTrainerId, month, amount: manualAmount }))
+    setManualOpen(false)
+  }
   const unpaid = visible.filter(row => row.status !== 'PAID')
   const paymentDate = DateTime.now().setZone('Europe/Moscow').toISODate()!
   const settlementAction = (row: Statement) => {
@@ -135,6 +151,7 @@ export function TrainerStatements({ canPay }: { canPay: boolean }) {
         <DatePicker aria-label="Месяц ведомости" picker="month" locale={ruDatePicker} value={dayjs(monthStart)} allowClear={false} disabled={busy} onChange={value => { if (value) selectPeriod(value.format('YYYY-MM'), type) }} />
         <DatePicker.RangePicker aria-label="Период ведомости" locale={ruDatePicker} format="DD.MM.YYYY" allowClear={false} value={[dayjs(from), dayjs(to)]} disabled={busy || type === 'FINAL_SALARY'} disabledDate={date => date.format('YYYY-MM') !== month} onChange={values => { if (values?.[0] && values[1]) selectPeriod(month, type, values[0].format('YYYY-MM-DD'), values[1].format('YYYY-MM-DD')) }} />
         {writable && <Button type="primary" loading={busy} disabled={loading || busy} onClick={() => { void generate() }}>Сформировать ведомость</Button>}
+        {writable && type === 'ADVANCE' && <Button disabled={busy || loading} onClick={() => { void openManualAdvance() }}>Ввести аванс вручную</Button>}
         {canPay && unpaid.length > 0 && <Button disabled={busy || loading} onClick={() => setReconciling(true)}>Зачесть уже проведённую выплату из кассы</Button>}
         <Button disabled={busy || loading} onClick={() => refresh(value => value + 1)}>Обновить</Button>
       </Space>
@@ -146,11 +163,18 @@ export function TrainerStatements({ canPay }: { canPay: boolean }) {
           { title: 'Занятия, шт.', dataIndex: 'lessonsCount' },
           ...(['nominalBase', 'accrued', 'advanceDeducted', 'totalAmount'] as const).map((key, index) => ({ key, title: ['База по номиналу, руб.', 'Начислено, руб.', 'Удержано аванса, руб.', 'К выплате, руб.'][index], render: (_: unknown, row: Statement) => <span className="tabular-nums">{money(row[key])}</span> })),
           { title: 'Статус', render: (_, row) => <Tag color={row.status === 'PAID' ? 'success' : row.status === 'APPROVED' ? 'processing' : 'default'}>{statuses[row.status]}</Tag> },
-          { title: 'Занятия', render: (_, row) => <Collapse ghost size="small" items={[{ key: row.id, label: 'Детализация', children: <Space direction="vertical">{row.lessonBreakdown.map(lesson => <div key={lesson.id}>{DateTime.fromISO(lesson.startTime).setZone('Europe/Moscow').toFormat('dd.MM HH:mm')} · {lesson.serviceName}<br /><span className="tabular-nums">{lesson.payScheme === 'FIXED' ? 'Фикс за занятие' : `${money(lesson.nominalPrice)} × ${Number(lesson.commissionPercent ?? row.commissionPercent ?? 30)}%`} → {money(lesson.trainerPayout)}</span></div>)}</Space> }]} /> },
+          { title: 'Детали', render: (_, row) => <Collapse ghost size="small" items={[{ key: row.id, label: 'Показать расчёт', children: row.lessonBreakdown.some(lesson => (lesson as Lesson & { kind?: string }).kind === 'MANUAL_ADVANCE') ? <Typography.Text>Аванс введён вручную: {money(row.totalAmount)}</Typography.Text> : <Space direction="vertical">{row.lessonBreakdown.map(lesson => <div key={lesson.id}>{DateTime.fromISO(lesson.startTime).setZone('Europe/Moscow').toFormat('dd.MM HH:mm')} · {lesson.serviceName}<br /><span className="tabular-nums">{lesson.payScheme === 'FIXED' ? 'Фикс за занятие' : `${money(lesson.nominalPrice)} × ${Number(lesson.commissionPercent ?? row.commissionPercent ?? 30)}%`} → {money(lesson.trainerPayout)}</span></div>)}</Space> }]} /> },
           { key: 'actions', title: 'Действия', render: (_, row) => settlementAction(row) },
         ]} />
     </Space>
   </Card>
+    <Modal open={manualOpen} title="Ручной аванс тренеру" onCancel={() => setManualOpen(false)} onOk={() => { void submitManualAdvance() }} okText="Добавить начисление" cancelText="Отмена" confirmLoading={busy} okButtonProps={{ disabled: !manualTrainerId || !manualAmount || manualAmount <= 0 }}>
+      <Space direction="vertical" style={{ width: '100%' }}>
+        <Typography.Text>Аванс за {dayjs(monthStart).format('MMMM YYYY')}</Typography.Text>
+        <Select aria-label="Тренер" placeholder="Выберите тренера" value={manualTrainerId} onChange={setManualTrainerId} options={trainers.map(trainer => ({ value: trainer.id, label: trainer.name }))} />
+        <InputNumber aria-label="Сумма аванса" min={0.01} precision={2} value={manualAmount} onChange={setManualAmount} style={{ width: '100%' }} placeholder="Сумма, руб." />
+      </Space>
+    </Modal>
     {reconciling && canPay && <ReconcileTrainerPayment key={month + type} month={month}
       statements={unpaid.map(row => ({ id: row.id, name: trainerName(row), amount: row.totalAmount }))}
       onClose={() => setReconciling(false)} onSaved={() => { setReconciling(false); refresh(value => value + 1) }} />}
