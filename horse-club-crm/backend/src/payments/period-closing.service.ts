@@ -28,12 +28,17 @@ export class PeriodClosingService {
     if (saved) {
       const snapshot = saved.snapshot as Prisma.JsonObject;
       const channels = closingChannels(snapshot?.ledgerSnapshot ?? null);
-      return { ...snapshot, cashChannels: channels.length ? channels : closingChannels(snapshot),
+      const month = dto.type === 'MONTH' && snapshot.recognizedRevenue === undefined
+        ? await tx.monthlyFinancialClosing.findUnique({ where: { year_month: { year: start.year, month: start.month } } }) : null;
+      return { ...snapshot, ...(month ? { recognizedRevenue: month.recognizedRevenue.toFixed(2) } : {}),
+        cashChannels: channels.length ? channels : closingChannels(snapshot),
         isClosed: true, closedAt: saved.closedAt.toISOString(), closedById: saved.closedById };
     }
     const monthlyClosed = await tx.monthlyFinancialClosing.findUnique({ where: { year_month: { year: start.year, month: start.month } } });
     if (monthlyClosed && dto.type === 'MONTH') {
       const channels = closingChannels(monthlyClosed.ledgerSnapshot);
+      const advanceRows = Array.isArray(monthlyClosed.membershipsAdvanceRows)
+        ? monthlyClosed.membershipsAdvanceRows.map(row => row as Prisma.JsonObject) : [];
       return { type: dto.type, periodStart: start.toISO()!, periodEnd: end.toISO()!, isClosed: true,
         closedAt: monthlyClosed.closedAt.toISOString(), closedById: monthlyClosed.closedById,
         ledgerSnapshot: monthlyClosed.ledgerSnapshot, cashChannels: channels,
@@ -41,8 +46,10 @@ export class PeriodClosingService {
           const sum = (field: 'opening' | 'income' | 'expense' | 'closing') => channels.filter(r => r.cashbox === cashbox).reduce((n, r) => n.plus(String(r[field] ?? 0)), new Prisma.Decimal(0)).toFixed(2);
           return { cashbox, opening: sum('opening'), income: sum('income'), expense: sum('expense'), closing: sum('closing'), oneOff: '0.00', memberships: '0.00', other: '0.00' };
         }),
-        memberships: { recognizedRevenue: monthlyClosed.recognizedRevenue.toFixed(2), deferred: monthlyClosed.deferredRevenueCarriedOver.toFixed(2),
-          remainingLessons: Array.isArray(monthlyClosed.membershipsAdvanceRows) ? monthlyClosed.membershipsAdvanceRows.reduce<number>((n, r) => n + Number((r as Prisma.JsonObject).remainingLessons ?? 0), 0) : 0 },
+        recognizedRevenue: monthlyClosed.recognizedRevenue.toFixed(2),
+        memberships: { remainingMemberships: monthlyClosed.activeMembershipsCarriedOver,
+          remainingLessons: advanceRows.reduce((n, row) => n + Number(row.remainingLessons ?? 0), 0),
+          deferred: monthlyClosed.deferredRevenueCarriedOver.toFixed(2) },
         warnings: channels.length ? [] : ['Старый отчёт не содержит разбивки по счетам. Используйте сохранённый месячный отчёт.'], pendingLessons: 0 };
     }
     const boxes = await tx.$queryRaw<CashMovement[]>`
@@ -64,7 +71,7 @@ export class PeriodClosingService {
         COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start.toJSDate()} AND kind='other'),0) AS other
       FROM (VALUES ('MAIN'),('BOARDING')) b(cashbox) LEFT JOIN movements m ON m.cashbox=b.cashbox AND m.at < ${end.toJSDate()}
       GROUP BY b.cashbox ORDER BY b.cashbox DESC`;
-    const [revenue, memberships, pending] = await Promise.all([
+    const [revenue, memberships, pending, totalRevenue, ledger] = await Promise.all([
       tx.revenueRecognition.aggregate({ where: { membershipId: { not: null }, recognizedAt: { gte: start.toJSDate(), lt: end.toJSDate() } }, _sum: { amount: true } }),
       // Historical carry: reconstruct from sales and immutable recognition up to the period boundary.
       tx.membership.findMany({ where: { type: 'fixed_lessons', createdAt: { lt: end.toJSDate() },
@@ -72,21 +79,30 @@ export class PeriodClosingService {
         payments: { some: { status: 'PAID', OR: [{ paidAt: { lt: end.toJSDate() } }, { paidAt: null, createdAt: { lt: end.toJSDate() } }] } } },
         select: { id: true, totalPrice: true, totalLessons: true, revenueRecognitions: { where: { recognizedAt: { lt: end.toJSDate() } }, select: { type: true, amount: true } } } }),
       tx.lesson.count({ where: { status: 'SCHEDULED', startTime: { gte: start.toJSDate(), lt: end.toJSDate() } } }),
+      dto.type === 'MONTH' ? tx.revenueRecognition.aggregate({ where: { recognizedAt: { gte: start.toJSDate(), lt: end.toJSDate() } }, _sum: { amount: true } }) : null,
+      dto.type === 'MONTH' ? monthlyLedgerSnapshot(tx, start.toJSDate(), end.toJSDate()) : null,
     ]);
-    let remainingLessons = 0, deferred = new Prisma.Decimal(0);
+    let remainingLessons = 0, remainingMemberships = 0, deferred = new Prisma.Decimal(0);
     for (const m of memberships) {
       if (m.totalPrice == null) throw new ConflictException('Есть абонементы без стоимости. Заполните стоимость перед закрытием');
       const used = m.revenueRecognitions.reduce((n, row) => n + recognizedLessonDelta(row.type), 0);
-      remainingLessons += Math.max(0, m.totalLessons - used);
+      const remaining = Math.max(0, m.totalLessons - used);
+      if (remaining === 0) continue;
+      remainingLessons += remaining;
+      remainingMemberships++;
       const recognized = m.revenueRecognitions.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0));
       deferred = deferred.plus(Prisma.Decimal.max(0, m.totalPrice.minus(recognized)));
     }
+    if (ledger) {
+      remainingMemberships += ledger.depositAdvances.length;
+      deferred = ledger.depositAdvances.reduce((sum, deposit) => sum.plus(deposit.balance), deferred);
+    }
     return { type: dto.type, periodStart: start.toISO()!, periodEnd: end.toISO()!, isClosed: !!monthlyClosed,
-      ledgerSnapshot: dto.type === 'MONTH' ? await monthlyLedgerSnapshot(tx, start.toJSDate(), end.toJSDate())
-        : { cashboxes: await cashboxClosingChannels(tx, start.toJSDate(), end.toJSDate()) },
+      ledgerSnapshot: ledger ?? { cashboxes: await cashboxClosingChannels(tx, start.toJSDate(), end.toJSDate()) },
+      ...(ledger ? { recognizedRevenue: (totalRevenue?._sum.amount ?? new Prisma.Decimal(0)).plus(ledger.boardingRecognizedRevenue).toFixed(2) } : {}),
       cashboxes: boxes.map(row => ({ cashbox: row.cashbox, opening: row.opening.toFixed(2), income: row.income.toFixed(2), expense: row.expense.toFixed(2),
         closing: row.opening.plus(row.income).minus(row.expense).toFixed(2), oneOff: row.oneOff.toFixed(2), memberships: row.memberships.toFixed(2), other: row.other.toFixed(2) })),
-      memberships: { recognizedRevenue: (revenue._sum.amount ?? new Prisma.Decimal(0)).toFixed(2), remainingLessons, deferred: deferred.toFixed(2) },
+      memberships: { recognizedRevenue: (revenue._sum.amount ?? new Prisma.Decimal(0)).toFixed(2), remainingMemberships, remainingLessons, deferred: deferred.toFixed(2) },
       warnings: pending ? [`Не отмечены занятия: ${pending} шт. Проверьте их перед закрытием.`] : [], pendingLessons: pending };
   }
   preview(dto: PeriodClosingDto) {

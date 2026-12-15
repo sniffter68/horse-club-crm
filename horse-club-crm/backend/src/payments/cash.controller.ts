@@ -29,6 +29,11 @@ export class CashController {
     return this.service.withdraw(dto, req.user);
   }
 
+  @Get('reconciliation')
+  reconciliation(@Req() req: { user: AuthUser }) {
+    return this.service.reconciliation(req.user);
+  }
+
   @Get('monthly-transfer')
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   monthlyTransferStatus(@Query() dto: MonthlyClosingDto) {

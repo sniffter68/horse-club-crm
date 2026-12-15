@@ -1,4 +1,5 @@
 import { queueClubStaff } from '../settings/club-notifications';
+import { assertSalaryFunds } from '../payments/cashbox-balances';
 import { administrativeRoles, isAdministrativeRole } from '../auth/administrative-role';
 import { isAccrualPeriodClosed } from '../payments/payroll-period';
 import { lessonPay, type TrainerPay } from './trainer-pay';
@@ -387,6 +388,7 @@ export class StaffService {
       if (!amounts.totalAmount.equals(dto.expectedTotal) || !row.totalAmount.equals(dto.expectedTotal)) throw new ConflictException('Начисления изменились. Обновите и сохраните расчет перед выплатой');
       if (amounts.totalAmount.lte(0)) throw new BadRequestException('Сумма выплаты должна быть положительной');
       const paidAt = new Date();
+      await assertSalaryFunds(tx, dto.paymentMethod, amounts.totalAmount, paidAt);
       const shift = await tx.cashShift.findFirst({ where: { cashierId: user.id, closedAt: null, openedAt: { lte: paidAt } } });
       const expense = await tx.expense.create({ data: { category: 'SALARY', amount: amounts.totalAmount, paymentMethod: dto.paymentMethod, description: `Выплата зарплаты: ${row.staff.fullName}, период ${from}–${to}`, createdById: user.id, date: paidAt, shiftId: shift?.id } });
       // FinanceService derives balances from Expense in the same database; no duplicate balance cache.

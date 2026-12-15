@@ -83,7 +83,23 @@ function fixture(failAudit = false) {
   return { service: new CashManagementService(prisma), finance: new FinanceService(prisma), state: () => state, tx };
 }
 
-test('reset archives receipts, expenses and shifts, zeros report, preserves ledger/payment/payroll links and audits actor', async () => {
+function setDemoMode(t, value) {
+  const previous = process.env.DEMO_MODE;
+  process.env.DEMO_MODE = value;
+  t.after(() => {
+    if (previous === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = previous;
+  });
+}
+
+test('production cash reset is rejected before touching the ledger', t => {
+  setDemoMode(t, 'false');
+  const f = fixture();
+  assert.throws(() => f.service.reset({ confirmation: 'RESET_CASH' }, user), e => e.status === 409);
+});
+
+test('reset archives receipts, expenses and shifts, zeros report, preserves ledger/payment/payroll links and audits actor', async t => {
+  setDemoMode(t, 'true');
   const f = fixture(); const dto = { confirmation: 'RESET_CASH', requestId: randomUUID() };
   const result = await f.service.reset(dto, user);
   assert.deepEqual(result, { success: true, message: 'Касса и история операций успешно обнулены', currentBalance: 0 });
@@ -101,7 +117,8 @@ test('reset archives receipts, expenses and shifts, zeros report, preserves ledg
   await f.service.reset(dto, user); assert.equal(s.payments[1].archivedAt, null); assert.equal(s.audits.length, 1);
 });
 
-test('audit failure rolls back the entire reset and withdrawal', async () => {
+test('audit failure rolls back the entire reset and withdrawal', async t => {
+  setDemoMode(t, 'true');
   for (const action of ['reset', 'withdraw']) {
     const f = fixture(true); const before = structuredClone(f.state());
     const dto = action === 'reset' ? { confirmation: 'RESET_CASH', requestId: randomUUID() } : { amount: 100, requestId: randomUUID() };
@@ -189,7 +206,8 @@ test('monthly bank account transfer uses the frozen net independently of owner c
   assert.deepEqual(plan.channels.filter(row => row.cashboxType === 'MAIN').map(row => row.remaining), ['800.10', '300.25', '0.00']);
 });
 
-test('OWNER can withdraw, reset and retain the audit actor', async () => {
+test('OWNER can withdraw, reset and retain the audit actor', async t => {
+  setDemoMode(t, 'true');
   const f = fixture();
   const owner = { ...user, role: 'OWNER' };
   const receipt = await f.service.withdraw({ amount: 100, requestId: randomUUID() }, owner);

@@ -104,7 +104,7 @@ function CashDeskBook() {
   } })
   return <Space className="cash-desk-page gap-6" direction="vertical" size="large" style={{ width: '100%' }}>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
-    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><div><Typography.Title level={2}>Касса</Typography.Title><Typography.Text type="secondary">Кассовая книга · время Москвы</Typography.Text></div><Space wrap><PeriodClosingButton /><CashDeskButton /><Button type="primary" icon={<PlusOutlined />} disabled={!writable} onClick={() => setExpenseOpen(true)}>Внести расход</Button><Button icon={<ReloadOutlined />} onClick={() => setRefresh(value => value + 1)} loading={loading}>Обновить</Button>{writable && isAdministrativeRole(role) && <CashManagement onReset={() => { setShift(null); setSummary(undefined); changeParams({ period: 'today', page: '1', expensePage: '1' }) }} />}</Space></Space>
+    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><div><Typography.Title level={2}>Касса</Typography.Title><Typography.Text type="secondary">Кассовая книга · время Москвы</Typography.Text></div><Space wrap><PeriodClosingButton /><CashDeskButton /><Button type="primary" icon={<PlusOutlined aria-hidden />} disabled={!writable} onClick={() => setExpenseOpen(true)}>Внести расход</Button><Button icon={<ReloadOutlined aria-hidden />} onClick={() => setRefresh(value => value + 1)} loading={loading}>Обновить</Button>{isAdministrativeRole(role) && <CashManagement writable={writable} />}</Space></Space>
     <Card><Space wrap>
       <Tag>{shift ? `Смена открыта ${cashTime(shift.openedAt)}` : 'Нет открытой смены'}</Tag>
       {shift ? <><Typography.Text>Размен на начало: {currency(shift.startingCash)}</Typography.Text><Button disabled={!writable || shiftBusy} loading={shiftBusy} onClick={closeShift}>Закрыть смену</Button></> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); setOpening(true) }}>Открыть смену</Button>}
@@ -123,18 +123,25 @@ function CashDeskBook() {
       ]} />
       {!error && Number(summary?.balanceUnspecified) > 0 && <Tag color="warning" className="cash-unknown-balance">В итого включены оплаты без способа: <span className="whitespace-nowrap">{currency(summary?.balanceUnspecified)}</span></Tag>}
       {summary?.cashboxes && !error && <Space wrap className="cashbox-breakdown tabular-nums" aria-label="Разбивка остатков по кассам">
-        <span>Основная: <strong>{currency(summary.cashboxes.mainBalance)}</strong></span>
-        <span>Постой: <strong>{currency(summary.cashboxes.boardingBalance)}</strong></span>
+        <span>Касса клуба <strong>{currency(summary.cashboxes.mainBalance)}</strong></span>
+        <span>Касса постоя <strong>{currency(summary.cashboxes.boardingBalance)}</strong></span>
       </Space>}
     </section>
     {!error && summary?.monthlyActivity && <section className="cash-summary-section gap-6" aria-labelledby="cash-month-title">
-      <Typography.Title level={3} id="cash-month-title">Чистый оборот за текущий месяц</Typography.Title>
-      <Space wrap className="cashbox-breakdown tabular-nums">
-        <span>Основная касса <strong>{currency(summary.monthlyActivity.main.net)}</strong> · {summary.monthlyActivity.main.operationsCount} оп.</span>
-        <span>Касса постоя <strong>{currency(summary.monthlyActivity.boarding.net)}</strong> · {summary.monthlyActivity.boarding.operationsCount} оп.</span>
-        <span>Наличные <strong>{currency(summary.monthlyActivity.cash?.net)}</strong></span>
-        <span>Карта владельца <strong>{currency(summary.monthlyActivity.card?.net)}</strong></span>
-        <span>Расчётный счёт <strong>{currency(summary.monthlyActivity.bank.net)}</strong></span>
+      <Typography.Title level={3} id="cash-month-title">Движение денег за текущий месяц</Typography.Title>
+      <Space wrap align="start" className="tabular-nums">
+        {([['Касса клуба', summary.monthlyActivity.main], ['Касса постоя', summary.monthlyActivity.boarding]] as const).map(([title, box]) =>
+          <Card key={title} size="small" title={title}>
+            <Space direction="vertical">
+              {box.opening === undefined ? <span>Чистый оборот <strong>{currency(box.net)}</strong></span> : <>
+                <span>Остаток на начало <strong>{currency(box.opening)}</strong></span>
+                <span>Приход <strong>{currency(box.income)}</strong></span>
+                <span>Расход <strong>{currency(box.expense)}</strong></span>
+                <span>Остаток на текущую дату <strong>{currency(box.closing)}</strong></span>
+              </>}
+            </Space>
+          </Card>
+        )}
       </Space>
     </section>}
     <section className="cash-summary-section gap-6" aria-labelledby="cash-turnover-title">
@@ -143,7 +150,7 @@ function CashDeskBook() {
     <Space className="cash-desk-filters" wrap><Segmented value={period} onChange={value => changeParams({ period: String(value), page: '1' })} options={[{ value: 'today', label: 'Сегодня' }, { value: 'shift', label: 'Текущая смена' }, { value: 'yesterday', label: 'Вчера' }, { value: 'week', label: 'Текущая неделя' }, { value: 'month', label: 'Текущий месяц' }, { value: 'custom', label: 'Выбрать даты' }]} />
       {period === 'custom' && <DatePicker.RangePicker locale={ruDatePicker} aria-label="Период кассовой книги" format="DD.MM.YYYY" value={from && to ? [dayjs(from), dayjs(to)] : null} onChange={values => changeParams({ from: values?.[0]?.format('YYYY-MM-DD') || '', to: values?.[1]?.format('YYYY-MM-DD') || '', page: '1' })} />}
     </Space>
-    {error && <Alert type="error" role="alert" showIcon message="Не удалось загрузить кассу" description={error} action={<Button icon={<ReloadOutlined />} onClick={() => setRefresh(value => value + 1)}>Повторить</Button>} />}
+    {error && <Alert type="error" role="alert" showIcon message="Не удалось загрузить кассу" description={error} action={<Button icon={<ReloadOutlined aria-hidden />} onClick={() => setRefresh(value => value + 1)}>Повторить</Button>} />}
     {!error && Number(summary?.totalUnspecified) > 0 && <Alert type="warning" showIcon message={`Ранее внесённые оплаты без указанного способа: ${currency(summary?.totalUnspecified)}`} description="Суммы включены в общий итог." />}
     {period === 'shift' && !loading && !shift && <Alert type="info" message="Откройте смену, чтобы учитывать её платежи отдельно" />}
     {period === 'custom' && (!from || !to) && <Alert type="info" message="Выберите начало и конец периода" />}

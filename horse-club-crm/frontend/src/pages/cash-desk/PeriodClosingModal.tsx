@@ -7,13 +7,15 @@ import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { usePermissions } from '../../modulePermissions'
 import { MonthlyRevenueTransfer, type CashboxClosingRow } from './MonthlyRevenueTransfer'
+import { CashReceiptsBreakdown, type CashReceiptRow } from './CashReceiptsBreakdown'
 
 type Closing = { isClosed: boolean; closedAt?: string; closedById?: string; cashboxes: Array<{ cashbox: 'MAIN' | 'BOARDING'; opening: string; income: string; expense: string; closing: string; oneOff: string; memberships: string; other: string }>;
   cashChannels?: CashboxClosingRow[];
-  ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
-  memberships: { recognizedRevenue: string; remainingLessons: number; deferred: string }; warnings: string[]; pendingLessons: number; blockingReason?: string }
+  ledgerSnapshot?: { cashboxes?: CashboxClosingRow[]; receiptsByMethod?: CashReceiptRow[] };
+  recognizedRevenue?: string;
+  memberships: { recognizedRevenue: string; remainingMemberships?: number; remainingLessons: number; deferred: string }; warnings: string[]; pendingLessons: number; blockingReason?: string }
 type Preview = { key: string; data: Closing; error?: never } | { key: string; data?: never; error: string }
-const cashboxTitles = { MAIN: 'Основная касса', BOARDING: 'Касса постоя' }
+const cashboxTitles = { MAIN: 'Касса клуба', BOARDING: 'Касса постоя' }
 const cashboxOrder = ['MAIN', 'BOARDING'] as const
 const money = (value?: string | null) => value == null ? '—' : `${Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} руб.`
 
@@ -139,8 +141,13 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
         </Card>}
         {open && type === 'MONTH' && <MonthlyRevenueTransfer period={period} snapshot={channels}
           closed={data.isClosed} writable={canWrite('CASHBOX')} refresh={revision} />}
+        {type === 'MONTH' && <CashReceiptsBreakdown rows={data.ledgerSnapshot?.receiptsByMethod} />}
         <Card size="small" title="Переходящие абонементы"><Descriptions column={1} className="tabular-nums" items={[
-          { key: 'revenue', label: 'Признанная выручка за период', children: money(data.memberships?.recognizedRevenue) },
+          { key: 'revenue', label: type === 'MONTH' ? 'Признанная выручка за месяц' : 'Признанная выручка по абонементам',
+            children: money(type === 'MONTH' ? data.recognizedRevenue : data.memberships?.recognizedRevenue) },
+          ...(data.memberships?.remainingMemberships === undefined ? [] : [
+            { key: 'memberships', label: 'Абонементы с остатком', children: data.memberships.remainingMemberships },
+          ]),
           { key: 'lessons', label: 'Предоплаченные занятия', children: `${data.memberships?.remainingLessons ?? 0} шт.` },
           { key: 'deferred', label: 'Переходящая предоплата', children: money(data.memberships?.deferred) },
         ]} /></Card>

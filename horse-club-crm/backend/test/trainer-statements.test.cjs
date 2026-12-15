@@ -21,8 +21,16 @@ function payrollFixture(initialRate = 30, scheme = {}) {
   let row, expenses = [], audit = [], paid = [], failAudit = false;
   let commissionPercent = initialRate;
   let extraLessons = [], closed = false, eligible = true;
+  let cash = d(10000);
   const tx = { ...silentNotificationSettings,
-    $queryRaw: async sql => sql.join('').includes('AS closed') ? [{ closed }] : [],
+    $queryRaw: async sql => {
+      const query = sql.join('');
+      if (query.includes('AS closed')) return [{ closed }];
+      if (query.includes('COALESCE(SUM(amount), 0) AS balance')) {
+        return [{ balance: expenses.reduce((balance, expense) => balance.minus(expense.amount), cash) }];
+      }
+      return [];
+    },
     trainer: { findMany: async query => { assert.equal(query.where.isActive, true); assert.equal(query.where.lessons.some.status, 'COMPLETED'); return eligible ? [{ id: 'trainer', commissionPercent: d(commissionPercent), ...scheme }] : []; } },
     payrollCalculation: { findFirst: async () => null },
     lesson: { findMany: async query => { assert.equal(query.where.status, 'COMPLETED'); assert.equal(query.where.trainerId, 'trainer'); assert.equal(query.where.deletedAt, null); assert.equal(query.where.bookings, undefined); return [
@@ -43,8 +51,21 @@ function payrollFixture(initialRate = 30, scheme = {}) {
     try { return await work(tx); } catch (error) { ({ row, expenses, audit, paid } = before); throw error; }
   } });
   return { service, state: () => ({ row, expenses, audit }), fail: () => { failAudit = true; }, setPaid: rows => { paid = rows; }, setRate: value => { commissionPercent = value; }, setExtraLessons: rows => { extraLessons = rows; },
-    close: () => { closed = true; }, withoutCompletedLessons: () => { eligible = false; } };
+    close: () => { closed = true; }, withoutCompletedLessons: () => { eligible = false; }, setCash: value => { cash = d(value); } };
 }
+
+test('a salary with insufficient funds keeps its approval and creates no expense or audit entry', async () => {
+  const f = payrollFixture();
+  const [draft] = await f.service.generate({ type: 'ADVANCE', month: '2026-10' }, actor);
+  await f.service.transition(draft.id, false, actor);
+  const auditCount = f.state().audit.length;
+  f.setCash(10);
+  await assert.rejects(() => f.service.transition(draft.id, true, actor),
+    error => error.getResponse().code === 'INSUFFICIENT_PAYROLL_FUNDS');
+  assert.equal(f.state().row.status, 'APPROVED');
+  assert.equal(f.state().expenses.length, 0);
+  assert.equal(f.state().audit.length, auditCount);
+});
 
 test('a closed period reports saved and missing statements without recalculating them', async () => {
   const f = payrollFixture();

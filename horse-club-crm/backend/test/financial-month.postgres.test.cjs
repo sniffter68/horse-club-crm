@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 require('reflect-metadata');
-const { PrismaClient } = require('@prisma/client');
+const { Prisma, PrismaClient } = require('@prisma/client');
 const { MonthlyClosingService } = require('../dist/payments/monthly-closing.service');
 const { PeriodClosingService } = require('../dist/payments/period-closing.service');
 const { closedPeriodMessage } = require('../dist/common/financial-period.filter');
@@ -82,12 +82,17 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       assert.equal(box('BOARDING', 'CASH').closing, '2900.00');
       assert.equal(box('BOARDING', 'CARD').closing, '4000.00');
       assert.equal(report.cashBalanceCarriedOver.toFixed(2), '9940.00');
+      const current = report.ledgerSnapshot.receiptsByMethod;
+      assert.equal(current.length, 8);
+      assert.equal(current.find(row => row.cashbox === 'MAIN' && row.method === 'CARD').gross, '2000.00');
+      assert.equal(current.find(row => row.cashbox === 'BOARDING' && row.method === 'CASH').gross, '3000.00');
       const next = await p.openingBalance.findUniqueOrThrow({ where: { year_month: { year: 2026, month: 12 } } });
       for (const channel of next.ledgerSnapshot.cashboxes) {
         assert.equal(channel.opening, box(channel.cashbox, channel.method).closing);
         assert.equal(channel.income, '0.00'); assert.equal(channel.expense, '0.00');
       }
       assert.deepEqual(next.ledgerSnapshot.clientBalances, report.ledgerSnapshot.clientBalances);
+      assert.deepEqual(next.ledgerSnapshot.receiptsByMethod, []);
       assert.deepEqual(next.ledgerSnapshot.unpaidPayroll, report.ledgerSnapshot.unpaidPayroll);
       assert.equal(report.ledgerSnapshot.unpaidPayroll[0].totalAmount, '200.00');
       assert.equal(report.ledgerSnapshot.unpaidTrainers.find(row => row.id === statement.id).totalAmount, '300.00');
@@ -168,7 +173,8 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       const transfers = await finance.journal({ ...range, operationType: 'ENCASHMENT' });
       assert.equal(transfers.total, 2);
       const header = await new CashboxService(p).summary();
-      assert.deepEqual(header.monthlyActivity.boarding, { net: '0.00', operationsCount: 0 });
+      assert.deepEqual(header.monthlyActivity.boarding, { net: '0.00', operationsCount: 0,
+        opening: '6900.00', income: '0.00', expense: '5900.00', closing: '1000.00' });
       assert.equal(header.boardingBalance, 1000);
       assert.equal((await boardingCashBalances(p)).total.toFixed(2), '1000.00');
       const operating = await finance.journal({ ...range, operationType: 'EXPENSE' });
@@ -217,6 +223,11 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       const bank = await finance.journal({ ...range, paymentMethod: 'BANK_ACCOUNT' });
       assert.deepEqual(bank.data.map(row => [row.method, row.netAmount]).sort((a, b) => a[0].localeCompare(b[0])), [['BANK_ACCOUNT', '500.00'], ['TERMINAL', '1964.00']]);
       assert.equal((await finance.summary(range)).balanceBankAccount.toFixed(2), '2464.00');
+      const { cashReceiptsByMethod } = require('../dist/payments/cashbox-balances');
+      const receipts = await cashReceiptsByMethod(p, new Date('2026-11-30T21:00:00Z'), new Date(Date.now() + 1000));
+      assert.deepEqual(receipts.find(row => row.cashbox === 'MAIN' && row.method === 'TERMINAL'),
+        { cashbox: 'MAIN', method: 'TERMINAL', gross: '2000.00', net: '1964.00', fee: '36.00', count: 1 });
+      assert.equal(receipts.find(row => row.cashbox === 'MAIN' && row.method === 'BANK_ACCOUNT').net, '500.00');
       await p.$transaction(tx => refundService(tx, 'memberships', currentDeposit.id, { refund: true }, actor));
       const expense = await p.expense.findUniqueOrThrow({ where: { refundPaymentId: paid.id } });
       assert.equal(expense.paymentMethod, 'BANK_ACCOUNT');
@@ -239,7 +250,9 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       assert.equal((await p.expense.findUniqueOrThrow({ where: { id: lateExpense.id } })).isPriorPeriodExpense, true);
       const afterClassification = await header.summary();
       assert.equal(afterClassification.balanceCash, afterPosting.balanceCash);
-      assert.deepEqual(afterClassification.monthlyActivity.main, before.monthlyActivity.main);
+      assert.deepEqual(afterClassification.monthlyActivity.main, { ...before.monthlyActivity.main,
+        expense: new Prisma.Decimal(before.monthlyActivity.main.expense).plus(108000).toFixed(2),
+        closing: new Prisma.Decimal(before.monthlyActivity.main.closing).minus(108000).toFixed(2) });
       const afterReport = await monthly.status(december);
       assert.equal(afterReport.cashFlowExpense.toFixed(2), beforeReport.cashFlowExpense.toFixed(2));
       assert.equal(Number(afterReport.priorPeriodExpenses) - Number(beforeReport.priorPeriodExpenses), 108000);
@@ -261,6 +274,28 @@ test('PostgreSQL: immutable month, cash channels, historical rollover and later 
       assert.equal(await p.cashAuditLog.count({ where: { action: 'TRAINER_STATEMENTS_RECONCILED' } }), 1);
       await assert.rejects(() => finance.cancel(manual.id, actor), { status: 409 });
       assert.deepEqual((await monthly.status({ year: 2026, month: 11 })).ledgerSnapshot, report.ledgerSnapshot);
+    });
+    await t.test('archive reconciliation reads both cashboxes without adding archived movements to the balance', async () => {
+      const management = new CashManagementService(p);
+      const header = new CashboxService(p);
+      const before = await header.summary();
+      const date = new Date('2026-12-01T10:00:00Z');
+      const archivedAt = new Date('2026-12-02T10:00:00Z');
+      await p.payment.createMany({ data: [
+        { clientId: client.id, amount: 800, method: 'CASH', status: 'PAID', paidAt: date, archivedAt },
+        { clientId: client.id, boardingContractId: contract.id, amount: 600, method: 'CARD', status: 'PAID', paidAt: date, archivedAt },
+      ] });
+      await p.expense.create({ data: { category: 'OTHER', amount: 100, cashboxType: 'MAIN', paymentMethod: 'CASH',
+        description: 'Archived expense', date, archivedAt, createdById: actor.id } });
+      await p.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'RESET_CASH', actorId: actor.id,
+        actorName: actor.email, createdAt: archivedAt, details: {} } });
+      const archive = await management.reconciliation(owner);
+      assert.equal(archive.lastReset.actorName, actor.email);
+      assert.deepEqual(archive.archived, [
+        { cashbox: 'BOARDING', method: 'CARD', income: '600.00', expense: '0.00', balance: '600.00' },
+        { cashbox: 'MAIN', method: 'CASH', income: '800.00', expense: '100.00', balance: '700.00' },
+      ]);
+      assert.deepEqual(await header.summary(), before);
     });
   } finally { await p.$disconnect(); }
 });

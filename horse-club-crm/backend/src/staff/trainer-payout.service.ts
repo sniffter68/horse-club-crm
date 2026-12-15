@@ -1,4 +1,5 @@
 import { queueClubStaff, queueClubTrainer, readNotificationSettings } from '../settings/club-notifications';
+import { assertSalaryFunds } from '../payments/cashbox-balances';
 import { isAccrualPeriodClosed } from '../payments/payroll-period';
 import { CLUB_TRAINER_PERCENT, lessonPay, type TrainerPay } from './trainer-pay';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -169,6 +170,7 @@ export class TrainerPayoutService {
       await this.assertAccruals(tx, row, frozen);
       if (!pay && monthClosed) await this.assertFrozenDraftLessons(tx, row);
       const paidAt = new Date();
+      if (pay && row.totalAmount.gt(0)) await assertSalaryFunds(tx, 'CASH', row.totalAmount, paidAt);
       const isPriorPeriodExpense = monthClosed && row.month < DateTime.fromJSDate(paidAt, { zone }).toFormat('yyyy-MM');
       const expense = pay && row.totalAmount.gt(0) ? await tx.expense.create({ data: { amount: row.totalAmount, category: 'SALARY', paymentMethod: 'CASH', date: paidAt, createdById: actor.id,
         isPriorPeriodExpense,

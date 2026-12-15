@@ -20,7 +20,8 @@ test('late cash expense lowers the real balance without reducing monthly net tur
       if (!sql.join('').includes('GROUP BY cashbox, method')) return [{ cashbox: 'MAIN', balance: income.minus(posted), count: 2n }];
       assert.match(sql.join(''), /SUM\(amount\).*NOT prior_period\) AS net/);
       assert.match(sql.join(''), /COUNT\(\*\).*NOT prior_period\) AS count/);
-      return [{ cashbox: 'MAIN', method: 'CASH', net: income, count: 1n, priorExpenses: posted }];
+      return [{ cashbox: 'MAIN', method: 'CASH', net: income, count: 1n, priorExpenses: posted,
+        income, expense: posted, closing: income.minus(posted) }];
     },
     payment: { groupBy: async () => [{ method: 'CASH', _sum: { amount: income }, _count: { _all: 1 } }], findMany: async () => [] },
     expense: { groupBy: async ({ where }) => where.isPriorPeriodExpense === false ? [] : [{ paymentMethod: 'CASH', _sum: { amount: posted } }] },
@@ -28,7 +29,8 @@ test('late cash expense lowers the real balance without reducing monthly net tur
   const db = { $transaction: work => work(tx) };
   const header = await new CashboxService(db).summary();
   assert.equal(header.balanceCash, '42000.00');
-  assert.deepEqual(header.monthlyActivity.main, { net: '150000.00', operationsCount: 1 });
+  assert.deepEqual(header.monthlyActivity.main, { net: '150000.00', operationsCount: 1,
+    opening: '0.00', income: '150000.00', expense: '108000.00', closing: '42000.00' });
   assert.equal(header.monthlyActivity.cash.priorExpenses, '108000.00');
   const summary = await new FinanceService(db).summary({ from: '2026-12-01', to: '2026-12-31', dateBasis: 'payment', page: 1, pageSize: 20 });
   assert.equal(summary.totalExpenses.toFixed(2), '0.00');

@@ -69,6 +69,13 @@ test('PostgreSQL payroll: actual lessons, rollback after expense insertion, conc
     await p.staffProfile.update({ where: { id: staff.id }, data: { shiftRate: 2000 } });
     await assert.rejects(() => service.payout(payout, owner), e => e.status === 409); assert.equal(await p.expense.count(), 0);
     await p.staffProfile.update({ where: { id: staff.id }, data: { shiftRate: 1500.1 } });
+    await assert.rejects(() => service.payout(payout, owner), e => e.getResponse().code === 'INSUFFICIENT_PAYROLL_FUNDS');
+    assert.equal(await p.expense.count(), 0);
+    const fundingClient = await p.client.create({ data: { name: 'Cash and card funding' } });
+    await p.payment.createMany({ data: [
+      { clientId: fundingClient.id, amount: 25000, method: 'CASH', status: 'PAID', paidAt: new Date('2026-01-01T10:00:00Z') },
+      { clientId: fundingClient.id, amount: 100, method: 'CARD', status: 'PAID', paidAt: new Date('2026-01-01T10:00:00Z') },
+    ] });
     // Fail after creating Expense, at the final update: both changes must roll back.
     await p.$executeRawUnsafe(`CREATE FUNCTION reject_staff_test_payout() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."isPaid" THEN RAISE EXCEPTION 'forced payroll rollback'; END IF; RETURN NEW; END $$`);
     await p.$executeRawUnsafe(`CREATE TRIGGER reject_staff_test_payout BEFORE UPDATE ON "PayrollCalculation" FOR EACH ROW EXECUTE FUNCTION reject_staff_test_payout()`);

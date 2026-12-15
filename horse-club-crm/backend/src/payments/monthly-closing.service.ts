@@ -147,6 +147,7 @@ export class MonthlyClosingService {
     const result = await tx.monthlyFinancialClosing.create({ data: { ...values, closedById, status: 'CLOSED', notes: dto.notes?.trim() } });
     const next = DateTime.fromJSDate(end, { zone });
     const incomingLedger = { ...values.ledgerSnapshot, boardingRecognizedRevenue: '0.00', priorPeriodExpenses: '0.00',
+      receiptsByMethod: [],
       cashboxes: values.ledgerSnapshot.cashboxes.map(row => ({ ...row, opening: row.closing, income: '0.00', expense: '0.00' })) };
     const balances = { ledgerSnapshot: incomingLedger, incomingCashBalance: values.cashBalanceCarriedOver,
       incomingAdvanceBalance: values.deferredRevenueCarriedOver, closingId: result.id };

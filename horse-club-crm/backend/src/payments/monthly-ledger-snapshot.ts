@@ -1,4 +1,4 @@
-import { cashboxMovements } from './cashbox-balances';
+import { cashboxMovements, cashReceiptsByMethod } from './cashbox-balances';
 import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
 
@@ -20,7 +20,7 @@ export async function cashboxClosingChannels(tx: Prisma.TransactionClient, start
 
 export async function monthlyLedgerSnapshot(tx: Prisma.TransactionClient, start: Date, end: Date) {
   const lastDay = new Date(DateTime.fromJSDate(end, { zone: 'Europe/Moscow' }).minus({ days: 1 }).toISODate()!);
-  const [accounts, payroll, trainers, boardingRevenue, deposits] = await Promise.all([
+  const [accounts, payroll, trainers, boardingRevenue, deposits, receiptsByMethod] = await Promise.all([
     tx.$queryRaw<Array<{ clientId: string; account: string; balance: Prisma.Decimal }>>`
       SELECT t."clientId", CASE WHEN t."boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END AS account, SUM(t.amount) AS balance
       FROM "LedgerTransaction" t LEFT JOIN "BoardingDailyLog" d ON d.id=t."boardingDailyLogId" LEFT JOIN "Payment" p ON p.id=COALESCE(t."sourcePaymentId",t."cashDeskPaymentId")
@@ -47,9 +47,11 @@ export async function monthlyLedgerSnapshot(tx: Prisma.TransactionClient, start:
         AND (m."cancelledAt" IS NULL OR m."cancelledAt">=${end}) AND (m."deletedAt" IS NULL OR m."deletedAt">=${end})
         AND COALESCE(p."paidAt",CASE WHEN t."transactionType"<>'purchase' THEN b."startTime" END,t."createdAt") < ${end}
       GROUP BY m.id,m."clientId",m.title,c.name,c."lastName",c."firstName" HAVING SUM(t.amount)>0 ORDER BY m.id`,
+    cashReceiptsByMethod(tx, start, end),
   ]);
   return {
     cashboxes: await cashboxClosingChannels(tx, start, end),
+    receiptsByMethod,
     clientBalances: accounts.map(r => ({ clientId: r.clientId, account: r.account, balance: r.balance.toFixed(2) })),
     unpaidPayroll: payroll.map(r => ({ ...r, totalAmount: r.totalAmount.toFixed(2) })),
     unpaidTrainers: trainers.map(r => ({ ...r, totalAmount: r.totalAmount.toFixed(2) })),

@@ -9,7 +9,7 @@ export interface CashOperation extends Payment {
   cashier: { email: string } | null; service: { name: string; title: string } | null; serviceType: string | null; notes: string | null
 }
 interface MonthlyChannel { opening: string; net: string; transfers: string; priorExpenses?: string }
-interface MonthlyCashbox { net: string; operationsCount: number }
+interface MonthlyCashbox { net: string; operationsCount: number; opening?: string; income?: string; expense?: string; closing?: string }
 export interface MonthlyCashActivity {
   main: MonthlyCashbox; boarding: MonthlyCashbox
   cash?: MonthlyChannel; card?: MonthlyChannel; bank: MonthlyChannel

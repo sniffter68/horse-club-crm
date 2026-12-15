@@ -8,11 +8,12 @@ import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { currency } from './shared'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { MonthlyRevenueTransfer, type CashboxClosingRow } from './MonthlyRevenueTransfer'
+import { CashReceiptsBreakdown, type CashReceiptRow } from './CashReceiptsBreakdown'
 
 type AdvanceRow = { membershipId: string; clientId: string | null; clientName: string; membershipTitle: string;
   remainingLessons: number; pricePerLesson: string; amountToCarryOver: string }
 type Closing = { year: number; month: number; isClosed: boolean; closedAt: string | null;
-  cashChannels?: CashboxClosingRow[]; closedById?: string; closedByName?: string; ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
+  cashChannels?: CashboxClosingRow[]; closedById?: string; closedByName?: string; ledgerSnapshot?: { cashboxes?: CashboxClosingRow[]; receiptsByMethod?: CashReceiptRow[] };
   cashFlowIncome: string; cashFlowExpense: string; priorPeriodExpenses?: string; recognizedRevenue: string;
   deferredRevenueCarriedOver: string; activeMembershipsCarriedOver: number; currentCashBalance: string;
   membershipsAdvanceSummary: { totalAdvance: string; rows: AdvanceRow[] };
@@ -89,9 +90,12 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
       {data?.openingBalance && <Alert type="info" showIcon message={`Перенесено с прошлого месяца: Касса ${currency(data.openingBalance.incomingCashBalance)} | Авансы по абонементам ${currency(data.openingBalance.incomingAdvanceBalance)}`} />}
       {error && !confirming && <Alert type="error" role="alert" showIcon message="Не удалось загрузить отчет" description={error} />}
       <Row gutter={[16, 16]}>{[
-        ['Поступления в кассу', data?.cashFlowIncome], ['Признанная выручка', data?.recognizedRevenue],
-        ['Переходящий остаток абонементов', data?.deferredRevenueCarriedOver],
-      ].map(([title, value]) => <Col xs={24} md={8} key={title}><Statistic title={title} value={data ? currency(value) : '—'} loading={loading} /></Col>)}</Row>
+        ['Поступления в кассу', data && currency(data.cashFlowIncome)], ['Признанная выручка', data && currency(data.recognizedRevenue)],
+        ['Переходящий остаток абонементов', data && currency(data.deferredRevenueCarriedOver)],
+        ['Абонементы с остатком', data?.activeMembershipsCarriedOver],
+        ['Остаток обеих касс на конец периода', data && currency(data.currentCashBalance)],
+      ].map(([title, value]) => <Col xs={24} md={8} key={title}><Statistic title={title} value={value ?? '—'} loading={loading} /></Col>)}</Row>
+      <CashReceiptsBreakdown rows={data?.ledgerSnapshot?.receiptsByMethod} />
       <Alert type="info" showIcon message="Оплата абонемента сразу поступает в кассу. Выручка признается в дату проведенного занятия. Остаток занятий переносится без повторного поступления денег." />
     </Space>
     <Modal className="cash-desk-modal" open={confirming} title={viewingClosed ? 'Отчет закрытия месяца' : 'Закрытие месяца и перенос сальдо'} width={900}
@@ -114,11 +118,13 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
             ...(['opening', 'income', 'expense', 'closing'] as const).map((field, i) => ({ title: ['Входящее сальдо', 'Приход', 'Расход', 'Исходящее сальдо'][i], dataIndex: field, render: (value: string | null) => value === null ? '—' : currency(value) })),
           ]} />}
         {reconciliation.isClosed && <Alert type="warning" showIcon message="Месяц уже закрыт. Остатки уже перенесены" />}
+        <CashReceiptsBreakdown rows={reconciliation.ledgerSnapshot?.receiptsByMethod} />
         {confirming && <MonthlyRevenueTransfer period={period} snapshot={(reconciliation.cashChannels ?? reconciliation.ledgerSnapshot?.cashboxes)}
           closed={reconciliation.isClosed} writable={canClose} refresh={refresh} />}
         <Descriptions column={1} layout="vertical" styles={{ content: { whiteSpace: 'nowrap' } }} items={[
           { key: 'cash', label: 'Общий остаток по кассам на конец месяца', children: currency(reconciliation.currentCashBalance) },
           { key: 'carry', label: 'Сумма авансов по неоткатанным абонементам', children: currency(reconciliation.membershipsAdvanceSummary.totalAdvance) },
+          { key: 'memberships', label: 'Абонементы с остатком', children: reconciliation.activeMembershipsCarriedOver },
           { key: 'earned', label: 'Фактическая признанная выручка', children: currency(reconciliation.recognizedRevenue) },
           { key: 'expenses', label: 'Операционные расходы за месяц', children: currency(reconciliation.cashFlowExpense) },
           { key: 'priorExpenses', label: 'Расходы закрытых периодов (справочно)', children: currency(reconciliation.priorPeriodExpenses) },

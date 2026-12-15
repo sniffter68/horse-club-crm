@@ -78,7 +78,8 @@ test('December owner transfer reduces the real boarding cash balance but leaves 
         assert.equal(dates[0].getTime(), monthStart.getTime());
         assert.match(query, /SUM\(amount\) FILTER \(WHERE at >=\s+AND NOT encashment AND NOT prior_period\) AS net/);
         assert.match(query, /COUNT\(\*\) FILTER \(WHERE at >=\s+AND NOT encashment AND NOT prior_period\) AS count/);
-        return [{ cashbox: 'BOARDING', method: 'CASH', net: null, count: 0n, opening: retained.plus(transfer), transfers: transfer }];
+        return [{ cashbox: 'BOARDING', method: 'CASH', net: null, count: 0n, opening: retained.plus(transfer),
+          transfers: transfer, expense: transfer, closing: retained }];
       }
       return [{ cashbox: 'BOARDING', balance: retained, count: 2n }];
     },
@@ -86,7 +87,8 @@ test('December owner transfer reduces the real boarding cash balance but leaves 
     expense: { groupBy: async () => [{ paymentMethod: 'CASH', _sum: { amount: transfer } }] },
   };
   const result = await new CashboxService({ $transaction: work => work(tx) }).summary();
-  assert.deepEqual(result.monthlyActivity.boarding, { net: '0.00', operationsCount: 0 });
+  assert.deepEqual(result.monthlyActivity.boarding, { net: '0.00', operationsCount: 0,
+    opening: '144500.00', income: '0.00', expense: '112000.00', closing: '32500.00' });
   assert.equal(result.monthlyActivity.cash.opening, '144500.00');
   assert.equal(result.monthlyActivity.cash.transfers, '112000.00');
   assert.equal(result.balanceCash, '32500.00');

@@ -104,11 +104,11 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1440, height: 900
     await expect(confirm).toBeEnabled()
 
     const report = dialog.getByRole('region', { name: 'Сверка касс' })
-    const main = await report.getByText('Основная касса', { exact: true }).boundingBox()
+    const main = await report.getByText('Касса клуба', { exact: true }).boundingBox()
     const boarding = await report.getByText('Касса постоя', { exact: true }).boundingBox()
     expect(main!.x).toBeLessThan(boarding!.x)
     expect(main!.y).toBe(boarding!.y)
-    await expect(report.locator('.ant-card-head-title')).toHaveText(['Основная касса', 'Касса постоя', 'Переходящие абонементы'])
+    await expect(report.locator('.ant-card-head-title')).toHaveText(['Касса клуба', 'Касса постоя', 'Переходящие абонементы'])
     expect(await report.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
     await confirm.click()
     await page.getByRole('dialog', { name: 'Закрыть выбранный месяц?' }).getByRole('button', { name: 'Закрыть период', exact: true }).click()
@@ -551,48 +551,32 @@ test('manager with FULL access can preview and close month', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Закрыть месяц', exact: true })).toBeEnabled()
 })
 
-for (const width of [1440, 390]) test(`owner reset requires exact word, preserves failure and refreshes book at ${width}px`, async ({ page }) => {
+for (const width of [1440, 390]) test(`owner can reconcile the archive without resetting the cash book at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 })
   const state = await setup(page, 'OWNER')
   state.paid = true
-  let reset = false, fail = true
-  const posts: Record<string, unknown>[] = []
-  await page.route('**/api/cash/reset', route => {
-    posts.push(route.request().postDataJSON())
-    if (fail) return route.fulfill({ status: 500, json: { message: 'Не удалось записать аудит' } })
-    reset = true
-    return route.fulfill({ json: { success: true, currentBalance: 0 } })
+  let archiveRequests = 0
+  await page.route('**/api/cash/reconciliation', route => {
+    archiveRequests++
+    expect(route.request().method()).toBe('GET')
+    return route.fulfill({ json: {
+      lastReset: { createdAt: '2026-10-09T09:00:00Z', actorName: 'Владелец клуба' },
+      archived: [{ cashbox: 'MAIN', method: 'CASH', income: '9000.00', expense: '2000.00', balance: '7000.00' }],
+    } })
   })
-  await page.route('**/api/finance/summary?*', route => route.fulfill({ json: {
-    balanceCash: reset ? 0 : 5000, balanceCard: reset ? 0 : 2000,
-    totalExpenses: 0, operationsCount: reset ? 0 : 1,
-    operations: reset ? [] : [{ id: '00000000-0000-4000-8000-000000000004', amount: '1000', method: 'CASH', paidAt: '2026-10-09T09:00:00Z', client: { name: 'Тестовый платёж' } }],
-  } }))
-  await page.route('**/api/finance/journal?*', route => route.fulfill({ json: { total: reset ? 0 : 1, data: reset ? [] : [{ id: 'payment:test', kind: 'INCOME', at: '2026-10-09T09:00:00Z', amount: '1000', method: 'CASH', clientName: 'Тестовый платёж' }] } }))
-  await page.route('**/api/payments/shifts/current', route => route.fulfill({ json: reset ? null : { id: '00000000-0000-4000-8000-000000000005', openedAt: '2026-10-09T07:00:00Z', startingCash: '1000' } }))
   await page.goto('/cash-desk')
-  await expect(page.getByText('Тестовый платёж', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Очистить журнал кассы', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Обнулить кассу?' })
-  const submit = dialog.getByRole('button', { name: 'Обнулить кассу', exact: true })
-  await expect(dialog.getByRole('button', { name: 'Сохранить кассу' })).toBeFocused()
-  await expect(submit).toBeDisabled()
-  const word = dialog.getByRole('textbox', { name: 'Для подтверждения введите СБРОСИТЬ' })
-  await word.fill('сбросить'); await expect(submit).toBeDisabled()
-  await word.fill('СБРОСИТЬ '); await expect(submit).toBeDisabled()
-  await word.fill('СБРОСИТЬ')
-  await page.screenshot({ path: `test-results/cash-reset-${width}.png`, fullPage: true, animations: 'disabled' })
-  await submit.click()
-  await expect(dialog.locator('.ant-alert-error')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
-  await expect(word).toHaveValue('СБРОСИТЬ')
-  fail = false; await submit.click()
+  const cash = page.getByTestId('cash-metric-card').filter({ hasText: 'Остаток в кассе (наличные)' })
+  await expect(cash).toContainText(/5\s000,00/)
+  await expect(page.getByRole('button', { name: 'Очистить журнал кассы' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Сверка архива кассы' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Сверка архива кассы' })
+  await dialog.getByRole('button', { name: 'Загрузить архивные остатки' }).click()
+  await expect(dialog.getByText('Владелец клуба', { exact: false })).toBeVisible()
+  await expect(dialog.getByText(/^7\s000,00\s₽$/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Закрыть', exact: true }).click()
   await expect(dialog).not.toBeVisible()
-  expect(posts[0]).toEqual(posts[1])
-  expect(posts[0].confirmation).toBe('RESET_CASH')
-  await expect(page.getByText('Тестовый платёж', { exact: true })).not.toBeVisible()
-  await expect(page.getByText('Нет открытой смены', { exact: true })).toBeVisible()
-  await expect(page.getByTestId('cash-metric-card').filter({ hasText: 'Остаток в кассе (наличные)' })).toContainText('0,00')
-  await expect(page.getByText('Касса успешно обнулена', { exact: true })).toBeVisible()
+  await expect(cash).toContainText(/5\s000,00/)
+  expect(archiveRequests).toBe(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
@@ -626,7 +610,7 @@ test('Moscow month turnover starts at zero while cash on hand survives the rollo
   await setup(page)
   await page.clock.setFixedTime(new Date('2026-11-30T21:00:00Z'))
   await page.setViewportSize({ width: 390, height: 900 })
-  const monthlyActivity = { main: { net: '0.00', operationsCount: 0 }, boarding: { net: '0.00', operationsCount: 0 },
+  const monthlyActivity = { main: { net: '0.00', operationsCount: 0, opening: '6900.00', income: '0.00', expense: '0.00', closing: '6900.00' }, boarding: { net: '0.00', operationsCount: 0 },
     bank: { opening: '4000.00', net: '0.00', transfers: '0.00' } }
   const balances = { balanceCash: '2900.00', balanceCard: '0.00', balanceBankAccount: '4000.00', balanceTotal: '6900.00', monthlyActivity }
   await page.route('**/api/cashbox/summary', route => route.fulfill({ json: balances }))
@@ -643,7 +627,7 @@ test('Moscow month turnover starts at zero while cash on hand survives the rollo
   await expect(page.getByRole('tooltip')).toContainText('Остаток с прошлых периодов + оборот за текущий месяц')
   await expect(page.getByRole('tooltip')).toContainText(/Остаток на начало месяца 4\s000,00/)
   await page.getByText('Вчера', { exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Чистый оборот за текущий месяц' })).toContainText(/Основная касса 0,00/)
+  await expect(page.getByRole('region', { name: 'Движение денег за текущий месяц' })).toContainText(/Остаток на начало 6\s900,00/)
   await expect(page.getByTestId('header-cash')).toContainText(/2\s900,00/)
 })
 
@@ -656,6 +640,11 @@ test('monthly settlement posts all three channels after closing and shows them i
     { cashbox: 'BOARDING', method: 'CASH', opening: '0', income: '2900', expense: '0', closing: '2900.00' },
     { cashbox: 'BOARDING', method: 'CARD', opening: '0', income: '4000', expense: '0', closing: '4000.00' },
     { cashbox: 'BOARDING', method: 'BANK_ACCOUNT', opening: '0', income: '1964', expense: '0', closing: '1964.00' },
+  ], receiptsByMethod: [
+    { cashbox: 'BOARDING', method: 'CASH', gross: '2900', fee: '0', net: '2900' },
+    { cashbox: 'BOARDING', method: 'CARD', gross: '4000', fee: '0', net: '4000' },
+    { cashbox: 'BOARDING', method: 'TERMINAL', gross: '1900', fee: '36', net: '1864' },
+    { cashbox: 'BOARDING', method: 'BANK_ACCOUNT', gross: '100', fee: '0', net: '100' },
   ] }
   const report = () => ({ year: 2026, month: 11, isClosed: closed, closedAt: null, cashFlowIncome: '8864',
     cashFlowExpense: '0', recognizedRevenue: '0', deferredRevenueCarriedOver: '0', activeMembershipsCarriedOver: 0,
@@ -686,6 +675,8 @@ test('monthly settlement posts all three channels after closing and shows them i
   const dialog = page.getByRole('dialog', { name: 'Закрытие смены / месяца' })
   await dialog.getByRole('combobox', { name: 'Тип закрытия' }).press('ArrowDown')
   await page.getByRole('option', { name: 'Закрыть месяц', exact: true }).click()
+  await expect(dialog.getByRole('row', { name: /Банковский терминал/ })).toContainText(/36,00/)
+  await expect(dialog.getByRole('row', { name: /Касса постоя Расчётный счёт/ })).toContainText(/100,00/)
   await expect(dialog.getByText('Оформление доступно после закрытия месяца')).toBeVisible()
   await expect(dialog.getByRole('checkbox', { name: /Передать наличные/ })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Подтвердить закрытие периода' }).click()
@@ -709,10 +700,10 @@ test('monthly settlement posts all three channels after closing and shows them i
   await expect(page.getByRole('button', { name: 'Оформить передачу владельцу / инкассацию' })).toHaveCount(0)
 })
 
-test('manager cannot see owner reset or withdrawal controls', async ({ page }) => {
+test('manager cannot see archive reconciliation or withdrawal controls', async ({ page }) => {
   await setup(page, 'MANAGER'); await page.goto('/cash-desk')
   await expect(page.getByRole('button', { name: 'Обновить', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Очистить журнал кассы' })).not.toBeVisible()
+  await expect(page.getByRole('button', { name: 'Сверка архива кассы' })).not.toBeVisible()
   await expect(page.getByRole('button', { name: 'Инкассация / Снятие выручки' })).not.toBeVisible()
 })
 for (const width of [1440, 390]) test(`expense 1500 reduces cash balance, filters and admin cancellation at ${width}px`, async ({ page }) => {

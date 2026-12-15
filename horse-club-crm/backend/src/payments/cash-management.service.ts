@@ -10,7 +10,7 @@ import { isSerializationFailure } from '../common/serialization-failure';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResetCashDto, TransferMonthlyRevenueDto, WithdrawCashDto } from './dto/cash-management.dto';
 import { MonthlyClosingDto } from './dto/monthly-closing.dto';
-import { cashboxChannelBalance } from './cashbox-balances';
+import { archivedCashboxBalances, cashboxChannelBalance } from './cashbox-balances';
 import { cashShiftAt } from './cash-shift-boundary';
 import { rethrowFinancialPeriod } from './financial-period-error';
 
@@ -42,6 +42,7 @@ export class CashManagementService {
   reset(dto: ResetCashDto, user: AuthUser) {
     this.authorize(user);
     if (dto.confirmation !== 'RESET_CASH') throw new BadRequestException('Требуется подтверждение RESET_CASH');
+    if (process.env.DEMO_MODE !== 'true') throw new ConflictException('Сброс рабочей кассы отключён. Для выручки за месяц используйте финансовый отчёт.');
     const requestId = dto.requestId ?? randomUUID();
     return this.atomic(async tx => {
       // Blocks concurrent writers for a consistent reset boundary, including legacy APIs.
@@ -64,6 +65,15 @@ export class CashManagementService {
       }
       return { success: true, message: 'Касса и история операций успешно обнулены', currentBalance: 0 };
     });
+  }
+
+  reconciliation(user: AuthUser) {
+    this.authorize(user);
+    return this.prisma.$transaction(async tx => {
+      const lastReset = await tx.cashAuditLog.findFirst({ where: { action: 'RESET_CASH' }, orderBy: { createdAt: 'desc' },
+        select: { createdAt: true, actorName: true } });
+      return { lastReset, archived: lastReset ? await archivedCashboxBalances(tx) : [] };
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   withdraw(dto: WithdrawCashDto, user: AuthUser) {
