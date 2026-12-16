@@ -112,6 +112,21 @@ test('legacy lesson participant can replace a horse beside its unavailable badge
   await expect(dialog).toHaveCount(0); await expect(card).toHaveCount(0)
 })
 
+test('horse card only offers replacement for the lesson during quarantine', async ({ page }) => {
+  const later = { ...issue, id: 'later', client: { ...client, firstName: 'Мария' }, startTime: '2026-10-19T07:00:00Z',
+    endTime: '2026-10-19T08:00:00Z', quarantineEndsBeforeStart: true }
+  await page.route(`**/api/horses/${horse.id}`, route => route.fulfill({ json: { ...horse, status: 'quarantine', healthLogs: [], boardingContracts: [], bookings: [] } }))
+  await page.route('**/api/bookings/horse-issues?*', route => route.fulfill({ json: [issue, later] }))
+  await page.goto('/horses')
+  await page.getByRole('button', { name: 'Валдай', exact: true }).click()
+  const card = page.getByRole('dialog', { name: 'Карточка лошади' })
+  const during = card.getByRole('listitem').filter({ hasText: 'Анна' })
+  const after = card.getByRole('listitem').filter({ hasText: 'Мария' })
+  await expect(during.getByRole('button', { name: 'Сменить лошадь', exact: true })).toBeVisible()
+  await expect(after.getByText('Карантин закончится к началу занятия')).toBeVisible()
+  await expect(after.getByRole('button', { name: 'Сменить лошадь', exact: true })).toHaveCount(0)
+})
+
 test('trainer redirects to the shared board without desktop replacement actions', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('horsecrm.role', 'TRAINER'))
   await page.goto('/schedule')

@@ -1,8 +1,10 @@
 require('reflect-metadata');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { PrismaClient } = require('@prisma/client');
 const { BookingsService } = require('../dist/bookings/bookings.service');
 const { BookingValidationError } = require('../dist/bookings/booking-validation.error');
+const { QuarantineExpirationService } = require('../dist/horses/quarantine-expiration.service');
 const actor = { id: 'admin', email: 'admin@test.local', role: 'ADMIN' };
 
 function harness({ group = false, status = 'scheduled' } = {}) {
@@ -49,13 +51,14 @@ test('preview and replacement reject terminal bookings', async () => {
 });
 test('problem feed filters future scheduled records of both sources, includes unavailable status and paginates', async () => {
   let where;
-  const service = new BookingsService({ booking: {
+  const tx = { horse: { findMany: async () => [] }, booking: {
     count: async args => { where = args.where; return 11; },
     findMany: async args => {
       assert.equal(args.skip, 10); assert.equal(args.take, 10);
       return [{ id: 'b1', horseId: 'h1', horse: { name: 'Horse' }, client: { id: 'c1' }, startTime: 'old', endTime: 'old', lesson: { startTime: 'future', endTime: 'end' } }];
     },
-  }, $transaction: async queries => Promise.all(queries) }, {});
+  } };
+  const service = new BookingsService({ $transaction: async fn => fn(tx) }, {});
   const result = await service.horseIssues({ _start: 10, _end: 20 });
   assert.equal(result.total, 11); assert.equal(result.data[0].startTime, 'future');
   assert.deepEqual(where.horse.OR, [{ status: { not: 'active' } }, { isUnavailable: true }]);
@@ -63,4 +66,55 @@ test('problem feed filters future scheduled records of both sources, includes un
   assert.ok(where.OR[0].startTime.gt instanceof Date);
   await service.horseIssues({ horseId: 'h1', _start: 10, _end: 20 });
   assert.equal(where.horseId, 'h1'); assert.equal(where.horse, undefined);
+});
+
+test('PostgreSQL only flags lessons starting during quarantine and keeps them all in the horse card', { skip: process.env.RUN_TRIAD_TESTS !== '1' }, async () => {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname));
+  assert.ok(url.pathname.startsWith('/horse_os_triad_check_') || /^horse_quarantine_check_[a-f0-9]{32}$/.test(url.searchParams.get('schema')));
+  const prisma = new PrismaClient();
+  const cutoff = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const before = new Date(+cutoff - 60 * 60 * 1000);
+  const after = new Date(+cutoff + 60 * 60 * 1000);
+  const quarantine = { status: 'quarantine', healthStatus: 'QUARANTINE', isUnavailable: true };
+  try {
+    const [dated, indefinite, sick, client, service] = await prisma.$transaction([
+      prisma.horse.create({ data: { name: 'Dated quarantine QA', ...quarantine, quarantineUntil: cutoff } }),
+      prisma.horse.create({ data: { name: 'Indefinite quarantine QA', ...quarantine } }),
+      prisma.horse.create({ data: { name: 'Treatment QA', healthStatus: 'TREATMENT', status: 'sick', isUnavailable: true } }),
+      prisma.client.create({ data: { name: 'Quarantine QA' } }),
+      prisma.service.create({ data: { name: 'Quarantine QA', title: 'Quarantine QA', durationMinutes: 60, price: 1000 } }),
+    ]);
+    const lesson = await prisma.lesson.create({ data: { serviceId: service.id, startTime: after, endTime: new Date(+after + 3600000) } });
+    const groupBefore = await prisma.lesson.create({ data: { serviceId: service.id, startTime: before, endTime: cutoff } });
+    const book = (horseId, startTime, lessonId) => prisma.booking.create({ data: { horseId, clientId: client.id,
+      lessonId, startTime, endTime: new Date(+startTime + 3600000) } });
+    try {
+      const [overlap, boundary, linkedAfter, linkedBefore, withoutDeadline, treatment] = await prisma.$transaction([
+        book(dated.id, before), book(dated.id, cutoff), book(dated.id, before, lesson.id), book(dated.id, after, groupBefore.id),
+        book(indefinite.id, after), book(sick.id, after),
+      ]);
+      const bookings = new BookingsService(prisma, {});
+      const result = await bookings.horseIssues({});
+      const ids = result.data.filter(row => [dated.id, indefinite.id, sick.id].includes(row.horseId)).map(row => row.id);
+      assert.deepEqual(new Set(ids), new Set([overlap.id, linkedBefore.id, withoutDeadline.id, treatment.id]));
+      assert.equal(result.total, 4);
+      assert.equal((await bookings.horseIssues({ _start: 2, _end: 4 })).data.length, 2);
+      const card = await bookings.horseIssues({ horseId: dated.id });
+      assert.equal(card.total, 4);
+      assert.deepEqual(new Set(card.data.filter(row => row.quarantineEndsBeforeStart).map(row => row.id)), new Set([boundary.id, linkedAfter.id]));
+      await new QuarantineExpirationService(prisma).releaseExpired(cutoff);
+      const released = await prisma.horse.findUniqueOrThrow({ where: { id: dated.id } });
+      assert.deepEqual([released.healthStatus, released.status, released.isUnavailable, released.quarantineUntil], ['HEALTHY', 'active', false, null]);
+      assert.equal((await prisma.horse.findUniqueOrThrow({ where: { id: indefinite.id } })).healthStatus, 'QUARANTINE');
+    } finally {
+      await prisma.$transaction([
+        prisma.booking.deleteMany({ where: { clientId: client.id } }), prisma.lesson.deleteMany({ where: { serviceId: service.id } }),
+        prisma.service.delete({ where: { id: service.id } }), prisma.client.delete({ where: { id: client.id } }),
+        prisma.horse.deleteMany({ where: { id: { in: [dated.id, indefinite.id, sick.id] } } }),
+      ]);
+    }
+  } finally {
+    await prisma.$disconnect();
+  }
 });

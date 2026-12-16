@@ -14,7 +14,7 @@ export function HorseStatusEditor({ horse, cardAction = false }: { horse: Horse;
   return <><Button icon={cardAction ? <SwapOutlined aria-hidden /> : undefined} size={cardAction ? 'middle' : 'small'} onClick={() => { form.setFieldsValue({ status: horse.status || (horse.isUnavailable ? 'rest' : 'active') }); setOpen(true) }}>{cardAction ? 'Сменить статус' : 'Изменить статус лошади'}</Button>
     {open && <StableEntryModal title={`Статус: ${horse.name}`} form={form} submitLabel="Сохранить статус" onClose={() => setOpen(false)} onSaved={() => setOpen(false)}
       save={async values => { await httpClient.patch(`${API_URL}/horses/${horse.id}`, values); window.dispatchEvent(new Event('horse-status-changed')) }}>
-      <Typography.Paragraph>Отдых, болезнь и карантин запрещают новые бронирования. После сохранения замените лошадь в предстоящих занятиях в её карточке — время занятия и оплаты сохранятся.</Typography.Paragraph>
+      <Typography.Paragraph>Отдых, болезнь и карантин блокируют новые бронирования. Дату окончания карантина можно указать в ветеринарном разделе.</Typography.Paragraph>
       <Form.Item name="status" label="Статус лошади" rules={[{ required: true }]}><Select options={Object.entries(horseStatuses).map(([value, label]) => ({ value, label }))} /></Form.Item>
       {status && status !== 'active' && <HorseIssues horseId={horse.id} readOnly />}
     </StableEntryModal>}

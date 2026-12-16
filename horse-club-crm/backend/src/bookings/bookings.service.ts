@@ -33,21 +33,41 @@ export class BookingsService {
   async horseIssues(query: HorseIssuesQueryDto) {
     const paging = parseRefineQuery(query, ['startTime', 'id'], 'startTime');
     const now = new Date();
-    const where: Prisma.BookingWhereInput = {
-      ...(query.horseId ? { horseId: query.horseId } : { horse: { OR: [{ status: { not: 'active' } }, { isUnavailable: true }] } }),
-      OR: [
-        { lessonId: null, status: 'scheduled', startTime: { gt: now } },
-        { lesson: { status: 'SCHEDULED', startTime: { gt: now } } },
-      ],
-    };
-    const [total, bookings] = await this.prisma.$transaction([
-      this.prisma.booking.count({ where }),
-      this.prisma.booking.findMany({ where, skip: paging.skip, take: paging.take, orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
-        include: { horse: true, client: { select: { id: true, name: true, firstName: true, lastName: true } },
-          lesson: { select: { startTime: true, endTime: true, trainerId: true } } } }),
-    ]);
-    return { total, data: bookings.map(b => ({ id: b.id, horseId: b.horseId, horseName: b.horse?.name, trainerId: b.lesson?.trainerId ?? b.trainerId,
-      client: b.client, startTime: b.lesson?.startTime ?? b.startTime, endTime: b.lesson?.endTime ?? b.endTime })) };
+    const quarantine = { status: 'quarantine', healthStatus: 'QUARANTINE' } as const;
+    return this.prisma.$transaction(async tx => {
+      const quarantines = query.horseId ? [] : await tx.horse.findMany({
+        where: { ...quarantine, quarantineUntil: { not: null } },
+        select: { id: true, quarantineUntil: true },
+      });
+      const where: Prisma.BookingWhereInput = {
+        ...(query.horseId ? { horseId: query.horseId } : {
+          horse: { OR: [{ status: { not: 'active' } }, { isUnavailable: true }] },
+          NOT: quarantines.map(({ id, quarantineUntil }) => ({
+            horseId: id,
+            OR: [
+              { lessonId: null, startTime: { gte: quarantineUntil! } },
+              { lessonId: { not: null }, lesson: { startTime: { gte: quarantineUntil! } } },
+            ],
+          })),
+        }),
+        OR: [
+          { lessonId: null, status: 'scheduled', startTime: { gt: now } },
+          { lesson: { status: 'SCHEDULED', startTime: { gt: now } } },
+        ],
+      };
+      const total = await tx.booking.count({ where });
+      const bookings = await tx.booking.findMany({ where, skip: paging.skip, take: paging.take, orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+        include: { horse: { select: { name: true, status: true, healthStatus: true, quarantineUntil: true } },
+          client: { select: { id: true, name: true, firstName: true, lastName: true } },
+          lesson: { select: { startTime: true, endTime: true, trainerId: true } } } });
+      return { total, data: bookings.map(b => {
+        const startTime = b.lesson?.startTime ?? b.startTime;
+        const quarantineEndsBeforeStart = b.horse?.status === quarantine.status && b.horse.healthStatus === quarantine.healthStatus
+          && b.horse.quarantineUntil !== null && b.horse.quarantineUntil <= startTime;
+        return { id: b.id, horseId: b.horseId, horseName: b.horse?.name, trainerId: b.lesson?.trainerId ?? b.trainerId,
+          client: b.client, startTime, endTime: b.lesson?.endTime ?? b.endTime, quarantineEndsBeforeStart };
+      }) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   private async authorizeReplacement(tx: Prisma.TransactionClient, actor: AuthUser, trainerId: string | null) {

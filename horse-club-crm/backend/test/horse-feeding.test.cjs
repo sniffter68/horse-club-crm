@@ -10,6 +10,8 @@ test('horse physiology edits synchronize both API representations and reject con
   assert.deepEqual(data, { maxDailyMinutes: 90, maxDailyWorkloadMinutes: 90, minRestMinutes: 45, requiredRestMinutes: 45, isUnavailable: false, status: 'active', healthStatus: 'HEALTHY', quarantineUntil: null });
   await service.update('horse', { requiredRestMinutes: 60, status: 'sick' });
   assert.deepEqual(data, { requiredRestMinutes: 60, minRestMinutes: 60, status: 'sick', isUnavailable: true, healthStatus: 'TREATMENT', quarantineUntil: null });
+  await service.update('horse', { status: 'quarantine' });
+  assert.deepEqual(data, { status: 'quarantine', isUnavailable: true, healthStatus: 'QUARANTINE' });
   await assert.rejects(service.update('horse', { maxDailyMinutes: 90, maxDailyWorkloadMinutes: 120 }), error => error.getStatus() === 400);
 });
 

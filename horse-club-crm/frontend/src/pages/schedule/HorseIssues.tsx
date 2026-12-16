@@ -10,6 +10,7 @@ import { ReplaceHorseAction } from './ReplaceHorseAction'
 interface HorseIssue {
   id: string; horseId: string; horseName: string; trainerId?: string; startTime: string; endTime: string;
   client: Pick<Client, 'id' | 'name' | 'firstName' | 'lastName'>;
+  quarantineEndsBeforeStart?: boolean;
 }
 
 export function HorseIssues({ horseId, revision = 0, readOnly = false }: { horseId?: string; revision?: number; readOnly?: boolean }) {
@@ -56,12 +57,13 @@ export function HorseIssues({ horseId, revision = 0, readOnly = false }: { horse
   return <Alert type={horseId ? 'info' : 'warning'} showIcon
     message={horseId ? 'Предстоящие занятия с этой лошадью' : `Требуют замены лошади: ${total}`}
     description={<Space direction="vertical" style={{ width: '100%' }}>
-      <Typography.Text>{horseId ? 'При снятии лошади с занятий замените её в запланированных записях.' : 'Назначенная лошадь недоступна. Показаны будущие занятия за все даты.'}</Typography.Text>
+      {!horseId && <Typography.Text>Назначенные лошади недоступны на момент начала этих занятий.</Typography.Text>}
       <Button size="small" disabled={busy || loading} onClick={() => setRefresh(value => value + 1)}>{error ? 'Повторить' : 'Обновить список'}</Button>
       {loading ? <Spin aria-label="Загрузка предстоящих занятий" /> : error ? <Alert role="alert" type="error" message={error} /> : <>
         <List dataSource={rows} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Предстоящих занятий нет" /> }} renderItem={row => <List.Item key={row.id}>
           <Space wrap><span>{formatTime(row.startTime)} — {formatTime(row.endTime)}</span><strong>{clientName(row.client)}</strong><span>{row.horseName}</span>
-            {!readOnly && <ReplaceHorseAction bookingId={row.id} trainerId={row.trainerId} report={report} disabled={busy} onBusyChange={setBusy} onSaved={() => {}} />}
+            {row.quarantineEndsBeforeStart && <Typography.Text type="secondary">Карантин закончится к началу занятия</Typography.Text>}
+            {!readOnly && !row.quarantineEndsBeforeStart && <ReplaceHorseAction bookingId={row.id} trainerId={row.trainerId} report={report} disabled={busy} onBusyChange={setBusy} onSaved={() => {}} />}
           </Space>
         </List.Item>} />
         {total > 10 && <Pagination simple current={page} pageSize={10} total={total} showSizeChanger={false} disabled={busy} onChange={setPage} />}
