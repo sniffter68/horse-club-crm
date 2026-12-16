@@ -545,9 +545,9 @@ for (const day of ['today', 'yesterday', 'tomorrow']) test(`expense drawer valid
   await expect(calendar).not.toBeVisible()
   await expect(date).toHaveValue(day === 'yesterday' ? '19.10.2026' : '20.10.2026')
   await drawer.getByRole('spinbutton', { name: 'Сумма (руб.)', exact: true }).fill('1500')
-  await drawer.getByRole('combobox', { name: 'Статья / Категория', exact: true }).click()
+  await drawer.getByRole('combobox', { name: 'Шаблон расхода', exact: true }).click()
   await page.locator('.ant-select-dropdown:visible').getByText('Опилки', { exact: true }).click()
-  await drawer.getByRole('textbox', { name: 'На что потрачено', exact: true }).fill('Закупка опилок')
+  await drawer.getByRole('textbox', { name: 'Примечание', exact: true }).fill('Закупка опилок')
   // A date that became future after a clock correction must also fail on submit.
   if (day === 'tomorrow') await page.clock.setFixedTime(new Date('2026-10-18T21:05:00Z'))
   await drawer.getByRole('button', { name: 'Внести расход', exact: true }).click()

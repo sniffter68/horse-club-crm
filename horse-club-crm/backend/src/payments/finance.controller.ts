@@ -1,9 +1,10 @@
 import { MonthlyClosingService } from './monthly-closing.service';
 import { PeriodClosingService } from './period-closing.service';
 import { PeriodClosingDto } from './dto/period-closing.dto';
-import { ConfirmMonthlyClosingDto, MonthlyClosingDto } from './dto/monthly-closing.dto';
+import { ConfirmCashAdjustmentDto, MonthlyClosingDto, MonthlyExpenseDetailsDto, SaveMonthlyReconciliationDto } from './dto/monthly-closing.dto';
+import { MonthlyReconciliationService } from './monthly-reconciliation.service';
 import { ModuleAccessGuard, RequireModule } from '../auth/module-access.guard';
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -20,7 +21,8 @@ import { FinanceService } from './finance.service';
 @UseGuards(JwtAuthGuard, ModuleAccessGuard, RolesGuard)
 @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
 export class FinanceController {
-  constructor(private readonly service: FinanceService, private readonly monthlyClosing: MonthlyClosingService, private readonly periods: PeriodClosingService) {}
+  constructor(private readonly service: FinanceService, private readonly monthlyClosing: MonthlyClosingService, private readonly periods: PeriodClosingService,
+    private readonly reconciliation: MonthlyReconciliationService) {}
   @Get('closed-periods')
   @RequireModule('SCHEDULE')
   @Roles(...Object.values(Role))
@@ -28,17 +30,30 @@ export class FinanceController {
   @Get('closing-preview')
   periodPreview(@Query() dto: PeriodClosingDto) { return this.periods.preview(dto); }
   @Post('close-period')
-  closePeriod(@Body() dto: PeriodClosingDto, @Req() req: { user: { id: string; email: string } }) { return this.periods.close(dto, req.user); }
+  closePeriod(@Body() dto: PeriodClosingDto, @Req() req: { user: { id: string; email: string } }) {
+    if (dto.type === 'MONTH') throw new ConflictException('Для месяца используйте сверку остатков');
+    return this.periods.close(dto, req.user);
+  }
   @Get('monthly-closing/status')
   closingStatus(@Query() dto: MonthlyClosingDto) { return this.monthlyClosing.status(dto); }
   @Get('monthly-closing/preview')
   closingPreview(@Query() dto: MonthlyClosingDto) { return this.monthlyClosing.status(dto); }
-  @Post('monthly-closing/confirm')
-  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
-  confirmMonth(@Body() dto: ConfirmMonthlyClosingDto, @Req() req: { user: { id: string } }) { return this.monthlyClosing.close(dto, req.user.id); }
-  @Post('monthly-closing/close')
-  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
-  closeMonth(@Body() dto: ConfirmMonthlyClosingDto, @Req() req: { user: { id: string } }) { return this.monthlyClosing.close(dto, req.user.id); }
+  @Post(['monthly-closing/confirm', 'monthly-closing/close'])
+  closeMonth() { throw new ConflictException('Для месяца используйте сверку остатков'); }
+  @Get('monthly-reconciliation')
+  monthlyReconciliation(@Query() dto: MonthlyClosingDto) { return this.reconciliation.report(dto); }
+  @Get('monthly-reconciliation/expenses')
+  monthlyExpenses(@Query() dto: MonthlyExpenseDetailsDto) { return this.reconciliation.expenseDetails(dto); }
+  @Post('monthly-reconciliation')
+  @Roles(Role.OWNER, Role.ADMIN)
+  saveMonthlyReconciliation(@Body() dto: SaveMonthlyReconciliationDto, @Req() req: { user: { id: string; email: string } }) {
+    return this.reconciliation.save(dto, req.user);
+  }
+  @Post('monthly-reconciliation/adjust')
+  @Roles(Role.OWNER)
+  adjustMonthlyBalance(@Body() dto: ConfirmCashAdjustmentDto, @Req() req: { user: { id: string; email: string } }) {
+    return this.reconciliation.adjust(dto, req.user);
+  }
   @Post('expenses')
   create(@Body() dto: CreateExpenseDto, @Req() req: { user: { id: string; role: Role } }) { return this.service.create(dto, req.user.id, req.user.role); }
   @Patch('expenses/:id')

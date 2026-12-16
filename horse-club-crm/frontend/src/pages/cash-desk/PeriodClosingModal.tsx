@@ -1,18 +1,16 @@
 import { channelLabel } from '../payments/methods'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Alert, App, Button, Card, DatePicker, Descriptions, Modal, Select, Space, Typography } from 'antd'
+import { Alert, App, Button, Card, DatePicker, Descriptions, Modal, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { DateTime } from 'luxon'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { usePermissions } from '../../modulePermissions'
-import { MonthlyRevenueTransfer, type CashboxClosingRow } from './MonthlyRevenueTransfer'
-import { CashReceiptsBreakdown, type CashReceiptRow } from './CashReceiptsBreakdown'
+import type { CashboxClosingRow } from './MonthlyRevenueTransfer'
 
 type Closing = { isClosed: boolean; closedAt?: string; closedById?: string; cashboxes: Array<{ cashbox: 'MAIN' | 'BOARDING'; opening: string; income: string; expense: string; closing: string; oneOff: string; memberships: string; other: string }>;
   cashChannels?: CashboxClosingRow[];
-  ledgerSnapshot?: { cashboxes?: CashboxClosingRow[]; receiptsByMethod?: CashReceiptRow[] };
-  recognizedRevenue?: string;
+  ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
   memberships: { recognizedRevenue: string; remainingMemberships?: number; remainingLessons: number; deferred: string }; warnings: string[]; pendingLessons: number; blockingReason?: string }
 type Preview = { key: string; data: Closing; error?: never } | { key: string; data?: never; error: string }
 const cashboxTitles = { MAIN: 'Касса клуба', BOARDING: 'Касса постоя' }
@@ -24,25 +22,19 @@ export function PeriodClosingButton() {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   if (!modules.canRead('CASHBOX')) return null
-  return <><Button ref={triggerRef} onClick={() => setOpen(true)}>Закрытие смены / месяца</Button><PeriodClosingModal open={open} onClose={() => setOpen(false)} afterClose={() => triggerRef.current?.focus()} /></>
+  return <><Button ref={triggerRef} onClick={() => setOpen(true)}>Закрытие кассового дня</Button><PeriodClosingModal open={open} onClose={() => setOpen(false)} afterClose={() => triggerRef.current?.focus()} /></>
 }
 
 export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolean; onClose: () => void; afterClose: () => void }) {
   const { canWrite } = usePermissions()
   const { modal, message } = App.useApp()
-  const [type, setType] = useState<'SHIFT' | 'MONTH'>('SHIFT')
-  const [dates, setDates] = useState(() => {
-    const now = DateTime.now().setZone('Europe/Moscow')
-    return { SHIFT: now.minus({ days: 1 }).toISODate()!, MONTH: now.minus({ months: 1 }).startOf('month').toISODate()! }
-  })
+  const [date, setDate] = useState(() => DateTime.now().setZone('Europe/Moscow').minus({ days: 1 }).toISODate()!)
   const [preview, setPreview] = useState<Preview>()
   const [busy, setBusy] = useState(false)
   const [revision, refresh] = useState(0)
   const lock = useRef(false)
   const statusId = useId()
-  const date = dates[type]
-  const period = type === 'MONTH' ? date.slice(0, 7) : date
-  const key = `${type}:${period}:${revision}`
+  const key = `${date}:${revision}`
   const current = preview?.key === key ? preview : undefined
   const data = current?.data
   const error = current?.error
@@ -57,11 +49,11 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
   useEffect(() => {
     if (!open) return
     const controller = new AbortController()
-    void httpClient.get<Closing>(`${API_URL}/finance/closing-preview`, { params: { type, ...(type === 'MONTH' ? { month: period } : { date: period }) }, signal: controller.signal })
+    void httpClient.get<Closing>(`${API_URL}/finance/closing-preview`, { params: { type: 'SHIFT', date }, signal: controller.signal })
       .then(response => { if (!controller.signal.aborted) setPreview({ key, data: response.data }) })
       .catch(cause => { if (!controller.signal.aborted) setPreview({ key, error: toHttpError(cause).message }) })
     return () => controller.abort()
-  }, [open, type, period, key])
+  }, [open, date, key])
   const channels = data?.cashChannels ?? data?.ledgerSnapshot?.cashboxes ?? []
   const dismiss = () => {
     setPreview(undefined)
@@ -69,7 +61,7 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
   }
   const close = () => {
     if (blockingReason || !data) return
-    const dialog = modal.confirm({ title: type === 'SHIFT' ? 'Закрыть выбранный день?' : 'Закрыть выбранный месяц?',
+    const dialog = modal.confirm({ title: 'Закрыть выбранный день?',
     content: 'Финансовые операции и начисления за этот период будут заблокированы для редактирования. Проверьте сверку обеих касс.',
     okText: 'Закрыть период', cancelText: 'Вернуться к сверке', autoFocusButton: 'cancel',
     onOk: async () => {
@@ -77,8 +69,8 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
       lock.current = true; setBusy(true)
       dialog.update({ cancelButtonProps: { disabled: true }, keyboard: false })
       try {
-        const response = await httpClient.post<Closing>(`${API_URL}/finance/close-period`, { type, ...(type === 'MONTH' ? { month: period } : { date: period }) })
-        setPreview({ key, data: response.data }); window.dispatchEvent(new Event('cash-desk-paid')); void message.success(`Период ${DateTime.fromISO(date).setLocale('ru').toFormat(type === 'MONTH' ? 'LLLL yyyy' : 'dd LLLL yyyy')} закрыт`)
+        const response = await httpClient.post<Closing>(`${API_URL}/finance/close-period`, { type: 'SHIFT', date })
+        setPreview({ key, data: response.data }); window.dispatchEvent(new Event('cash-desk-paid')); void message.success(`День ${DateTime.fromISO(date).setLocale('ru').toFormat('dd LLLL yyyy')} закрыт`)
       } catch (cause) {
         dialog.update({ content: <Alert role="alert" type="error" message={toHttpError(cause).message} />, okButtonProps: { disabled: true } })
         refresh(value => value + 1)
@@ -88,25 +80,19 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
     },
     })
   }
-  return <Modal open={open} afterClose={afterClose} title="Закрытие смены / месяца" className="period-closing-modal" width={860} onCancel={dismiss} closable={!busy} maskClosable={!busy} keyboard={!busy}
+  return <Modal open={open} afterClose={afterClose} title="Закрытие кассового дня" className="period-closing-modal" width={860} onCancel={dismiss} closable={!busy} maskClosable={!busy} keyboard={!busy}
     footer={<div className="period-closing-actions"><Button disabled={busy} onClick={dismiss}>Отмена</Button>
       {data?.isClosed && <Button onClick={() => {
         const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }))
-        const link = document.createElement('a'); link.href = url; link.download = `closing-${type}-${date}.json`; link.click(); URL.revokeObjectURL(url)
+        const link = document.createElement('a'); link.href = url; link.download = `closing-SHIFT-${date}.json`; link.click(); URL.revokeObjectURL(url)
       }}>Выгрузить отчёт</Button>}
       <Button type="primary" loading={busy} disabled={Boolean(blockingReason) || !data} aria-describedby={blockingReason ? statusId : undefined} onClick={close}>Подтвердить закрытие периода</Button></div>}>
     <div className="period-closing-controls">
-      <Space wrap><Select virtual={false} aria-label="Тип закрытия" value={type} disabled={busy} options={[{ value: 'SHIFT', label: 'Закрыть смену (день)' }, { value: 'MONTH', label: 'Закрыть месяц' }]} onChange={value => {
-        setType(value)
+      <DatePicker aria-label="День закрытия" locale={ruDatePicker} format="DD.MM.YYYY" allowClear={false} value={dayjs(date)} disabled={busy} onChange={value => {
+        if (!value || value.format('YYYY-MM-DD') === date) return
+        setDate(value.format('YYYY-MM-DD'))
         setPreview(undefined)
       }} />
-        <DatePicker aria-label="Период закрытия" picker={type === 'MONTH' ? 'month' : 'date'} locale={ruDatePicker} format={type === 'MONTH' ? 'MM.YYYY' : 'DD.MM.YYYY'} allowClear={false} value={dayjs(date)} disabled={busy} onChange={value => {
-          if (!value) return
-          const nextDate = type === 'MONTH' ? value.startOf('month').format('YYYY-MM-DD') : value.format('YYYY-MM-DD')
-          if (nextDate === date) return
-          setDates(previous => ({ ...previous, [type]: nextDate }))
-          setPreview(undefined)
-        }} /></Space>
       <Typography.Text type="secondary">Время Москвы. Смена закрывает выбранный календарный день для всех кассиров.</Typography.Text>
       {blockingReason && <Alert id={statusId} role={error ? 'alert' : 'status'}
         type={error ? 'error' : data?.isClosed ? 'success' : busy || loading ? 'info' : 'warning'}
@@ -139,12 +125,8 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
             key: row.method, label: channelLabel(row.method), children: row.closing === null ? '—' : money(row.closing),
           }))} />
         </Card>}
-        {open && type === 'MONTH' && <MonthlyRevenueTransfer period={period} snapshot={channels}
-          closed={data.isClosed} writable={canWrite('CASHBOX')} refresh={revision} />}
-        {type === 'MONTH' && <CashReceiptsBreakdown rows={data.ledgerSnapshot?.receiptsByMethod} />}
         <Card size="small" title="Переходящие абонементы"><Descriptions column={1} className="tabular-nums" items={[
-          { key: 'revenue', label: type === 'MONTH' ? 'Признанная выручка за месяц' : 'Признанная выручка по абонементам',
-            children: money(type === 'MONTH' ? data.recognizedRevenue : data.memberships?.recognizedRevenue) },
+          { key: 'revenue', label: 'Признанная выручка по абонементам', children: money(data.memberships?.recognizedRevenue) },
           ...(data.memberships?.remainingMemberships === undefined ? [] : [
             { key: 'memberships', label: 'Абонементы с остатком', children: data.memberships.remainingMemberships },
           ]),

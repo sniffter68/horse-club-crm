@@ -71,6 +71,7 @@ test('December owner transfer reduces the real boarding cash balance but leaves 
   const retained = new Prisma.Decimal(32500), transfer = new Prisma.Decimal(112000);
   const tx = {
     $queryRaw: async (sql, movements, ...dates) => {
+      if (sql.join('').includes('SUM(amount) AS adjustment')) return [];
       const query = sql.join('');
       assert.match(movements.sql, /e\."isEncashment"/);
       if (query.includes('GROUP BY cashbox, method')) {

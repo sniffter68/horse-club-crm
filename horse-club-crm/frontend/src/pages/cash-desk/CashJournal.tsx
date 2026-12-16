@@ -14,7 +14,7 @@ import { wasApiFailureNotified } from '../../apiFeedback'
 import { useFinancialPeriods } from '../../financialPeriods'
 
 interface JournalRow {
-  id: string; isPriorPeriodExpense?: boolean; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: string; amount: string; method: string; acquiringFee?: string; netAmount?: string
+  id: string; isPriorPeriodExpense?: boolean; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT' | 'ADJUSTMENT'; at: string; amount: string; method: string; acquiringFee?: string; netAmount?: string
   clientName: string | null; description: string | null; cashier: string | null
 }
 
@@ -88,7 +88,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
         <Select aria-label="Основание операции" value={source} onChange={value => update('source', value)} options={[{ value: '', label: 'Все основания' }, { value: 'MEMBERSHIP', label: 'Продажи абонементов' }]} />
         <LiveSearch value={draft} onChange={setDraft} onSearch={value => { if (value !== search) update('search', value) }} aria-label="Поиск по клиенту или комментарию" placeholder="Клиент или комментарий" />
         <Select aria-label="Способ оплаты журнала" value={paymentMethod} onChange={value => update('method', value)} options={[{ value: '', label: 'Все каналы' }, ...channelOptions]} />
-        <Select aria-label="Тип операции" value={operationType} onChange={value => update('operation', value)} options={[{ value: '', label: 'Все операции' }, { value: 'INCOME', label: 'Приход' }, { value: 'EXPENSE', label: 'Расход' }, { value: 'ENCASHMENT', label: 'Передача владельцу' }]} />
+        <Select aria-label="Тип операции" value={operationType} onChange={value => update('operation', value)} options={[{ value: '', label: 'Все операции' }, { value: 'INCOME', label: 'Приход' }, { value: 'EXPENSE', label: 'Расход' }, { value: 'ENCASHMENT', label: 'Выдача владельцу' }, { value: 'ADJUSTMENT', label: 'Корректировка' }]} />
         <JournalShiftFilter value={selectedShift || ''} disabled={Boolean(shiftId)} refresh={refresh} onChange={value => update('journalShift', value)} />
       </div>
       {invalidShift && <Alert type="warning" message="Некорректная смена" action={<Button onClick={() => update('journalShift', '')}>Сбросить смену</Button>} />}
@@ -97,13 +97,13 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
         locale={{ emptyText: error ? 'Журнал недоступен' : search || paymentMethod || operationType ? 'По выбранным фильтрам операций нет' : 'За выбранный период операций нет' }}
         pagination={{ current: page, pageSize: 20, total: error ? 0 : result?.total ?? 0, showSizeChanger: false, onChange: value => update('page', String(value)), showTotal: total => `Всего: ${total}` }} columns={[
           { key: 'at', title: 'Время', render: (_, row) => cashTime(row.at) },
-          { key: 'kind', title: 'Операция', render: (_, row) => <Tag color={row.kind === 'INCOME' ? 'success' : row.kind === 'ENCASHMENT' ? 'processing' : 'error'}>
-            {row.kind === 'INCOME' ? '+ Приход' : row.kind === 'ENCASHMENT' ? 'Передача владельцу' : row.isPriorPeriodExpense ? 'Расход закрытого периода' : '− Расход'}
+          { key: 'kind', title: 'Операция', render: (_, row) => <Tag color={row.kind === 'INCOME' ? 'success' : ['ENCASHMENT', 'ADJUSTMENT'].includes(row.kind) ? 'processing' : 'error'}>
+            {row.kind === 'ADJUSTMENT' ? 'Корректировка' : row.kind === 'INCOME' ? '+ Приход' : row.kind === 'ENCASHMENT' ? 'Выдача владельцу' : row.isPriorPeriodExpense ? 'Расход закрытого периода' : '− Расход'}
           </Tag> },
           { key: 'client', title: 'Клиент', render: (_, row) => row.clientName || '—' },
           { key: 'description', title: 'Комментарий / основание', dataIndex: 'description' },
           { key: 'amount', title: 'Сумма', render: (_, row) => <div className="tabular-nums">
-            <span className="whitespace-nowrap">{row.kind === 'INCOME' ? '+' : '−'}{currency(row.amount)}</span>
+            <span className="whitespace-nowrap">{row.kind === 'ADJUSTMENT' ? currency(row.amount) : `${row.kind === 'INCOME' ? '+' : '−'}${currency(row.amount)}`}</span>
             {Number(row.acquiringFee) > 0 && <div><small>Комиссия {currency(row.acquiringFee)} · на р/с {currency(row.netAmount)}</small></div>}
           </div> },
           { key: 'method', title: 'Способ оплаты', render: (_, row) => {

@@ -1,6 +1,6 @@
-import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsNumber, IsOptional, IsUUID, Matches, Max, Min } from 'class-validator';
-import { TrainerPayoutType } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsIn, IsNumber, IsOptional, IsUUID, Matches, Max, Min, ValidateNested } from 'class-validator';
+import { ExpensePaymentMethod, TrainerPayoutType } from '@prisma/client';
 
 export class ReconcileTrainerStatementsDto {
   @IsArray() @ArrayNotEmpty() @ArrayMaxSize(100) @ArrayUnique() @IsUUID(undefined, { each: true })
@@ -44,4 +44,27 @@ export class ManualTrainerAdvanceDto extends TrainerStatementQueryDto {
 
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(10000000)
   amount!: number;
+}
+
+class SalaryFundingDto {
+  @IsIn(['MAIN', 'BOARDING'])
+  cashboxType!: 'MAIN' | 'BOARDING';
+
+  @IsEnum(ExpensePaymentMethod)
+  paymentMethod!: ExpensePaymentMethod;
+
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99)
+  amount!: number;
+}
+
+export class PayTrainerSalaryDto {
+  @IsUUID()
+  requestId!: string;
+
+  @Matches(/^[0-9a-f]{64}$/)
+  revision!: string;
+
+  @IsArray() @ArrayNotEmpty() @ArrayMaxSize(6)
+  @ValidateNested({ each: true }) @Type(() => SalaryFundingDto)
+  sources!: SalaryFundingDto[];
 }

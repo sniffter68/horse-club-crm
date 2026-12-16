@@ -6,7 +6,13 @@ const empty = ({ value }: { value: unknown }) => typeof value === 'string' && !v
 const trimmed = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 
 export class UpdateExpenseDto {
-  @IsBoolean() isPriorPeriodExpense!: boolean;
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() isPriorPeriodExpense?: boolean;
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsIn(['MAIN', 'BOARDING']) cashboxType?: 'MAIN' | 'BOARDING';
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99) amount?: number;
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsEnum(ExpensePaymentMethod) paymentMethod?: ExpensePaymentMethod;
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsEnum(ExpenseCategory) category?: ExpenseCategory;
+  @Transform(trimmed) @ValidateIf((_, value: unknown) => value !== undefined) @IsString() @MinLength(1) @MaxLength(500) description?: string;
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsDateString() date?: string;
 }
 
 export class CreateExpenseDto {

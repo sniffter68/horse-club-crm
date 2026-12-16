@@ -39,7 +39,8 @@ function payrollFixture(initialRate = 30, scheme = {}) {
     trainerPayout: {
       findFirst: async ({ where }) => where.month === row?.month && where.type === row?.type
         && +where.periodStart === +row?.periodStart && +where.periodEnd === +row?.periodEnd ? row : null,
-      findUnique: async ({ where }) => where.trainerId_type_periodStart_periodEnd && row?.type !== where.trainerId_type_periodStart_periodEnd.type ? undefined : row, findMany: async () => paid,
+      findUnique: async ({ where }) => where.trainerId_type_periodStart_periodEnd && row?.type !== where.trainerId_type_periodStart_periodEnd.type ? undefined : row,
+      findMany: async ({ where }) => where.status === 'APPROVED' ? [] : paid,
       upsert: async ({ create }) => row = { id: 'statement', status: 'DRAFT', trainer: { name: 'Тренер' }, staff: null, ...create },
       update: async ({ data }) => { row = { ...row, ...data }; if (row.status === 'PAID') paid = [row]; return row; },
     },

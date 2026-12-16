@@ -2,16 +2,21 @@ import { BadRequestException } from '@nestjs/common';
 import { acceptedPaymentMethods, paymentChannelSql, type CashChannel } from './payment-channels';
 import { Prisma } from '@prisma/client';
 import { DateTime } from 'luxon';
+import { cashAdjustments } from './cash-adjustments';
 
 const cashMovements = (archived: boolean) => Prisma.sql`
   SELECT CASE WHEN "boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END AS cashbox,
-    ${paymentChannelSql(Prisma.sql`method::text`)} AS method, COALESCE("paidAt", "createdAt") AS at, COALESCE("netAmount", amount) AS amount, false AS encashment, true AS incoming, false AS prior_period
+    ${paymentChannelSql(Prisma.sql`method::text`)} AS method, COALESCE("paidAt", "createdAt") AS at, COALESCE("netAmount", amount) AS amount,
+    false AS encashment, true AS incoming, false AS prior_period, CASE WHEN "operationType" = 'INCOME' THEN amount ELSE 0 END AS revenue
   FROM "Payment" WHERE status = 'PAID' AND "archivedAt" IS ${archived ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`}
   UNION ALL
   SELECT CASE WHEN p."boardingContractId" IS NOT NULL THEN 'BOARDING' ELSE e."cashboxType" END,
-    e."paymentMethod"::text, e.date, -e.amount, e."isEncashment", false, e."isPriorPeriodExpense"
+    e."paymentMethod"::text, e.date, -e.amount, e."isEncashment", false, e."isPriorPeriodExpense", 0
   FROM "Expense" e LEFT JOIN "Payment" p ON p.id = e."refundPaymentId"
-  WHERE e."archivedAt" IS ${archived ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`} AND e."cancelledAt" IS NULL`;
+  WHERE e."archivedAt" IS ${archived ? Prisma.sql`NOT NULL` : Prisma.sql`NULL`} AND e."cancelledAt" IS NULL
+  ${archived ? Prisma.empty : Prisma.sql`
+    UNION ALL SELECT cashbox, method, at, amount, false, amount > 0, false, 0
+    FROM (${cashAdjustments}) adjustments`}`;
 
 export const cashboxMovements = cashMovements(false);
 
@@ -46,18 +51,19 @@ export async function monthlyCashActivity(tx: Prisma.TransactionClient, asOf: Da
   const start = DateTime.fromJSDate(asOf, { zone: 'Europe/Moscow' }).startOf('month').toJSDate();
   const rows = await tx.$queryRaw<Array<{ cashbox: string; method: string; net: Prisma.Decimal | null; count: bigint;
     opening: Prisma.Decimal | null; transfers: Prisma.Decimal | null; priorExpenses: Prisma.Decimal | null;
-    income: Prisma.Decimal | null; expense: Prisma.Decimal | null; closing: Prisma.Decimal | null }>>`
+    income: Prisma.Decimal | null; expense: Prisma.Decimal | null; closing: Prisma.Decimal | null; revenue: Prisma.Decimal | null }>>`
     WITH movements AS (${cashboxMovements})
     SELECT cashbox, method, SUM(amount) FILTER (WHERE at >= ${start} AND NOT encashment AND NOT prior_period) AS net,
       COUNT(*) FILTER (WHERE at >= ${start} AND NOT encashment AND NOT prior_period) AS count,
       SUM(amount) FILTER (WHERE at < ${start}) AS opening,
       SUM(amount) FILTER (WHERE at >= ${start} AND incoming) AS income,
+      SUM(revenue) FILTER (WHERE at >= ${start}) AS revenue,
       SUM(-amount) FILTER (WHERE at >= ${start} AND NOT incoming) AS expense,
       SUM(amount) AS closing,
       SUM(-amount) FILTER (WHERE at >= ${start} AND encashment) AS transfers,
       SUM(-amount) FILTER (WHERE at >= ${start} AND prior_period) AS "priorExpenses"
     FROM movements WHERE at < ${asOf} GROUP BY cashbox, method`;
-  const sum = (selected: typeof rows, field: 'opening' | 'net' | 'transfers' | 'priorExpenses' | 'income' | 'expense' | 'closing') =>
+  const sum = (selected: typeof rows, field: 'opening' | 'net' | 'transfers' | 'priorExpenses' | 'income' | 'expense' | 'closing' | 'revenue') =>
     selected.reduce((total, row) => total.plus(row[field] ?? 0), new Prisma.Decimal(0)).toFixed(2);
   const box = (cashbox: string) => {
     const selected = rows.filter(row => row.cashbox === cashbox);
@@ -69,7 +75,14 @@ export async function monthlyCashActivity(tx: Prisma.TransactionClient, asOf: Da
     const selected = rows.filter(row => row.method === method);
     return { opening: sum(selected, 'opening'), net: sum(selected, 'net'), transfers: sum(selected, 'transfers'), priorExpenses: sum(selected, 'priorExpenses') };
   };
-  return { main: box('MAIN'), boarding: box('BOARDING'), cash: channel('CASH'), card: channel('CARD'), bank: channel('BANK_ACCOUNT') };
+  const balances = ['CASH', 'CARD', 'BANK_ACCOUNT', 'UNSPECIFIED'].map(method => {
+    const selected = rows.filter(row => row.method === method);
+    return { method, total: sum(selected, 'closing'),
+      main: sum(selected.filter(row => row.cashbox === 'MAIN'), 'closing'),
+      boarding: sum(selected.filter(row => row.cashbox === 'BOARDING'), 'closing') };
+  });
+  return { main: box('MAIN'), boarding: box('BOARDING'), cash: channel('CASH'), card: channel('CARD'), bank: channel('BANK_ACCOUNT'),
+    balances, revenue: { main: sum(rows.filter(row => row.cashbox === 'MAIN'), 'revenue'), boarding: sum(rows.filter(row => row.cashbox === 'BOARDING'), 'revenue') } };
 }
 
 export async function cashboxChannelBalance(tx: Prisma.TransactionClient, cashbox: string, method: CashChannel, asOf: Date) {

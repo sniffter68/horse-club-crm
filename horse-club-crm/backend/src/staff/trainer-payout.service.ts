@@ -1,15 +1,16 @@
 import { queueClubStaff, queueClubTrainer, readNotificationSettings } from '../settings/club-notifications';
-import { assertSalaryFunds } from '../payments/cashbox-balances';
-import { isAccrualPeriodClosed } from '../payments/payroll-period';
+import { assertSalaryFunds, cashboxChannelBalance } from '../payments/cashbox-balances';
+import { cashShiftAt } from '../payments/cash-shift-boundary';
+import { isAccrualPeriodClosed, wasSalaryRecordedInArchive } from '../payments/payroll-period';
 import { CLUB_TRAINER_PERCENT, lessonPay, type TrainerPay } from './trainer-pay';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role, type TrainerPayout } from '@prisma/client';
 import { DateTime } from 'luxon';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service';
 import { isSerializationFailure } from '../common/serialization-failure';
-import { GenerateTrainerStatementDto, ManualTrainerAdvanceDto, ReconcileTrainerStatementsDto, TrainerStatementQueryDto } from './trainer-payout.dto';
+import { GenerateTrainerStatementDto, ManualTrainerAdvanceDto, PayTrainerSalaryDto, ReconcileTrainerStatementsDto, TrainerStatementQueryDto } from './trainer-payout.dto';
 import { payrollRange } from './staff.service';
 
 const zone = 'Europe/Moscow';
@@ -17,8 +18,12 @@ const include = { trainer: { select: { id: true, name: true, fullName: true, com
 const statementResult = <T extends { status: TrainerPayout['status'] }>(row: T) => ({ ...row, isPaid: row.status === 'PAID' });
 const eligibleExpense = {
   operationType: 'EXPENSE', isEncashment: false, refundPaymentId: null, archivedAt: null, cancelledAt: null,
-  trainerPayouts: { none: {} }, payroll: { is: null },
+  trainerPayouts: { none: {} }, payroll: { is: null }, trainerSalaryAllocations: { none: {} },
 } satisfies Prisma.ExpenseWhereInput;
+const allocationAmounts = { select: { amount: true } } as const;
+const totalAllocated = (rows?: { amount: Prisma.Decimal }[]) =>
+  (rows ?? []).reduce((total, row) => total.plus(row.amount), new Prisma.Decimal(0));
+const salaryAction = 'TRAINER_SALARY_SETTLED';
 const completedLessons = ({ start, end }: ReturnType<typeof payrollRange>) =>
   ({ deletedAt: null, status: 'COMPLETED', startTime: { gte: start, lt: end } } satisfies Prisma.LessonWhereInput);
 
@@ -42,12 +47,13 @@ export function statementPeriod(dto: GenerateTrainerStatementDto) {
 @Injectable()
 export class TrainerPayoutService {
   constructor(private readonly prisma: PrismaService) {}
-  private async atomic<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  private async atomic<T>(work: (tx: Prisma.TransactionClient) => Promise<T>, retryUnique = false): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try { return await this.prisma.$transaction(work, { isolationLevel: 'Serializable', timeout: 20000 }); }
       catch (error) {
-        if (isSerializationFailure(error) && attempt < 4) continue;
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw new ConflictException('Ведомость уже существует. Обновите список');
+        const unique = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+        if ((isSerializationFailure(error) || retryUnique && unique) && attempt < 4) continue;
+        if (unique) throw new ConflictException('Ведомость уже существует. Обновите список');
         throw error;
       }
     }
@@ -55,10 +61,11 @@ export class TrainerPayoutService {
   async list(dto: TrainerStatementQueryDto) {
     const { periodEnd } = statementPeriod({ ...dto, type: 'FINAL_SALARY' });
     const [rows, accrualMonthClosed] = await Promise.all([
-      this.prisma.trainerPayout.findMany({ where: { month: dto.month }, include, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
+      this.prisma.trainerPayout.findMany({ where: { month: dto.month }, include: { ...include, salaryAllocations: allocationAmounts }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] }),
       isPayrollMonthClosed(this.prisma, periodEnd),
     ]);
-    return rows.map(row => ({ ...statementResult(row), accrualMonthClosed }));
+    return rows.map(({ salaryAllocations, ...row }) => ({ ...statementResult(row), accrualMonthClosed,
+      remainingAmount: row.status === 'PAID' ? '0.00' : new Prisma.Decimal(row.totalAmount).minus(totalAllocated(salaryAllocations)).toFixed(2) }));
   }
   private paidStatements(tx: Prisma.TransactionClient, trainerId: string, month: string) {
     return tx.trainerPayout.findMany({ where: {
@@ -127,9 +134,13 @@ export class TrainerPayoutService {
         const unresolved = await tx.trainerPayout.findFirst({ where: { trainerId: null, staff: { user: { trainerId: trainer.id } } } });
         if (unresolved) throw new ConflictException('Исторические ведомости требуют сверки привязки тренера');
         const key = { trainerId: trainer.id, type: dto.type, periodStart: range.periodStart, periodEnd: range.periodEnd };
-        const previous = await tx.trainerPayout.findUnique({ where: { trainerId_type_periodStart_periodEnd: key } });
-        if (previous && previous.status !== 'DRAFT') { rows.push(previous); continue; }
+        const previous = await tx.trainerPayout.findUnique({ where: { trainerId_type_periodStart_periodEnd: key },
+          include: { salaryAllocations: allocationAmounts } });
+        const allocated = totalAllocated(previous?.salaryAllocations);
+        const canRefresh = dto.type === 'FINAL_SALARY';
+        if (previous?.status === 'PAID' || previous?.status === 'APPROVED' && !canRefresh) { rows.push(previous); continue; }
         const amounts = await this.compute(tx, trainer.id, dto, trainer.commissionPercent, trainer);
+        if (amounts.totalAmount.lt(allocated)) throw new ConflictException('Уже выплаченная сумма превышает пересчитанные начисления');
         rows.push(await tx.trainerPayout.upsert({ where: { trainerId_type_periodStart_periodEnd: key }, create: { ...key, month: dto.month, ...amounts, createdById: actor.id }, update: { ...amounts, status: 'DRAFT' }, include }));
       }
       await this.audit(tx, 'TRAINER_STATEMENTS_GENERATED', actor, { month: dto.month, type: dto.type });
@@ -165,8 +176,16 @@ export class TrainerPayoutService {
       if (!row) throw new NotFoundException('Ведомость не найдена');
       if (row.status === 'PAID' || (!pay && row.status === 'APPROVED')) return statementResult(row);
       if (pay && row.status !== 'APPROVED') throw new ConflictException('Сначала утвердите ведомость');
+      if (pay && row.type === 'FINAL_SALARY' && row.trainerId) {
+        const older = await tx.trainerPayout.findMany({ where: { trainerId: row.trainerId, type: 'FINAL_SALARY',
+          status: 'APPROVED', periodStart: { lt: row.periodStart } }, select: { totalAmount: true, salaryAllocations: allocationAmounts } });
+        if (older.some(statement => statement.totalAmount.gt(totalAllocated(statement.salaryAllocations)))) {
+          throw new ConflictException('Сначала погасите предыдущие ведомости тренера');
+        }
+      }
       const monthClosed = await isPayrollMonthClosed(tx, row.periodEnd);
-      const frozen = monthClosed || pay && await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd);
+      const frozen = monthClosed || pay && (await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd)
+        || await wasSalaryRecordedInArchive(tx, 'unpaidTrainers', row));
       await this.assertAccruals(tx, row, frozen);
       if (!pay && monthClosed) await this.assertFrozenDraftLessons(tx, row);
       const paidAt = new Date();
@@ -184,6 +203,93 @@ export class TrainerPayoutService {
       else await queueClubStaff(tx, event, `statement:${id}`, row.staff?.userId, message);
       return statementResult(result);
     });
+  }
+
+  private async salaryDebts(tx: Prisma.TransactionClient, trainerId: string, through: string) {
+    const rows = await tx.trainerPayout.findMany({ where: { trainerId, type: 'FINAL_SALARY', status: 'APPROVED', month: { lte: through } },
+      include: { ...include, salaryAllocations: allocationAmounts }, orderBy: [{ periodStart: 'asc' }, { id: 'asc' }] });
+    const debts = rows.map(row => ({ row, remaining: row.totalAmount.minus(totalAllocated(row.salaryAllocations)) }))
+      .filter(debt => debt.remaining.gt(0));
+    const revision = createHash('sha256').update(JSON.stringify(debts.map(({ row, remaining }) =>
+      [row.id, row.updatedAt.toISOString(), remaining.toFixed(2)]))).digest('hex');
+    return { debts, revision };
+  }
+
+  salaryPreview(trainerId: string, actor: { role: Role }) {
+    this.requireOwner(actor);
+    return this.prisma.$transaction(async tx => {
+      const { debts, revision } = await this.salaryDebts(tx, trainerId, DateTime.now().setZone(zone).toFormat('yyyy-MM'));
+      return { revision, periods: debts.map(({ row, remaining }) => ({ month: row.month, amount: remaining.toFixed(2) })) };
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  paySalary(trainerId: string, dto: PayTrainerSalaryDto, actor: { id: string; email: string; role: Role }) {
+    this.requireOwner(actor);
+    const sourceKeys = new Set(dto.sources.map(source => `${source.cashboxType}:${source.paymentMethod}`));
+    if (sourceKeys.size !== dto.sources.length) throw new BadRequestException('Укажите каждый источник один раз');
+    const fingerprint = JSON.stringify([trainerId, dto.revision, dto.sources]);
+    return this.atomic(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(6842026)::text`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${trainerId}, 0))::text`;
+      const previous = await tx.cashAuditLog.findUnique({ where: { requestId: dto.requestId } });
+      if (previous) {
+        const details = previous.details as Prisma.JsonObject | null;
+        if (previous.action !== salaryAction || previous.actorId !== actor.id || details?.fingerprint !== fingerprint)
+          throw new ConflictException('Ключ операции уже использован для другой выплаты');
+        return details;
+      }
+      const paidAt = new Date();
+      const currentMonth = DateTime.fromJSDate(paidAt, { zone }).toFormat('yyyy-MM');
+      const { debts, revision } = await this.salaryDebts(tx, trainerId, currentMonth);
+      if (revision !== dto.revision) throw new ConflictException('Суммы к выплате изменились. Обновите ведомость');
+      const limit = debts.reduce((sum, debt) => sum.plus(debt.remaining), new Prisma.Decimal(0));
+      const payout = dto.sources.reduce((sum, source) => sum.plus(source.amount), new Prisma.Decimal(0));
+      if (payout.lte(0) || payout.gt(limit))
+        throw new BadRequestException(`Доступно к выплате по утверждённым ведомостям ${limit.toFixed(2)} ₽`);
+
+      let outstanding = payout;
+      const portions = [];
+      for (const debt of debts) {
+        if (outstanding.isZero()) break;
+        await this.assertAccruals(tx, debt.row, await isAccrualPeriodClosed(tx, debt.row.periodStart, debt.row.periodEnd)
+          || await wasSalaryRecordedInArchive(tx, 'unpaidTrainers', debt.row));
+        const amount = Prisma.Decimal.min(outstanding, debt.remaining);
+        portions.push({ ...debt, amount, toAssign: amount });
+        outstanding = outstanding.minus(amount);
+      }
+      for (const source of dto.sources) {
+        const balance = await cashboxChannelBalance(tx, source.cashboxType, source.paymentMethod, paidAt);
+        if (balance.lt(source.amount)) throw new BadRequestException(`Недостаточно средств в выбранном источнике. Остаток: ${balance.toFixed(2)} ₽`);
+      }
+      const shift = await cashShiftAt(tx, actor.id, paidAt);
+      const expenseIds = [];
+      const trainer = portions[0].row.trainer!;
+      for (const source of dto.sources) {
+        const expense = await tx.expense.create({ data: { ...source, category: 'SALARY', date: paidAt, createdById: actor.id, shiftId: shift?.id,
+          description: `Выплата зарплаты: ${trainer.name || trainer.fullName}` } });
+        expenseIds.push(expense.id);
+        let unassigned = new Prisma.Decimal(source.amount);
+        for (const portion of portions) {
+          if (unassigned.isZero()) break;
+          const amount = Prisma.Decimal.min(unassigned, portion.toAssign);
+          if (amount.isZero()) continue;
+          await tx.trainerSalaryAllocation.create({ data: { statementId: portion.row.id, expenseId: expense.id, amount } });
+          portion.toAssign = portion.toAssign.minus(amount);
+          unassigned = unassigned.minus(amount);
+        }
+      }
+      for (const { row, remaining, amount } of portions) {
+        if (remaining.equals(amount) && row.month < currentMonth) {
+          await tx.trainerPayout.update({ where: { id: row.id }, data: { status: 'PAID', paidAt } });
+          await queueClubTrainer(tx, await readNotificationSettings(tx), 'staffPayrollPaid', `statement:${row.id}`, trainerId,
+            `Зарплата за ${row.month} выплачена.`);
+        }
+      }
+      const details = { trainerId, fingerprint, total: payout.toFixed(2), expenseIds,
+        periods: portions.map(({ row, amount }) => ({ id: row.id, month: row.month, amount: amount.toFixed(2) })) };
+      await tx.cashAuditLog.create({ data: { requestId: dto.requestId, action: salaryAction, actorId: actor.id, actorName: actor.email, details } });
+      return details;
+    }, true);
   }
   private requireOwner(actor: { role: Role }) {
     if (actor.role !== Role.OWNER && actor.role !== Role.ADMIN) throw new ForbiddenException('Выплата зарплаты доступна владельцу или администратору');
@@ -220,7 +326,7 @@ export class TrainerPayoutService {
       const paidAt = expense?.date ?? now;
       const results = [];
       for (const row of rows) {
-        const frozen = await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd);
+        const frozen = await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd) || await wasSalaryRecordedInArchive(tx, 'unpaidTrainers', row);
         await this.assertAccruals(tx, row, frozen);
         results.push(await tx.trainerPayout.update({ where: { id: row.id },
           data: { status: 'PAID', isReconciled: true, paidAt, expenseId }, include }));

@@ -1,11 +1,10 @@
 import { isAdministrativeRole } from '../../administrativeRole'
-import { PeriodClosingButton } from '../cash-desk/PeriodClosingModal'
-import { MonthlyClosingPanel } from './MonthlyClosingPanel'
+import { MonthlyReconciliation } from './MonthlyReconciliation'
 import { usePermissions as useModules } from '../../modulePermissions'
 import { useEffect, useRef, useState } from 'react'
 import { usePermissions } from '@refinedev/core'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, App, Button, Card, DatePicker, Form, InputNumber, Modal, Result, Segmented, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, App, Button, Card, DatePicker, Drawer, Form, InputNumber, Modal, Result, Segmented, Space, Spin, Tag, Typography } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import 'dayjs/locale/ru'
@@ -13,9 +12,8 @@ import { DateTime } from 'luxon'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { CashMetrics } from './CashMetrics'
-import { BankBalanceDetails } from './BankBalanceDetails'
+import { CashOverview } from './CashOverview'
 import { CashJournal } from './CashJournal'
-import { CashDeskButton } from './CashDeskPaymentModal'
 import { cashTime, currency, periodRange, type CashShift, type CashSummary } from './shared'
 import { ExpenseHistory, ExpenseModal } from './expenses'
 import { CashManagement } from './CashManagement'
@@ -33,6 +31,7 @@ function CashDeskBook() {
   const writable = canWrite('CASHBOX')
   const { data: role } = usePermissions({})
   const [expenseOpen, setExpenseOpen] = useState(false)
+  const [reconciliationOpen, setReconciliationOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   const period = params.get('period') || 'today'
   const dateBasis = params.get('dateBasis') === 'payment' ? 'payment' : 'service'
@@ -104,46 +103,17 @@ function CashDeskBook() {
   } })
   return <Space className="cash-desk-page gap-6" direction="vertical" size="large" style={{ width: '100%' }}>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
-    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><div><Typography.Title level={2}>Касса</Typography.Title><Typography.Text type="secondary">Кассовая книга · время Москвы</Typography.Text></div><Space wrap><PeriodClosingButton /><CashDeskButton /><Button type="primary" icon={<PlusOutlined aria-hidden />} disabled={!writable} onClick={() => setExpenseOpen(true)}>Внести расход</Button><Button icon={<ReloadOutlined aria-hidden />} onClick={() => setRefresh(value => value + 1)} loading={loading}>Обновить</Button>{isAdministrativeRole(role) && <CashManagement writable={writable} />}</Space></Space>
+    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><Typography.Title level={2}>Касса</Typography.Title><Space wrap>
+      {writable && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setExpenseOpen(true)}>Добавить расход</Button>}
+      <Button onClick={() => setReconciliationOpen(true)}>Сверка остатков</Button>
+      {isAdministrativeRole(role) && <CashManagement writable={writable} />}
+      <Button aria-label="Обновить" title="Обновить" icon={<ReloadOutlined aria-hidden />} loading={loading} onClick={() => setRefresh(value => value + 1)} />
+    </Space></Space>
+    <CashOverview loading={loading} summary={error ? undefined : summary} />
     <Card><Space wrap>
       <Tag>{shift ? `Смена открыта ${cashTime(shift.openedAt)}` : 'Нет открытой смены'}</Tag>
       {shift ? <><Typography.Text>Размен на начало: {currency(shift.startingCash)}</Typography.Text><Button disabled={!writable || shiftBusy} loading={shiftBusy} onClick={closeShift}>Закрыть смену</Button></> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); setOpening(true) }}>Открыть смену</Button>}
     </Space></Card>
-    <section className="cash-summary-section gap-6" aria-labelledby="cash-current-title">
-      <Space wrap><Typography.Title level={3} id="cash-current-title">Текущий баланс</Typography.Title><Tag>Текущий остаток</Tag></Space>
-      <CashMetrics loading={loading} unavailable={Boolean(error) || !summary} items={[
-        ['Остаток в кассе (наличные)', summary?.balanceCash],
-        ['Карта владельца', summary?.balanceCard, !error && summary?.monthlyActivity?.card && <BankBalanceDetails key="card-details" bank={summary.monthlyActivity.card} balance={summary.balanceCard}>
-          Карта владельца
-        </BankBalanceDetails>],
-        ['Расчётный счёт', summary?.balanceBankAccount, !error && summary?.monthlyActivity && <BankBalanceDetails key="bank-details" bank={summary.monthlyActivity.bank} balance={summary.balanceBankAccount}>
-          Расчётный счёт
-        </BankBalanceDetails>],
-        ['Итого по клубу', summary?.balanceTotal],
-      ]} />
-      {!error && Number(summary?.balanceUnspecified) > 0 && <Tag color="warning" className="cash-unknown-balance">В итого включены оплаты без способа: <span className="whitespace-nowrap">{currency(summary?.balanceUnspecified)}</span></Tag>}
-      {summary?.cashboxes && !error && <Space wrap className="cashbox-breakdown tabular-nums" aria-label="Разбивка остатков по кассам">
-        <span>Касса клуба <strong>{currency(summary.cashboxes.mainBalance)}</strong></span>
-        <span>Касса постоя <strong>{currency(summary.cashboxes.boardingBalance)}</strong></span>
-      </Space>}
-    </section>
-    {!error && summary?.monthlyActivity && <section className="cash-summary-section gap-6" aria-labelledby="cash-month-title">
-      <Typography.Title level={3} id="cash-month-title">Движение денег за текущий месяц</Typography.Title>
-      <Space wrap align="start" className="tabular-nums">
-        {([['Касса клуба', summary.monthlyActivity.main], ['Касса постоя', summary.monthlyActivity.boarding]] as const).map(([title, box]) =>
-          <Card key={title} size="small" title={title}>
-            <Space direction="vertical">
-              {box.opening === undefined ? <span>Чистый оборот <strong>{currency(box.net)}</strong></span> : <>
-                <span>Остаток на начало <strong>{currency(box.opening)}</strong></span>
-                <span>Приход <strong>{currency(box.income)}</strong></span>
-                <span>Расход <strong>{currency(box.expense)}</strong></span>
-                <span>Остаток на текущую дату <strong>{currency(box.closing)}</strong></span>
-              </>}
-            </Space>
-          </Card>
-        )}
-      </Space>
-    </section>}
     <section className="cash-summary-section gap-6" aria-labelledby="cash-turnover-title">
       <Typography.Title level={3} id="cash-turnover-title">Обороты за выбранный период</Typography.Title>
       <Segmented size="small" aria-label="Дата учёта поступлений" value={dateBasis} onChange={value => changeParams({ dateBasis: value, page: '1' })} options={[{ value: 'service', label: 'По дате услуги' }, { value: 'payment', label: 'По дате оплаты' }]} />
@@ -165,7 +135,9 @@ function CashDeskBook() {
     <CashJournal {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})}
       inactive={(period === 'shift' && !shift) || (period === 'custom' && (!from || !to))} refresh={refresh} />
     {!(period === 'shift' && !shift) && !(period === 'custom' && (!from || !to)) && <ExpenseHistory key={`${period}:${from}:${to}`} {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})} refresh={refresh} writable={writable} admin={writable && isAdministrativeRole(role)} />}
-    <MonthlyClosingPanel canClose={writable} refresh={refresh} />
+    <Drawer open={reconciliationOpen} destroyOnHidden onClose={() => setReconciliationOpen(false)} title="Сверка остатков" width={860}>
+      <MonthlyReconciliation writable={writable && isAdministrativeRole(role)} refresh={refresh} />
+    </Drawer>
     {expenseOpen && <ExpenseModal variant="drawer" onClose={() => setExpenseOpen(false)} />}
     <Modal open={opening} title="Открыть смену" onCancel={() => { if (!shiftBusy) setOpening(false) }} maskClosable={false} okText="Открыть смену" cancelText="Отмена" confirmLoading={shiftBusy} onOk={() => form.submit()}>
       {shiftError && <Alert type="error" message={shiftError} />}

@@ -1,7 +1,7 @@
 import { queueClubStaff } from '../settings/club-notifications';
 import { assertSalaryFunds } from '../payments/cashbox-balances';
 import { administrativeRoles, isAdministrativeRole } from '../auth/administrative-role';
-import { isAccrualPeriodClosed } from '../payments/payroll-period';
+import { isAccrualPeriodClosed, wasSalaryRecordedInArchive } from '../payments/payroll-period';
 import { lessonPay, type TrainerPay } from './trainer-pay';
 import { hash } from 'bcrypt';
 import { randomUUID } from 'node:crypto';
@@ -383,7 +383,7 @@ export class StaffService {
       }
       await this.unlocked(tx, row.staffId, row.periodStart, row.periodEnd);
       const from = row.periodStart.toISOString().slice(0, 10), to = row.periodEnd.toISOString().slice(0, 10);
-      const closed = await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd);
+      const closed = await isAccrualPeriodClosed(tx, row.periodStart, row.periodEnd) || await wasSalaryRecordedInArchive(tx, 'unpaidPayroll', row);
       const { amounts } = closed ? { amounts: row } : await this.compute(tx, row.staff, from, to, row.bonuses, row.penalties);
       if (!amounts.totalAmount.equals(dto.expectedTotal) || !row.totalAmount.equals(dto.expectedTotal)) throw new ConflictException('Начисления изменились. Обновите и сохраните расчет перед выплатой');
       if (amounts.totalAmount.lte(0)) throw new BadRequestException('Сумма выплаты должна быть положительной');

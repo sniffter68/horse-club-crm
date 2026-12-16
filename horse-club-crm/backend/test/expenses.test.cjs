@@ -13,6 +13,7 @@ const request = require('supertest');
 const { CreateExpenseDto, ExpenseQueryDto } = require('../dist/payments/dto/expense.dto');
 const { FinanceService, financeDate } = require('../dist/payments/finance.service');
 const { FinanceController } = require('../dist/payments/finance.controller');
+const { MonthlyReconciliationService } = require('../dist/payments/monthly-reconciliation.service');
 const { JwtAuthGuard } = require('../dist/auth/guards/jwt-auth.guard');
 const { RolesGuard } = require('../dist/auth/guards/roles.guard');
 const valid = { amount: 1500, paymentMethod: 'CASH', category: 'BEDDING', description: 'Закупка опилок' };
@@ -120,8 +121,9 @@ test('HTTP permissions: TRAINER gets 403, MANAGER creates/reads but cannot delet
   let role = 'TRAINER', receivedAuthor, closingAuthor;
   const userId = randomUUID(), id = randomUUID();
   const module = await Test.createTestingModule({ controllers: [FinanceController], providers: [RolesGuard, { provide: PeriodClosingService, useValue: {} }, { provide: MonthlyClosingService, useValue: {
-    status: async dto => ({ ...dto, isClosed: false }), close: async (dto, author) => { closingAuthor = author; return { ...dto, isClosed: true }; },
-  } }, { provide: FinanceService, useValue: {
+    status: async dto => ({ ...dto, isClosed: false }),
+  } }, { provide: MonthlyReconciliationService, useValue: { save: async (dto, author) => { closingAuthor = author.id; return dto; } } },
+  { provide: FinanceService, useValue: {
     create: async (dto, author) => { receivedAuthor = author; return { id, ...dto }; }, list: async () => ({ data: [], total: 0 }), summary: async () => ({}), cancel: async () => ({ id }),
   } }] }).overrideGuard(require('../dist/auth/module-access.guard').ModuleAccessGuard).useValue({ canActivate: () => true })
     .overrideGuard(JwtAuthGuard).useValue({ canActivate: context => { context.switchToHttp().getRequest().user = { id: userId, role }; return true; } }).compile();
@@ -144,16 +146,18 @@ test('HTTP permissions: TRAINER gets 403, MANAGER creates/reads but cannot delet
     await request(server).delete(`/api/finance/expenses/${id}`).expect(403);
     const preview = await request(server).get('/api/finance/monthly-closing/status?year=2026&month=9').expect(200);
     assert.equal(preview.body.month, 9);
-    await request(server).post('/api/finance/monthly-closing/close').send({ year: 2026, month: 9 }).expect(201);
-    assert.equal(closingAuthor, userId);
+    await request(server).post('/api/finance/monthly-closing/close').send({ year: 2026, month: 9 }).expect(409);
     await request(server).get('/api/finance/monthly-closing/preview?year=2026&month=10').expect(200);
-    await request(server).post('/api/finance/monthly-closing/confirm').send({ year: 2026, month: 10 }).expect(201);
+    await request(server).post('/api/finance/monthly-closing/confirm').send({ year: 2026, month: 10 }).expect(409);
+    const balances = ['MAIN', 'BOARDING'].flatMap(cashbox => ['CASH', 'CARD', 'BANK_ACCOUNT'].map(method => ({ cashbox, method, actual: 0 })));
+    const reconciliation = { year: 2026, month: 9, requestId: randomUUID(), balances };
+    await request(server).post('/api/finance/monthly-reconciliation').send(reconciliation).expect(403);
     for (role of ['ADMIN', 'OWNER']) await request(server).delete(`/api/finance/expenses/${id}`).expect(200);
-    await request(server).post('/api/finance/monthly-closing/close').send({ year: 2026, month: 9 }).expect(201);
+    await request(server).post('/api/finance/monthly-reconciliation').send(reconciliation).expect(201);
     assert.equal(closingAuthor, userId);
     await request(server).get('/api/finance/monthly-closing/preview?year=2026&month=10').expect(200);
-    await request(server).post('/api/finance/monthly-closing/confirm').send({ year: 2026, month: 10 }).expect(201);
+    await request(server).post('/api/finance/monthly-closing/confirm').send({ year: 2026, month: 10 }).expect(409);
     await request(server).get('/api/finance/monthly-closing/status?year=2026&month=13').expect(400);
-    await request(server).post('/api/finance/monthly-closing/close').send({ year: 2026, month: 9, closedById: randomUUID() }).expect(400);
+    await request(server).post('/api/finance/monthly-reconciliation').send({ ...reconciliation, closedById: randomUUID() }).expect(400);
   } finally { await app.close(); }
 });

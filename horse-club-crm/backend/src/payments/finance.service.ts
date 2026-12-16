@@ -11,9 +11,10 @@ import { randomUUID } from 'node:crypto';
 import { rethrowFinancialPeriod } from './financial-period-error';
 import { cashShiftAt } from './cash-shift-boundary';
 import { aggregatePaymentMethods } from './cash-desk.math';
-import { cashboxBalances, monthlyCashActivity } from './cashbox-balances';
+import { cashboxBalances, cashboxChannelBalance, monthlyCashActivity } from './cashbox-balances';
 import { paymentTurnover } from './payment-turnover';
 import { boardingCashBalances } from './boarding-cash-balances';
+import { cashAdjustments } from './cash-adjustments';
 
 // Date-only values are Moscow business days; timestamps must carry an explicit offset.
 export function financeDate(value: string, endOfDay = false): Date {
@@ -38,14 +39,20 @@ export function expenseTotals(groups: Array<{ paymentMethod: string; _sum: { amo
 // Club-wide funds at the current instant. Period, cashier and shift filters
 // belong to turnover only; both dashboard and cash desk use this ledger snapshot.
 export async function currentCashBalance(tx: Prisma.TransactionClient, asOf = new Date()) {
-  const [incomeGroups, expenseGroups] = await Promise.all([
+  const [incomeGroups, expenseGroups, adjustments] = await Promise.all([
     tx.payment.groupBy({ by: ['method'], where: { archivedAt: null, status: 'PAID',
       OR: [{ paidAt: { lt: asOf } }, { paidAt: null, createdAt: { lt: asOf } }] }, _sum: { amount: true, acquiringFee: true }, _count: { _all: true } }),
     tx.expense.groupBy({ by: ['paymentMethod'], where: { archivedAt: null, cancelledAt: null, date: { lt: asOf } }, _sum: { amount: true } }),
+    tx.$queryRaw<Array<{ method: string; adjustment: Prisma.Decimal }>>`
+      SELECT method, SUM(amount) AS adjustment FROM (${cashAdjustments}) adjustments WHERE at < ${asOf} GROUP BY method`,
   ]);
   const income = aggregatePaymentMethods(incomeGroups), expenses = expenseTotals(expenseGroups);
-  return { balanceCash: income.totalCash.minus(expenses.cash), balanceCard: income.totalCard.minus(expenses.card),
-    balanceBankAccount: income.totalBankAccount.minus(expenses.bank), balanceUnspecified: income.totalUnspecified, balanceTotal: income.totalRevenue.minus(expenses.total) };
+  const adjustment = (method: string) => adjustments.find(row => row.method === method)?.adjustment ?? 0;
+  const cash = income.totalCash.minus(expenses.cash).plus(adjustment('CASH'));
+  const card = income.totalCard.minus(expenses.card).plus(adjustment('CARD'));
+  const bank = income.totalBankAccount.minus(expenses.bank).plus(adjustment('BANK_ACCOUNT'));
+  return { balanceCash: cash, balanceCard: card, balanceBankAccount: bank, balanceUnspecified: income.totalUnspecified,
+    balanceTotal: cash.plus(card).plus(bank).plus(income.totalUnspecified) };
 }
 
 @Injectable()
@@ -98,11 +105,44 @@ export class FinanceService {
         throw new ConflictException('Этот расход нельзя отредактировать');
       if (row.category === 'SALARY' && user.role !== Role.OWNER)
         throw new ForbiddenException('Редактирование зарплатного расхода доступно только владельцу');
-      if (row.isPriorPeriodExpense === dto.isPriorPeriodExpense) return row;
-      const updated = await tx.expense.update({ where: { id }, data: { isPriorPeriodExpense: dto.isPriorPeriodExpense } });
-      await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'EXPENSE_PRIOR_PERIOD_CHANGED',
-        actorId: user.id, actorName: user.email,
-        details: { expenseId: id, before: row.isPriorPeriodExpense, after: updated.isPriorPeriodExpense } } });
+      if (dto.category === 'SALARY' && row.category !== 'SALARY') throw new BadRequestException('Проводите зарплату через ведомость');
+      const { date: requestedDate, isPriorPeriodExpense, ...correction } = dto;
+      const correctedDate = requestedDate === undefined ? undefined : financeDate(requestedDate);
+      const updates = {
+        amount: correction.amount === undefined || row.amount.equals(correction.amount) ? undefined : correction.amount,
+        cashboxType: correction.cashboxType === row.cashboxType ? undefined : correction.cashboxType,
+        paymentMethod: correction.paymentMethod === row.paymentMethod ? undefined : correction.paymentMethod,
+        category: correction.category === row.category ? undefined : correction.category,
+        description: correction.description === row.description ? undefined : correction.description,
+        date: correctedDate && +correctedDate !== +row.date ? correctedDate : undefined,
+      };
+      const changed = Object.values(updates).some(value => value !== undefined);
+      if (!changed && (isPriorPeriodExpense === undefined || row.isPriorPeriodExpense === isPriorPeriodExpense)) return row;
+      let shiftId: string | null | undefined;
+      if (changed) {
+        if (row.category === 'SALARY' || await tx.payrollCalculation.findUnique({ where: { expenseId: id } })
+          || await tx.trainerPayout.findFirst({ where: { expenseId: id, status: 'PAID' } })) {
+          throw new ConflictException('Расход связан с выплатой зарплаты. Измените ведомость');
+        }
+        const now = new Date();
+        if (updates.date && updates.date > now) throw new BadRequestException('Дата расхода не может быть в будущем');
+        if (row.shiftId) await cashShiftAt(tx, row.createdById, row.date);
+        if (updates.date) shiftId = (await cashShiftAt(tx, row.createdById, updates.date))?.id ?? null;
+        const cashbox = updates.cashboxType ?? row.cashboxType;
+        const method = updates.paymentMethod ?? row.paymentMethod;
+        const amount = new Prisma.Decimal(updates.amount ?? row.amount);
+        const extra = cashbox === row.cashboxType && method === row.paymentMethod ? amount.minus(row.amount) : amount;
+        if (cashbox === 'BOARDING' && extra.gt(0) && (await cashboxChannelBalance(tx, cashbox, method, now)).lt(extra)) {
+          throw new BadRequestException('Недостаточно средств на выбранном счёте постоя');
+        }
+      }
+      const updated = await tx.expense.update({ where: { id }, data: changed ? { ...updates, isPriorPeriodExpense, shiftId } : { isPriorPeriodExpense } });
+      const snapshot = (expense: typeof row) => ({ amount: expense.amount.toFixed(2), date: expense.date.toISOString(),
+        category: expense.category, paymentMethod: expense.paymentMethod, cashboxType: expense.cashboxType,
+        description: expense.description, isPriorPeriodExpense: expense.isPriorPeriodExpense });
+      await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: changed ? 'EXPENSE_CORRECTED' : 'EXPENSE_PRIOR_PERIOD_CHANGED',
+        actorId: user.id, actorName: user.email, details: { expenseId: id,
+          before: changed ? snapshot(row) : row.isPriorPeriodExpense, after: changed ? snapshot(updated) : updated.isPriorPeriodExpense } } });
       return updated;
     });
   }
@@ -121,7 +161,7 @@ export class FinanceService {
   cancel(id: string, user: { id: string; role: Role }) {
     if (!isAdministrativeRole(user.role)) throw new ForbiddenException('Отмена расхода доступна только администратору');
     return this.atomic(async tx => {
-      const existing = await tx.expense.findUnique({ where: { id } });
+      const existing = await tx.expense.findUnique({ where: { id }, include: { trainerSalaryAllocations: { take: 1, select: { statementId: true } } } });
       if (!existing) throw new NotFoundException('Расход не найден');
       await tx.$queryRaw`SELECT assert_financial_period_open(${existing.date}::timestamptz)::text`;
       if (existing.operationType === 'REFUND' || existing.refundPaymentId) throw new ConflictException('Возврат по услуге нельзя отменить отдельно');
@@ -130,7 +170,7 @@ export class FinanceService {
       if (existing.shiftId && await tx.cashShift.findFirst({ where: { id: existing.shiftId, closedAt: { not: null } } })) {
         throw new ConflictException('Нельзя отменить расход закрытой смены');
       }
-      if (await tx.payrollCalculation.findUnique({ where: { expenseId: id } })
+      if (existing.trainerSalaryAllocations?.length || await tx.payrollCalculation.findUnique({ where: { expenseId: id } })
         || await tx.trainerPayout.findFirst({ where: { expenseId: id, status: 'PAID' } })) {
         throw new ConflictException('Расход связан с выплаченной ведомостью. Отмена зарплаты через кассу недоступна');
       }

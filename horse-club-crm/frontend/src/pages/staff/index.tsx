@@ -261,7 +261,7 @@ export function StaffPage() {
             {canPay && (!row.periodClosed || row.id) && <Button type="primary" title={financial.reason(today)} disabled={busy || financial.isClosed(today) || Number(row.totalAmount) <= 0} onClick={() => preparePayout(row)}>Выплатить</Button>}
           </Space> }] : []),
         ]} />}
-        {tab === 'payroll' && canViewTrainers && <div style={{ marginTop: 24 }}><TrainerStatements canPay={canPay} /></div>}
+        {tab === 'payroll' && canViewTrainers && <div style={{ marginTop: 24 }}><TrainerStatements canPay={canPay} canReconcile={canPay && role === 'OWNER'} /></div>}
         {tab === 'payroll' && canManage && <Card size="small" title="История ведомостей" style={{ marginTop: 20 }}>
           <ResponsiveTable<PayrollStatement> rowKey="id" dataSource={statements} pagination={{ pageSize: 10 }} locale={{ emptyText: 'Ведомостей пока нет' }} columns={[
             { title: 'Сотрудник', render: (_, row) => row.staff.fullName },

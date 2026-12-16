@@ -809,6 +809,7 @@ enum ExpenseCategory {
 }
 
 model Expense {
+  trainerSalaryAllocations TrainerSalaryAllocation[]
   cashboxType String @default("MAIN") @db.VarChar(16)
   @@index([cashboxType, date])
   trainerPayouts TrainerPayout[]
@@ -1352,6 +1353,7 @@ enum TrainerPayoutStatus {
 }
 
 model TrainerPayout {
+  salaryAllocations TrainerSalaryAllocation[]
   payScheme TrainerPayScheme @default(LEGACY)
   fixedPay Decimal @default(0) @db.Decimal(12, 2)
   commissionPercent Decimal @default(30) @db.Decimal(5, 2)
@@ -1384,6 +1386,17 @@ model TrainerPayout {
   @@index([expenseId])
   @@index([trainerId, month, status])
   @@index([staffId, month, status])
+}
+
+model TrainerSalaryAllocation {
+  statementId String @db.Uuid
+  statement TrainerPayout @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  expenseId String @db.Uuid
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  amount Decimal @db.Decimal(14, 2)
+
+  @@id([statementId, expenseId])
+  @@index([expenseId])
 }
 
 model FinancialPeriodClosing {

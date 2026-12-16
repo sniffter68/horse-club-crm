@@ -36,7 +36,7 @@ export class OperationalResetService {
         expenses: await tx.expense.findMany(),
         ledger: await tx.ledgerTransaction.findMany(),
         payroll: await tx.payrollCalculation.findMany(),
-        trainerPayouts: await tx.trainerPayout.findMany(),
+        trainerPayouts: await tx.trainerPayout.findMany({ include: { salaryAllocations: true } }),
         periodClosings: await tx.financialPeriodClosing.findMany(),
         monthlyClosings: await tx.monthlyFinancialClosing.findMany({ include: { openingBalance: true } }),
         revenue: await tx.revenueRecognition.findMany(),

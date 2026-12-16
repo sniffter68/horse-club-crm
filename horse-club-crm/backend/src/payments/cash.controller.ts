@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -7,7 +7,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ModuleAccessGuard, RequireModule } from '../auth/module-access.guard';
 import type { AuthUser } from '../auth/auth.types';
 import { CashManagementService } from './cash-management.service';
-import { ResetCashDto, TransferMonthlyRevenueDto, WithdrawCashDto } from './dto/cash-management.dto';
+import { ResetCashDto, WithdrawCashDto } from './dto/cash-management.dto';
 import { MonthlyClosingDto } from './dto/monthly-closing.dto';
 
 @ApiTags('Cash')
@@ -29,6 +29,11 @@ export class CashController {
     return this.service.withdraw(dto, req.user);
   }
 
+  @Get('withdraw')
+  withdrawalPreview(@Req() req: { user: AuthUser }) {
+    return this.service.withdrawalPreview(req.user);
+  }
+
   @Get('reconciliation')
   reconciliation(@Req() req: { user: AuthUser }) {
     return this.service.reconciliation(req.user);
@@ -42,7 +47,5 @@ export class CashController {
 
   @Post('monthly-transfer')
   @Roles(Role.ADMIN, Role.MANAGER)
-  transferMonthlyRevenue(@Body() dto: TransferMonthlyRevenueDto, @Req() req: { user: AuthUser }) {
-    return this.service.transferMonthlyRevenue(dto, req.user);
-  }
+  transferMonthlyRevenue() { throw new ConflictException('Используйте операцию «Выдача владельцу»'); }
 }

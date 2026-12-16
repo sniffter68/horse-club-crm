@@ -15,6 +15,7 @@ test('late cash expense lowers the real balance without reducing monthly net tur
   const posted = money(108000), income = money(150000);
   const tx = {
     $queryRaw: async (sql, movements) => {
+      if (sql.join?.('').includes('SUM(amount) AS adjustment')) return [];
       if (!movements) return [];
       assert.match(movements.sql, /-e\.amount, e\."isEncashment", false, e\."isPriorPeriodExpense"/);
       if (!sql.join('').includes('GROUP BY cashbox, method')) return [{ cashbox: 'MAIN', balance: income.minus(posted), count: 2n }];

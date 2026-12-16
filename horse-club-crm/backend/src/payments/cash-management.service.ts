@@ -10,13 +10,20 @@ import { isSerializationFailure } from '../common/serialization-failure';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResetCashDto, TransferMonthlyRevenueDto, WithdrawCashDto } from './dto/cash-management.dto';
 import { MonthlyClosingDto } from './dto/monthly-closing.dto';
-import { archivedCashboxBalances, cashboxChannelBalance } from './cashbox-balances';
+import { archivedCashboxBalances, cashboxBalances, cashboxChannelBalance } from './cashbox-balances';
+import { membershipReserve } from './membership-reserve';
 import { cashShiftAt } from './cash-shift-boundary';
 import { rethrowFinancialPeriod } from './financial-period-error';
 
 const zone = 'Europe/Moscow';
 const cashboxes = ['MAIN', 'BOARDING'] as const;
 const methods = cashChannels;
+
+async function withdrawalAmounts(tx: Prisma.TransactionClient, date: Date) {
+  const [cash, reserve] = await Promise.all([cashboxBalances(tx, date), membershipReserve(tx, date)]);
+  const balance = new Prisma.Decimal(cash.mainBalance).plus(cash.boardingBalance);
+  return { balance, reserve, available: Prisma.Decimal.max(0, balance.minus(reserve)) };
+}
 
 function monthlyTransferKey(closingId: string, cashbox: string, method: string) {
   // The expense request ID reserves one transfer per closing and channel.
@@ -92,6 +99,8 @@ export class CashManagementService {
       const date = new Date();
       const balance = await cashboxChannelBalance(tx, cashboxType, paymentMethod, date);
       if (balance.lt(dto.amount)) throw new BadRequestException('Недостаточно средств на выбранном счёте кассы');
+      const { available } = await withdrawalAmounts(tx, date);
+      if (available.lt(dto.amount)) throw new BadRequestException(`С учётом резерва по абонементам доступно ${available.toFixed(2)} ₽`);
       const shift = await cashShiftAt(tx, user.id, date);
       const expense = await tx.expense.create({ data: { requestId: dto.requestId, amount: dto.amount, paymentMethod, cashboxType, date,
         category: 'OTHER', isEncashment: true, description: 'Передача выручки владельцу', createdById: user.id, shiftId: shift?.id } });
@@ -99,6 +108,23 @@ export class CashManagementService {
         details: { expenseId: expense.id, cashboxType, paymentMethod, amount: new Prisma.Decimal(dto.amount).toFixed(2), balanceAfter: balance.minus(dto.amount).toFixed(2) } } });
       return expense;
     });
+  }
+
+  withdrawalPreview(user: AuthUser) {
+    this.authorize(user);
+    return this.prisma.$transaction(async tx => {
+      const [amounts, trainers, staff] = await Promise.all([
+        withdrawalAmounts(tx, new Date()),
+        tx.trainerPayout.findMany({ where: { status: 'APPROVED', type: 'FINAL_SALARY' },
+          select: { totalAmount: true, salaryAllocations: { select: { amount: true } } } }),
+        tx.payrollCalculation.aggregate({ where: { isPaid: false, staff: { user: { trainerId: null } } }, _sum: { totalAmount: true } }),
+      ]);
+      const salaries = trainers.reduce((total, row) => {
+        const paid = row.salaryAllocations.reduce((sum, allocation) => sum.plus(allocation.amount), new Prisma.Decimal(0));
+        return total.plus(Prisma.Decimal.max(0, row.totalAmount.minus(paid)));
+      }, new Prisma.Decimal(staff._sum.totalAmount ?? 0));
+      return { ...amounts, salaries };
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   private async monthlyTransferPlan(tx: Prisma.TransactionClient, { year, month }: MonthlyClosingDto, now: DateTime) {

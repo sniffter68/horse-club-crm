@@ -50,7 +50,7 @@ export class DemoService implements OnModuleInit {
       const snapshots: Record<string, Prisma.InputJsonValue> = {};
       for (const model of Prisma.dmmf.datamodel.models.filter(model =>
         ['Payment', 'Expense', 'LedgerTransaction', 'MembershipOp', 'Membership', 'CashShift', 'PayrollCalculation',
-          'TrainerPayout', 'RevenueRecognition', 'MonthlyFinancialClosing', 'OpeningBalance', 'FinancialPeriodClosing', 'Client'].includes(model.name))) {
+          'TrainerPayout', 'TrainerSalaryAllocation', 'RevenueRecognition', 'MonthlyFinancialClosing', 'OpeningBalance', 'FinancialPeriodClosing', 'Client'].includes(model.name))) {
         const table = Prisma.raw(`"${model.dbName ?? model.name}"`);
         const rows = await tx.$queryRaw<{ records: Prisma.JsonArray }[]>(Prisma.sql`SELECT COALESCE(jsonb_agg(t), '[]'::jsonb) AS records FROM ${table} t`);
         snapshots[model.name] = rows[0]?.records as Prisma.InputJsonArray ?? [];

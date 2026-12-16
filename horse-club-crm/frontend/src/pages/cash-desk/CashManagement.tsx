@@ -1,6 +1,6 @@
 import { channelLabel, channelOptions, type CashChannel } from '../payments/methods'
-import { useRef, useState } from 'react'
-import { Alert, App, Button, Form, InputNumber, Modal, Select, Space } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, App, Button, Descriptions, Form, InputNumber, Modal, Select, Space } from 'antd'
 import { useInvalidate } from '@refinedev/core'
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
@@ -10,11 +10,12 @@ import { cashTime, currency } from './shared'
 type Withdrawal = { amount: number; cashboxType: 'MAIN' | 'BOARDING'; paymentMethod: CashChannel }
 type ArchivedRow = { cashbox: string; method: string; balance: string; income: string; expense: string }
 type Reconciliation = { lastReset: { createdAt: string; actorName: string } | null; archived: ArchivedRow[] }
+type WithdrawalPreview = { balance: string; reserve: string; available: string; salaries?: string }
 
 export function CashManagement({ writable }: { writable: boolean }) {
   const [action, setAction] = useState<'reconcile' | 'withdraw'>()
   return <>
-    {writable && <Button onClick={() => setAction('withdraw')}>Инкассация / Снятие выручки</Button>}
+    {writable && <Button onClick={() => setAction('withdraw')}>Выдача владельцу</Button>}
     <Button onClick={() => setAction('reconcile')}>Сверка архива кассы</Button>
     {action === 'withdraw' && <WithdrawalForm onClose={() => setAction(undefined)} />}
     {action === 'reconcile' && <CashReconciliation onClose={() => setAction(undefined)} />}
@@ -58,10 +59,19 @@ function WithdrawalForm({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [locked, setLocked] = useState(false)
+  const [preview, setPreview] = useState<WithdrawalPreview>()
+  const [revision, setRevision] = useState(0)
   const pending = useRef(false)
   const requestId = useRef(crypto.randomUUID())
   const submitted = useRef<(Withdrawal & { requestId: string }) | null>(null)
   const [form] = Form.useForm<Withdrawal>()
+  useEffect(() => {
+    const controller = new AbortController()
+    httpClient.get<WithdrawalPreview>(API_URL + '/cash/withdraw', { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setPreview(data) })
+      .catch(cause => { if (!controller.signal.aborted) setError(toHttpError(cause).message) })
+    return () => controller.abort()
+  }, [revision])
   const submit = async (values: Withdrawal) => {
     if (pending.current) return
     pending.current = true; setBusy(true); setError(undefined); setLocked(true)
@@ -81,11 +91,17 @@ function WithdrawalForm({ onClose }: { onClose: () => void }) {
     }
     finally { pending.current = false; setBusy(false) }
   }
-  return <EntryOverlay open variant="drawer" title="Инкассация / Снятие выручки" closable={!busy} keyboard={!busy} maskClosable={false} onCancel={() => { if (!pending.current) onClose() }}
-    footer={<Space><Button disabled={busy} onClick={onClose}>Отмена</Button><Button disabled={busy} type="primary" loading={busy} onClick={() => form.submit()}>Передать выручку</Button></Space>}>
+  return <EntryOverlay open variant="drawer" title="Выдача владельцу" closable={!busy} keyboard={!busy} maskClosable={false} onCancel={() => { if (!pending.current) onClose() }}
+    footer={<Space><Button disabled={busy} onClick={onClose}>Отмена</Button><Button disabled={busy || !preview} type="primary" loading={busy} onClick={() => form.submit()}>Подтвердить выдачу</Button></Space>}>
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Alert type="info" showIcon message="Передача выручки владельцу" description="Сумма уменьшит остаток выбранного счёта. Операция сохранится в кассовой книге." />
-      {error && <Alert type="error" role="alert" showIcon message={error} />}
+      {preview && <Descriptions column={1} size="small" items={[
+        { key: 'balance', label: 'Общий баланс', children: currency(preview.balance) },
+        { key: 'reserve', label: 'Резерв по абонементам', children: currency(preview.reserve) },
+        { key: 'available', label: 'Доступно к выдаче', children: <strong>{currency(preview.available)}</strong> },
+        ...(preview.salaries !== undefined ? [{ key: 'salaries', label: 'Начисленная зарплата к выплате', children: currency(preview.salaries) }] : []),
+      ]} />}
+      {error && <Alert type="error" role="alert" showIcon message={error}
+        action={<Button onClick={() => { setError(undefined); setRevision(value => value + 1) }}>Обновить суммы</Button>} />}
       <Form form={form} noValidate layout="vertical" onFinish={submit} disabled={busy || locked} initialValues={{ cashboxType: 'MAIN', paymentMethod: 'CASH' }}>
         <Form.Item name="cashboxType" label="Касса">
           <Select options={[{ value: 'MAIN', label: 'Касса клуба' }, { value: 'BOARDING', label: 'Касса постоя' }]} />
@@ -93,7 +109,7 @@ function WithdrawalForm({ onClose }: { onClose: () => void }) {
         <Form.Item name="paymentMethod" label="Счёт">
           <Select options={[...channelOptions]} />
         </Form.Item>
-        <Form.Item name="amount" label="Сумма инкассации, ₽" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}>
+        <Form.Item name="amount" label="Сумма выдачи, ₽" rules={[{ required: true, type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}>
           <InputNumber min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} />
         </Form.Item>
       </Form>

@@ -525,6 +525,7 @@ html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); borde
 .cash-desk-page, .cash-desk-page > .ant-space-item { min-width: 0; max-width: 100%; }
 .cash-desk-page.ant-space { gap: 24px !important; }
 .cash-summary-section { display: grid; gap: 24px; min-width: 0; }
+.cash-overview-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--crm-section-gap, 24px); }
 .cash-summary-section .ant-typography { margin: 0; }
 .cash-summary-section .ant-tag { margin: 0; }
 .cash-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }

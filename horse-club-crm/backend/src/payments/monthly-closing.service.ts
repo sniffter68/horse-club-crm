@@ -17,14 +17,10 @@ export class MonthlyClosingService {
   constructor(private readonly prisma: PrismaService) {}
 
   async closedPeriods() {
-    const [months, periods] = await Promise.all([
-      this.prisma.monthlyFinancialClosing.findMany({ select: { year: true, month: true } }),
-      this.prisma.financialPeriodClosing.findMany({ select: { periodStart: true, periodEnd: true } }),
-    ]);
-    return [...months.map(m => {
-      const start = DateTime.fromObject({ ...m, day: 1 }, { zone });
-      return { from: '0001-01-01', to: start.plus({ months: 1 }).toISODate()! };
-    }), ...periods.map(p => ({ from: DateTime.fromJSDate(p.periodStart, { zone }).toISODate()!, to: DateTime.fromJSDate(p.periodEnd, { zone }).toISODate()! }))];
+    const periods = await this.prisma.financialPeriodClosing.findMany({
+      where: { type: 'SHIFT' }, select: { periodStart: true, periodEnd: true },
+    });
+    return periods.map(p => ({ from: DateTime.fromJSDate(p.periodStart, { zone }).toISODate()!, to: DateTime.fromJSDate(p.periodEnd, { zone }).toISODate()! }));
   }
 
   private period(dto: MonthlyClosingDto) {

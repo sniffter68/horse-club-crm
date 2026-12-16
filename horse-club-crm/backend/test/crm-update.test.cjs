@@ -26,12 +26,14 @@ test('cashbox maps SQL decimal/bigint and missing groups into JSON-safe numbers'
   const service = new CashboxService({ $transaction: async (work, options) => { assert.equal(options.isolationLevel, 'RepeatableRead'); return work(tx); } });
   const summary = await service.summary();
   const zeroBank = { opening: '0.00', net: '0.00', transfers: '0.00', priorExpenses: '0.00' };
+  const overview = { balances: ['CASH', 'CARD', 'BANK_ACCOUNT', 'UNSPECIFIED'].map(method => ({ method, total: '0.00', main: '0.00', boarding: '0.00' })),
+    revenue: { main: '0.00', boarding: '0.00' } };
   assert.deepEqual(summary, { mainBalance: 1234.56, boardingBalance: -40.25, mainOperationsCount: 12, boardingOperationsCount: 3, balanceCash: '0.00', balanceCard: '0.00', balanceBankAccount: '0.00', balanceTotal: '0.00',
-    monthlyActivity: { main: { net: '0.00', operationsCount: 0, opening: '0.00', income: '0.00', expense: '0.00', closing: '0.00' }, boarding: { net: '0.00', operationsCount: 0, opening: '0.00', income: '0.00', expense: '0.00', closing: '0.00' }, cash: zeroBank, card: zeroBank, bank: zeroBank } });
+    monthlyActivity: { main: { net: '0.00', operationsCount: 0, opening: '0.00', income: '0.00', expense: '0.00', closing: '0.00' }, boarding: { net: '0.00', operationsCount: 0, opening: '0.00', income: '0.00', expense: '0.00', closing: '0.00' }, cash: zeroBank, card: zeroBank, bank: zeroBank, ...overview } });
   assert.doesNotThrow(() => JSON.stringify(summary));
   tx.$queryRaw = async () => [];
   assert.deepEqual(await service.summary(), { mainBalance: 0, boardingBalance: 0, mainOperationsCount: 0, boardingOperationsCount: 0, balanceCash: '0.00', balanceCard: '0.00', balanceBankAccount: '0.00', balanceTotal: '0.00',
-    monthlyActivity: { main: { net: '0.00', operationsCount: 0, opening: '0.00', income: '0.00', expense: '0.00', closing: '0.00' }, boarding: { net: '0.00', operationsCount: 0, opening: '0.00', income: '0.00', expense: '0.00', closing: '0.00' }, cash: zeroBank, card: zeroBank, bank: zeroBank } });
+    monthlyActivity: { main: { net: '0.00', operationsCount: 0, opening: '0.00', income: '0.00', expense: '0.00', closing: '0.00' }, boarding: { net: '0.00', operationsCount: 0, opening: '0.00', income: '0.00', expense: '0.00', closing: '0.00' }, cash: zeroBank, card: zeroBank, bank: zeroBank, ...overview } });
 });
 
 test('cashbox filter validates enum, empty value, numeric pagination and partitions both count and rows', async () => {

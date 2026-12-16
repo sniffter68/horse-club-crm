@@ -16,6 +16,7 @@ function fixture(overrides = {}) {
   const record = (model, method, result) => async args => { calls.push({ model, method, args }); return typeof result === 'function' ? result(args) : result; };
   const money = amount => new Prisma.Decimal(amount);
   const prisma = {
+    $queryRaw: async () => [],
     clubSchedule: { upsert: async () => ({ openTime: '09:00', closeTime: '21:00' }) },
     lesson: {
       findMany: record('lesson', 'findMany', []), count: record('lesson', 'count', 0),

@@ -1,9 +1,10 @@
 import { paymentChannelSql } from './payment-channels';
 import { Prisma } from '@prisma/client';
 import type { CashJournalQueryDto } from './dto/cash-desk.dto';
+import { cashAdjustments } from './cash-adjustments';
 
 export interface CashJournalRow {
-  id: string; isPriorPeriodExpense: boolean; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT'; at: Date; amount: string; method: string; acquiringFee: string; netAmount: string;
+  id: string; isPriorPeriodExpense: boolean; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT' | 'ADJUSTMENT'; at: Date; amount: string; method: string; acquiringFee: string; netAmount: string;
   clientName: string | null; description: string | null; cashier: string | null;
 }
 
@@ -26,6 +27,10 @@ export async function cashJournal(tx: Prisma.TransactionClient, query: CashJourn
     FROM "Expense" e JOIN "User" u ON u.id = e."createdById"
     LEFT JOIN "Payment" p ON p.id = e."refundPaymentId" LEFT JOIN "Client" c ON c.id = p."clientId"
     WHERE e."archivedAt" IS NULL AND e."cancelledAt" IS NULL
+    UNION ALL
+    SELECT 'adjustment:' || id, 'ADJUSTMENT', at, amount::text, method, '0.00', amount::text, NULL, "actorId",
+      cashbox, NULL, NULL, 'Сверка остатков · ' || reason, "actorName", false
+    FROM (${cashAdjustments}) adjustments
   ), filtered AS (SELECT * FROM movements WHERE at >= ${range.gte} AND at < ${range.lt}
     ${query.cashboxType ? Prisma.sql`AND cashbox = ${query.cashboxType}` : Prisma.empty}
     ${query.shiftId ? Prisma.sql`AND "shiftId" = ${query.shiftId}::uuid` : Prisma.empty}

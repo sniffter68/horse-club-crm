@@ -1,5 +1,5 @@
 import { ModuleAccessGuard, RequireModule, RequireAdditionalModule, PersonalModuleAccess } from '../auth/module-access.guard';
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -8,7 +8,7 @@ import type { AuthUser } from '../auth/auth.types';
 import { DutyDto, StaffQueryDto, CreateShiftDto, PayoutDto, PayrollQueryDto, SavePayrollDto, ShiftQueryDto, StaffProfileDto, UpdateShiftDto, UpdateStaffProfileDto } from './staff.dto';
 import { StaffService } from './staff.service';
 import { TrainerPayoutService } from './trainer-payout.service';
-import { GenerateTrainerStatementDto, ManualTrainerAdvanceDto, ReconcileTrainerStatementsDto, TrainerStatementQueryDto } from './trainer-payout.dto';
+import { GenerateTrainerStatementDto, PayTrainerSalaryDto, ReconcileTrainerStatementsDto, TrainerStatementQueryDto } from './trainer-payout.dto';
 
 @RequireModule('STAFF_PAYROLL')
 @Controller('staff')
@@ -47,12 +47,20 @@ export class PayrollController {
   @Post('statements/generate') @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   generateStatements(@Body() dto: GenerateTrainerStatementDto, @Req() req: { user: AuthUser }) { return this.statements.generate(dto, req.user); }
   @Post('statements/manual-advance') @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
-  manualAdvance(@Body() dto: ManualTrainerAdvanceDto, @Req() req: { user: AuthUser }) { return this.statements.manualAdvance(dto, req.user); }
+  manualAdvance() { throw new ConflictException('Оформите выплату в пределах начисленной зарплаты'); }
   @Patch('statements/:id/approve') @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   approveStatement(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) { return this.statements.transition(id, false, req.user); }
   @Patch('statements/:id/pay') @Roles(Role.OWNER, Role.ADMIN)
   @RequireAdditionalModule('CASHBOX', 'FULL')
   payStatement(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) { return this.statements.transition(id, true, req.user); }
+  @Get('trainers/:id/settlement') @Roles(Role.OWNER, Role.ADMIN)
+  @RequireAdditionalModule('CASHBOX')
+  salaryPreview(@Param('id', new ParseUUIDPipe()) id: string, @Req() req: { user: AuthUser }) { return this.statements.salaryPreview(id, req.user); }
+  @Post('trainers/:id/settlement') @Roles(Role.OWNER, Role.ADMIN)
+  @RequireAdditionalModule('CASHBOX', 'FULL')
+  payTrainerSalary(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: PayTrainerSalaryDto, @Req() req: { user: AuthUser }) {
+    return this.statements.paySalary(id, dto, req.user);
+  }
   @Get('statements/reconciliation-expenses') @Roles(Role.OWNER)
   @RequireAdditionalModule('CASHBOX')
   reconciliationExpenses(@Query() dto: TrainerStatementQueryDto, @Req() req: { user: AuthUser }) { return this.statements.eligibleExpenses(dto, req.user); }

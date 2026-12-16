@@ -6,6 +6,7 @@ import { EntryOverlay } from '../../components/EntryOverlay'
 import { usePermissions as useModules } from '../../modulePermissions'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useInvalidate, usePermissions } from '@refinedev/core'
+import { useLocation } from 'react-router-dom'
 import { Alert, App, Button, Form, Input, InputNumber, Select, Space, Statistic } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
@@ -22,6 +23,8 @@ export function CashDeskButton() {
   const open = useContext(CashDeskContext)
   const modules = useModules()
   const { data: role } = usePermissions({})
+  const { pathname } = useLocation()
+  if (/^\/cash-desk\/?$/.test(pathname)) return null
   return modules.canWrite('CASHBOX') && (isAdministrativeRole(role) || role === 'MANAGER') ? <Button type="primary" aria-label="Принять платёж" icon={<PlusOutlined />} onClick={open}>Принять платёж</Button> : null
 }
 export function CashDeskProvider({ children }: { children: ReactNode }) {

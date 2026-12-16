@@ -22,6 +22,7 @@ const { AuthModule } = require('../dist/auth/auth.module');
 const { PrismaModule } = require('../dist/prisma/prisma.module');
 const { PrismaService } = require('../dist/prisma/prisma.service');
 const { FinanceController } = require('../dist/payments/finance.controller');
+const { MonthlyReconciliationService } = require('../dist/payments/monthly-reconciliation.service');
 const { FinanceService } = require('../dist/payments/finance.service');
 const { MonthlyClosingService } = require('../dist/payments/monthly-closing.service');
 const { PeriodClosingService } = require('../dist/payments/period-closing.service');
@@ -156,6 +157,7 @@ test('real OWNER cookie authenticates the profile, staff and cash desk, with CSR
     const module=await Test.createTestingModule({imports:[PrismaModule,AuthModule],controllers:[FinanceController,StaffController],providers:[
       {provide:FinanceService,useValue:{summary:async()=>({totalExpenses:'0.00'})}},
       {provide:MonthlyClosingService,useValue:{}},
+      {provide:MonthlyReconciliationService,useValue:{}},
       {provide:PeriodClosingService,useValue:{}},
       {provide:StaffService,useValue:new StaffService(prisma)},
     ]})

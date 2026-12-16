@@ -3,6 +3,7 @@ import type { Payment } from '../payments/types'
 
 export const currency = (value: string | number | null | undefined) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' }).format(Number(value ?? 0))
 export const cashTime = (value: string) => DateTime.fromISO(value).setZone('Europe/Moscow').setLocale('ru').toFormat('dd LLL HH:mm')
+export const expenseCategories = { FEED: 'Сено и корма', BEDDING: 'Опилки', VET_FARRIER: 'Коваль/Ветврач', AMMUNITION: 'Амуниция', MAINTENANCE: 'Хознужды/Ремонт', SALARY: 'Зарплата', OTHER: 'Прочее' }
 export interface CashShift { id: string; openedAt: string; startingCash: string }
 export interface CashOperation extends Payment {
   cashGiven: string | null; cashChange: string | null; cashierId: string | null
@@ -13,6 +14,8 @@ interface MonthlyCashbox { net: string; operationsCount: number; opening?: strin
 export interface MonthlyCashActivity {
   main: MonthlyCashbox; boarding: MonthlyCashbox
   cash?: MonthlyChannel; card?: MonthlyChannel; bank: MonthlyChannel
+  balances?: { method: string; total: string; main: string; boarding: string }[]
+  revenue?: { main: string; boarding: string }
 }
 export interface CashSummary { priorPeriodExpenses?: string; totalMemberships?: string; monthlyActivity?: MonthlyCashActivity; cashboxes?: { mainBalance: string; boardingBalance: string }; balanceUnspecified?: string; totalCash: string; totalCard: string; totalBankAccount?: string; totalRevenue: string; totalUnspecified?: string; totalExpensesCash: string; totalExpensesCard: string; totalExpenses: string; balanceCash: string; balanceCard: string; balanceBankAccount?: string; netCash?: string; netCard?: string; netBankAccount?: string; balanceTotal: string; netTotal: string; operationsCount: number; operations: CashOperation[] }
 export function periodRange(period: string, from?: string, to?: string) {

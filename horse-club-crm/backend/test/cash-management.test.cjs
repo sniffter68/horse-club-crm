@@ -53,6 +53,16 @@ function fixture(failAudit = false) {
   }
   tx.$executeRaw = async () => 0;
   tx.$queryRaw = async (statement, ...parameters) => {
+    if (statement.join?.('').includes('SUM(amount) AS adjustment')) return [];
+    if (statement.join?.('').includes('GROUP BY cashbox')) {
+      return ['MAIN', 'BOARDING'].map(cashbox => {
+        const payments = state.payments.filter(row => row.status === 'PAID' && !row.archivedAt && (row.boardingContractId ? 'BOARDING' : 'MAIN') === cashbox);
+        const expenses = state.expenses.filter(row => !row.archivedAt && !row.cancelledAt && (row.cashboxType ?? 'MAIN') === cashbox);
+        const balance = payments.reduce((sum, row) => sum.plus(row.netAmount ?? row.amount), new Prisma.Decimal(0))
+          .minus(expenses.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0)));
+        return { cashbox, balance, count: BigInt(payments.length + expenses.length) };
+      });
+    }
     if (Array.isArray(statement) && statement.join('').includes('at <=')) {
       const [, box, , channel] = parameters;
       const { paymentChannel } = require('../dist/payments/payment-channels');
@@ -70,6 +80,7 @@ function fixture(failAudit = false) {
     if (statement.sql.includes('ORDER BY at')) return state.payments.filter(row => !row.archivedAt && row.status === 'PAID').map(row => ({ id: row.id }));
     return [];
   };
+  tx.membership = { findMany: async () => [] };
   tx.user = { findUniqueOrThrow: async () => ({ ...user, staffProfile: { fullName: 'Владелец клуба' } }) };
   tx.cashAuditLog = {
     findUnique: async ({ where }) => state.audits.find(row => row.requestId === where.requestId),
