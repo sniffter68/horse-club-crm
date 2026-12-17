@@ -63,8 +63,22 @@ test('PostgreSQL vet settings, active pauses and independent reminders with one 
   const telegramUserId = '123454321';
   const vkUserId = 987654321n;
   try {
+    const expectedVaccinations = new Map([
+      ['VAC-LEP', 'Вакцинация против лептоспироза'],
+      ['VAC-ANTHRAX', 'Вакцинация против сибирской язвы'],
+      ['VAC-DERM', 'Вакцинация против дерматофитозов (дерматомикозов)'],
+      ['VAC-FLU-TET', 'Вакцинация против гриппа и столбняка'],
+    ]);
+    const vaccineFilter = { code: { in: [...expectedVaccinations.keys()] } };
+    const migrated = await p.vetProcedure.findMany({ where: vaccineFilter, orderBy: { code: 'asc' } });
+    assert.equal(migrated.length, expectedVaccinations.size);
+    for (const vaccination of migrated) {
+      assert.equal(vaccination.name, expectedVaccinations.get(vaccination.code));
+      assert.equal(vaccination.workPauseDays, null);
+    }
     await seedVet(p);
-    assert.equal(await p.vetProcedure.count(), 135);
+    assert.equal(await p.vetProcedure.count(), 139);
+    assert.deepEqual(await p.vetProcedure.findMany({ where: vaccineFilter, orderBy: { code: 'asc' } }), migrated);
     assert.equal(await p.vetMedication.count(), 108);
     const procedure = await p.vetProcedure.update({ where: { code: 'VAC-FLU' }, data: { name: 'Проверка', isActive: false, workPauseDays: 2 } });
     const medication = await p.vetMedication.findFirstOrThrow();
