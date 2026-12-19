@@ -17,7 +17,7 @@ async function settled(page: Page) {
 }
 
 async function capture(page: Page, info: TestInfo, name: string) {
-  const directory = resolve('../docs/test-reports/full-crm-audit-2026-11-26', info.project.name)
+  const directory = resolve(process.env.CRM_AUDIT_OUTPUT_DIR ?? '../docs/test-reports/full-crm-audit-2026-11-26', info.project.name)
   await mkdir(directory, { recursive: true })
   const path = resolve(directory, `${name}.png`)
   await page.screenshot({ path, animations: 'disabled' })

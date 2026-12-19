@@ -69,3 +69,37 @@ jobs:
           node-version: '24'
       - name: Audit production dependencies
         run: npm --prefix "${{ matrix.package }}" audit --omit=dev --audit-level=high
+
+  ui-preview:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: horse-club-crm/frontend/package-lock.json
+      - name: Install frontend
+        run: npm --prefix frontend ci
+      - name: Install Chromium
+        working-directory: horse-club-crm/frontend
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Verify real screens with mocked API and save visual review
+        working-directory: horse-club-crm/frontend
+        env:
+          CRM_AUDIT_OUTPUT_DIR: test-results/ui-screenshots
+        run: npx --no-install playwright test --config=playwright.ui.config.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crm-ui-preview
+          path: |
+            horse-club-crm/frontend/test-results/ui-screenshots/
+            horse-club-crm/frontend/test-results/ui-preview/
+            horse-club-crm/frontend/test-results/ui-preview-report/
+          if-no-files-found: warn
+          retention-days: 7
