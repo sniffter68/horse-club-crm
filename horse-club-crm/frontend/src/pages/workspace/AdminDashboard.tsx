@@ -46,10 +46,10 @@ export function AdminDashboardPage() {
       ['Ожидают подтверждения', data.kpi.awaitingConfirmation, '/schedule', 'Проверить записи', 'attendance'],
       ['Новые заявки', data.kpi.newLeads, '/leads', 'Открыть заявки', 'notifications'],
     ] as const).map(([title, value, to, hint, icon]) => <Link key={title} to={to} className="crm-card-link workspace-kpi-link" aria-label={`${title} — ${hint}`}>
-      <Card><Statistic className="tabular-nums" title={<span className="workspace-kpi-label"><span>{title}</span><span className="workspace-kpi-icon"><ClubIcon name={icon} width={26} height={26} /></span></span>} value={value} /><span className="workspace-kpi-hint">{hint}</span></Card>
+      <Card><Statistic className="tabular-nums" title={<span className={`workspace-kpi-label${icon === 'attendance' ? ' workspace-kpi-label--confirmation' : ''}`}><span>{icon === 'attendance' ? <><span>Ожидают</span>{' '}<span className="workspace-kpi-confirmation-word">подтверждения</span></> : title}</span><span className="workspace-kpi-icon"><ClubIcon name={icon} width={26} height={26} /></span></span>} value={value} /><span className="workspace-kpi-hint">{hint}</span></Card>
     </Link>)}</div>
     <div className={`admin-workspace-columns${finance ? '' : ' admin-workspace-columns-single'}`}>
-      <Card className="workspace-main-card workspace-schedule-card" title={<div className="workspace-panel-heading"><ClubIcon name="calendar" width={24} height={24} /><div><span>Сегодня и неделя</span><small>{DateTime.fromISO(data.date, { zone: 'Europe/Moscow' }).setLocale('ru').toFormat('d MMMM')} · {lessons.length} занятий по фильтру</small></div></div>} extra={permissions.canWrite('SCHEDULE') && <Button type="primary" onClick={() => setBooking(true)}>+ Создать запись</Button>}>
+      <Card className="workspace-main-card workspace-schedule-card" title={<div className="workspace-panel-heading"><ClubIcon name="calendar" width={24} height={24} /><div><span>Сегодня и неделя</span><small>{DateTime.fromISO(data.date, { zone: 'Europe/Moscow' }).setLocale('ru').toFormat('d MMMM')} · {lessons.length} занятий по фильтру</small></div></div>} extra={permissions.canWrite('SCHEDULE') && <Button type="primary" className="workspace-create-booking" onClick={() => setBooking(true)}>+ Создать запись</Button>}>
         <div className="workspace-schedule-controls">
           <Segmented options={['Сегодня', 'Неделя']} value={period} onChange={setPeriod} />
           <div className="workspace-schedule-filters">

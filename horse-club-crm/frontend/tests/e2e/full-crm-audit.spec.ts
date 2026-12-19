@@ -119,6 +119,11 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
   if (path === '/dashboard') {
     await expect(page.locator('.workspace-finance').first()).toContainText('Задолженность')
     await expect(page.locator('.workspace-lesson')).toHaveCount(6)
+    const filterLabels = page.locator('.workspace-schedule-filters .ant-select-selection-item')
+    const expectReadableFilters = async () => {
+      await expect(filterLabels).toHaveCount(2)
+      expect(await filterLabels.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)), 'Default dashboard filters must be fully readable').toEqual([])
+    }
     const headerLinks = page.locator('.cashbox-header-link')
     await expect(headerLinks.first().locator('strong')).toHaveText(/10\s000,00/)
     await expect(headerLinks.last().locator('strong')).toHaveText(/3\s000,00/)
@@ -154,6 +159,18 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
           }
         })
         expect(layout, `Dashboard layout at ${width}px`).toEqual({ noOverflow: true, sideBySide: true, rows: true, paymentFullWidth: true })
+        await expectReadableFilters()
+        if (width === 320) {
+          const word = page.locator('.workspace-kpi-confirmation-word')
+          await expect(word).toHaveText('подтверждения')
+          expect(await word.evaluate(node => {
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            const rects = Array.from(range.getClientRects())
+            const label = node.closest('.workspace-kpi-label')!.getBoundingClientRect()
+            return rects.length === 1 && rects[0].left >= label.left - 1 && rects[0].right <= label.right + 1
+          }), 'Confirmation label must fit as a complete word at 320px').toBe(true)
+        }
         if (width !== 390) await capture(page, info, `dashboard-width-${width}`)
       }
       await page.getByRole('button', { name: 'По каналам', exact: true }).click()
@@ -168,10 +185,8 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
     const heights = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
     expect(Math.max(...heights), 'Compact KPI cards must not expand vertically').toBeLessThanOrEqual(142)
-    const filterLabels = page.locator('.workspace-schedule-filters .ant-select-selection-item')
-    await expect(filterLabels).toHaveCount(2)
-    expect(await filterLabels.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)), 'Default dashboard filters must be fully readable').toEqual([])
-    const statusContrast = await page.locator('.workspace-lesson-status .ant-tag-warning, .workspace-debt-value dd').evaluateAll(nodes => {
+    await expectReadableFilters()
+    const contrast = await page.locator('.workspace-lesson-status .ant-tag-warning, .workspace-debt-value dd, .workspace-create-booking, #pending-leads .ant-list-empty-text').evaluateAll(nodes => {
       const canvas = document.createElement('canvas')
       canvas.width = canvas.height = 1
       const context = canvas.getContext('2d')!
@@ -184,15 +199,18 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
         })
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
       }
+      const ratio = (foreground: number, background: number) => (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
       return nodes.map(node => {
         const foreground = luminance(getComputedStyle(node).color)
-        const surface = node.matches('.ant-tag') ? node : node.closest('.workspace-finance-card')!
+        const surface = node.matches('.ant-tag, .workspace-create-booking') ? node : node.closest('.workspace-finance-card, #pending-leads')!
         const background = luminance(getComputedStyle(surface).backgroundColor)
-        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
+        const card = node.closest('.workspace-schedule-card')
+        return { text: ratio(foreground, background), button: node.matches('.workspace-create-booking') && card ? ratio(background, luminance(getComputedStyle(card).backgroundColor)) : null }
       })
     })
-    expect(statusContrast).toHaveLength(7)
-    expect(Math.min(...statusContrast), 'Dashboard warning and debt text contrast').toBeGreaterThanOrEqual(4.5)
+    expect(contrast).toHaveLength(9)
+    expect(Math.min(...contrast.map(row => row.text)), 'Readable dashboard statuses, debt, booking and empty-list text').toBeGreaterThanOrEqual(4.5)
+    expect(contrast.find(row => row.button !== null)?.button, 'Primary booking button stands out from its card').toBeGreaterThanOrEqual(3)
     await capture(page, info, 'dashboard-before-filter')
     const trainerFilter = page.locator('.workspace-schedule-filters .ant-select').filter({ has: page.getByRole('combobox', { name: 'Фильтр по тренерам' }) })
     await trainerFilter.click()

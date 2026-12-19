@@ -315,6 +315,15 @@ html[data-theme="dark"] .ant-btn-link:not(:disabled), html[data-theme="dark"] .c
 .admin-workspace-v21 .workspace-main-card > .ant-card-head { min-height: 64px; padding: 12px 16px; border-bottom-color: var(--crm-border); }
 .admin-workspace-v21 .workspace-main-card > .ant-card-head .ant-card-head-wrapper { gap: 10px; }
 .admin-workspace-v21 .workspace-main-card > .ant-card-head .ant-card-head-title { white-space: normal; overflow: visible; }
+html[data-theme="dark"] .admin-workspace-v21 .workspace-create-booking.ant-btn-primary {
+  background: var(--crm-beige); border-color: var(--crm-beige); color: var(--crm-chocolate);
+}
+html[data-theme="dark"] .admin-workspace-v21 .workspace-create-booking.ant-btn-primary:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--crm-ink); border-color: var(--crm-ink); color: var(--crm-chocolate);
+}
+html[data-theme="dark"] .admin-workspace-v21 .workspace-create-booking.ant-btn-primary:not(:disabled):active {
+  background: color-mix(in srgb, var(--crm-beige) 85%, var(--crm-saddle)); color: var(--crm-chocolate);
+}
 .admin-workspace-v21 .workspace-main-card > .ant-card-body { padding: 0; min-width: 0; }
 .admin-workspace-v21 .workspace-panel-heading { display: flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.25; font-weight: 650; }
 .admin-workspace-v21 .workspace-panel-heading > svg { flex: 0 0 24px; }
@@ -371,6 +380,7 @@ html[data-theme="dark"] .admin-workspace-v21 .workspace-lesson-status :is(.ant-t
 .admin-workspace-v21 .workspace-actions-toggle { min-height: 60px; padding: 6px 16px; border-radius: 14px; line-height: 1.35; }
 .admin-workspace-v21 .workspace-actions-summary { min-width: 0; }
 .admin-workspace-v21 .workspace-actions-preview { color: var(--crm-text-secondary); }
+.admin-workspace-v21 #pending-leads .ant-list-empty-text { color: var(--crm-text-secondary); }
 @media (min-width: 768px) {
   .admin-workspace-v21 .workspace-lesson-head, .admin-workspace-v21 .workspace-lesson {
     grid-template-columns: minmax(88px, .75fr) minmax(0, 1.7fr) minmax(0, .9fr) minmax(184px, 1.1fr);
@@ -405,6 +415,15 @@ html[data-theme="dark"] .admin-workspace-v21 .workspace-lesson-status :is(.ant-t
   .admin-workspace-v21 .workspace-lesson-head { display: none; }
   .admin-workspace-v21 .workspace-lesson { grid-template-columns: minmax(0, 1fr) minmax(0,1.3fr); gap: 6px 8px; padding: 9px 16px; }
   .admin-workspace-v21 .workspace-lesson-status { align-items: flex-start; }
+}
+@media (max-width: 375px) {
+  .admin-workspace-v21 .workspace-schedule-filters .ant-select { flex-basis: 152px; }
+}
+@media (max-width: 340px) {
+  .admin-workspace-v21 .workspace-kpi-label--confirmation { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 5px; }
+  .admin-workspace-v21 .workspace-kpi-label--confirmation > span:first-child { display: contents; }
+  .admin-workspace-v21 .workspace-kpi-label--confirmation .workspace-kpi-icon { grid-column: 2; grid-row: 1; }
+  .admin-workspace-v21 .workspace-kpi-confirmation-word { grid-column: 1 / -1; grid-row: 2; white-space: nowrap; }
 }
 
 /* On the mobile dashboard only, the navigation row stays above the scrollable workspace. */
