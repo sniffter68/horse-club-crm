@@ -94,6 +94,39 @@ test('screen /schedule: populated calendar and booking form', async ({ page }, i
   await capture(page, info, 'schedule-booking-form')
 })
 
+test('screen /horses: card catalog, pagination and table view', async ({ page }, info) => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({ ...horse, id: uuid(100 + index), name: `Лошадь ${index + 1}`, breed: 'Орловский рысак', maxDailyMinutes: 240, minRestMinutes: 45 }))
+  let offset = 0
+  await page.route('**/api/horses?*', route => {
+    const params = new URL(route.request().url()).searchParams
+    offset = Number(params.get('_start') ?? 0)
+    const limit = Number(params.get('_end') ?? 10) - offset
+    return route.fulfill({ json: rows.slice(offset, offset + limit), headers: { 'x-total-count': String(rows.length) } })
+  })
+  await page.goto('/horses')
+  await expect(page.locator('.horse-catalog-card')).toHaveCount(10)
+  await expect(page.locator('.horse-catalog-card').first()).toContainText('240 мин/день')
+  await capture(page, info, 'horses-cards')
+  await page.locator('.catalog-cards-pagination .ant-pagination-next').click()
+  await expect.poll(() => offset).toBe(10)
+  await expect(page.locator('.horse-catalog-card')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Таблица', exact: true }).click()
+  await expect(page.locator('.crm-entity-table')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Лошадь 11', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Карточки', exact: true }).click()
+  await expect(page.locator('.horse-catalog-card')).toHaveCount(2)
+})
+
+test('screen /clients: profile identity and sections', async ({ page }, info) => {
+  await page.goto('/clients')
+  await page.getByRole('button', { name: client.name, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка клиента', exact: true })
+  await expect(profile.getByRole('heading', { name: client.name, exact: true })).toBeVisible()
+  await expect(profile.getByRole('heading', { name: 'Контакты и соцсети' })).toBeVisible()
+  await expect(profile.getByRole('heading', { name: 'Обучение и предпочтения' })).toBeVisible()
+  await capture(page, info, 'client-profile')
+})
+
 async function choose(page: Page, container: Locator, label: string, text: string) {
   const select = container.getByRole('combobox', { name: label, exact: true })
   await select.focus(); await select.press('ArrowDown')

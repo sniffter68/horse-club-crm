@@ -11,20 +11,23 @@ import { CatalogEditContext } from './editContext'
 import { CatalogFormActivity } from './CatalogFormActivity'
 import { type BaseRecord, type HttpError } from '@refinedev/core'
 import { Create, CreateButton, Edit, List, EditButton, DeleteButton, useForm, useTable } from '@refinedev/antd'
-import { Alert, Button, Checkbox, Form, Input, InputNumber, Result, Select, Space, Spin, Tag, type TableColumnsType } from 'antd'
+import { Alert, Button, Checkbox, Empty, Form, Input, InputNumber, Pagination, Result, Select, Space, Spin, Tag, type TableColumnsType } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined, SaveOutlined, SearchOutlined } from '@ant-design/icons'
 import { useCatalogPermissions } from './permissions'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
+import { RowActions } from '../../components/RowActions'
 import { ConfigurableTable } from '../../components/ConfigurableTable'
 import { toHttpError } from '../../httpClient'
 import { notifyApiFailure } from '../../apiFeedback'
 
-export function CatalogList<T extends BaseRecord>({ resource, title, columns, extraActions, editAction, layout, toolbar, storageKey, defaultHiddenColumns, onSearchSelect }: {
+export function CatalogList<T extends BaseRecord>({ resource, title, columns, extraActions, editAction, layout, toolbar, storageKey, defaultHiddenColumns, onSearchSelect, renderCard }: {
   resource: string; title: string; columns: TableColumnsType<T>; extraActions?: (record: T) => ReactNode; layout?: 'clients'; toolbar?: ReactNode
   storageKey?: string; defaultHiddenColumns?: readonly string[]; onSearchSelect?: (id: string) => void
   editAction?: (record: T) => ReactNode
+  renderCard?: (record: T, actions: ReactNode) => ReactNode
 }) {
   const { canManage, role } = useCatalogPermissions(resource)
+  const [view, setView] = useState<'cards' | 'table'>('cards')
   const { tableProps, searchFormProps, tableQuery, sorters, filters, currentPage, pageSize, setCurrentPage } = useTable<T, HttpError, { q?: string; clientType?: string; archive?: string; includeArchived?: boolean }>({
     resource, pagination: { pageSize: 10 }, sorters: { mode: 'server' },
     queryOptions: { retry: (count, error) => (error.statusCode === 0 || error.statusCode >= 500) && count < 2 },
@@ -73,12 +76,27 @@ export function CatalogList<T extends BaseRecord>({ resource, title, columns, ex
       </Form.Item>}
       <Button htmlType="submit" icon={<SearchOutlined />}>Найти</Button>
       {toolbar}
-      {canManage && <CreateButton resource={resource} icon={<PlusOutlined />}>Создать</CreateButton>}
+      {renderCard && <Space.Compact role="group" aria-label="Вид каталога">
+        <Button type={view === 'cards' ? 'primary' : 'default'} aria-pressed={view === 'cards'} onClick={() => setView('cards')}>Карточки</Button>
+        <Button type={view === 'table' ? 'primary' : 'default'} aria-pressed={view === 'table'} onClick={() => setView('table')}>Таблица</Button>
+      </Space.Compact>}
+      {canManage && <CreateButton resource={resource} icon={<PlusOutlined />}>{resource === 'clients' ? 'Добавить клиента' : resource === 'horses' ? 'Добавить лошадь' : 'Создать'}</CreateButton>}
     </Form>
+  const cardView = Boolean(renderCard && view === 'cards')
+  const rows = tableProps.dataSource ?? []
   return <List title={<Space size={8}><ClubHeading icon={clubResourceIcon(resource)}>{title}</ClubHeading>{total !== undefined && <Tag>{total}</Tag>}</Space>} canCreate={false}>
-    {!storageKey && <div className="catalog-table-toolbar">{controls}</div>}
+    {(!storageKey || cardView) && <div className="catalog-table-toolbar">{controls}</div>}
     {tableQuery.error && <Alert type="error" showIcon message="Не удалось загрузить каталог" description={tableQuery.error.message} />}
-    {storageKey ? <ConfigurableTable<T> {...tableProps} rowKey="id" storageKey={storageKey} defaultHiddenColumns={defaultHiddenColumns}
+    {cardView && renderCard ? <Spin spinning={tableQuery.isFetching}>
+      {rows.length ? <div className="catalog-card-grid">{rows.map((row, index) => {
+        const menu = actions[0]?.render?.(undefined, row, index) as ReactNode
+        return <div key={String(row.id)}>{renderCard(row, menu ? <RowActions>{menu}</RowActions> : null)}</div>
+      })}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Нет данных" />}
+      <Pagination className="catalog-cards-pagination" current={currentPage} pageSize={pageSize} total={total ?? 0}
+        showSizeChanger pageSizeOptions={[10, 20, 50]} hideOnSinglePage={(total ?? 0) <= pageSize}
+        onChange={(current, size) => tableProps.onChange?.({ current, pageSize: size }, {}, {}, { action: 'paginate', currentDataSource: [...rows] })}
+        showTotal={count => `Всего: ${count}`} />
+    </Spin> : storageKey ? <ConfigurableTable<T> {...tableProps} rowKey="id" storageKey={storageKey} defaultHiddenColumns={defaultHiddenColumns}
       columns={[...sortedColumns, ...actions]} toolbar={controls}
       pagination={{ ...tableProps.pagination, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: total => `Всего: ${total}` }} /> : <ResponsiveTable<T> {...tableProps} compact rowKey="id" columns={[...sortedColumns, ...actions]}
       className={layout === 'clients' ? 'clients-table' : undefined}

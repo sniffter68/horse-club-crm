@@ -164,3 +164,35 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
   .schedule-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .schedule-filters > :is(.ant-select, .horse-workload-date) { grid-column: 1 / -1; }
 }
+
+/* Clients and horses: genuine catalog records, photo/initial identity and compact profiles. */
+.catalog-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap: 14px; align-items: stretch; }
+.catalog-card-grid > div { min-width: 0; }
+.catalog-card-grid .horse-catalog-card { height: 100%; }
+.horse-catalog-card .ant-card-body { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 14px; }
+.horse-catalog-card__identity { display: flex; align-items: flex-start; gap: 13px; min-width: 0; }
+.horse-catalog-card__photo, .horse-profile-photo { flex-shrink: 0; border-radius: 12px; background: var(--crm-alabaster); color: var(--crm-text-accent); }
+.horse-catalog-card__meta { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+.horse-catalog-card__meta > .ant-btn { color: var(--crm-ink); font-size: 19px; font-weight: 700; white-space: normal; max-width: 100%; }
+.horse-catalog-card__meta > .ant-btn:hover { color: var(--crm-text-accent); }
+.horse-catalog-card__meta .ant-tag { max-width: 100%; white-space: normal; }
+.horse-catalog-card__facts { display: grid; gap: 7px; margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--crm-hairline); font-size: 13px; }
+.horse-catalog-card__facts > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.horse-catalog-card__facts dt { color: var(--crm-text-secondary); }
+.horse-catalog-card__facts dd { margin: 0; font-weight: 600; text-align: end; }
+.horse-catalog-card__actions { display: flex; justify-content: flex-end; }
+.catalog-cards-pagination { margin-top: 18px; justify-content: flex-end; flex-wrap: wrap; }
+.client-identity-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.client-initials { flex-shrink: 0; color: var(--crm-text-accent); background: color-mix(in srgb, var(--crm-saddle) 13%, var(--crm-paper)); font-weight: 650; }
+.client-identity-cell .client-name { min-width: 0; }
+.profile-header__identity { display: flex; align-items: center; gap: 14px; }
+.profile-header__text { min-width: 0; }
+.profile-header__avatar { flex: 0 0 auto; }
+.profile-section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.profile-section h3 { display: flex; align-items: center; gap: 8px; }
+.profile-modal .profile-section { background: var(--crm-paper); }
+@media (max-width: 767px) {
+  .profile-section-grid { grid-template-columns: minmax(0, 1fr); }
+  .horse-catalog-card__photo { width: 84px !important; height: 84px !important; }
+  .profile-header__avatar .ant-avatar { max-width: 68px; max-height: 68px; }
+}
