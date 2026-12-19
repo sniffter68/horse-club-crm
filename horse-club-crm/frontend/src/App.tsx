@@ -38,7 +38,7 @@ import { StallEdit } from './pages/stalls/edit'
 import { BoardingContractList } from './pages/boarding-contracts/list'
 import { BoardingContractCreate } from './pages/boarding-contracts/create'
 import { BoardingContractEdit } from './pages/boarding-contracts/edit'
-import { PaymentList } from './pages/payments/list'
+import { DebtPage, PaymentList } from './pages/payments/list'
 import { Authenticated, Refine, usePermissions, type ResourceProps } from '@refinedev/core'
 import { ApiNotifications } from './components/ApiNotifications'
 import { useApiNotificationProvider } from './useApiNotificationProvider'
@@ -83,6 +83,7 @@ const resources: ResourceProps[] = [
   { name: 'users', list: '/users', create: '/users/new', meta: { label: 'Пользователи' } },
   { name: 'cash-desk', list: '/cash-desk', meta: { label: 'Касса' } },
   { name: 'payments', list: '/payments', meta: { label: 'Оплаты' } },
+  { name: 'debts', list: '/debts', meta: { label: 'Задолженность' } },
   { name: 'vet', list: '/vet', meta: { label: 'Ветжурнал' } },
   { name: 'vet/procedures', list: '/vet-procedures', meta: { label: 'Процедуры' } },
   { name: 'vet/medications', list: '/vet-medications', meta: { label: 'Препараты' } },
@@ -119,14 +120,15 @@ export default function App() {
       colorPrimary: '#241E1C',
       colorPrimaryHover: '#724C39',
       colorPrimaryActive: '#3A2F2B',
-      colorLink: '#724C39',
-      colorLinkHover: '#3A2F2B',
+      colorLink: darkMode ? '#E4DAD0' : '#724C39',
+      colorLinkHover: darkMode ? '#FAF7F2' : '#3A2F2B',
       colorInfo: '#724C39',
       colorSuccess: '#3E5F48',
       colorWarning: '#8C6527',
       colorError: '#8C3838',
       colorText: darkMode ? '#FAF7F2' : '#3A2F2B',
       colorTextSecondary: darkMode ? '#CBBFB6' : '#71645E',
+      colorTextPlaceholder: darkMode ? '#AC9B90' : '#71645E',
       colorBgLayout: darkMode ? '#181311' : '#F7F4F0',
       colorBgContainer: darkMode ? '#241E1C' : '#FFFFFF',
       colorBgElevated: darkMode ? '#2D2522' : '#FFFFFF',
@@ -165,7 +167,7 @@ export default function App() {
         rowHoverBg: darkMode ? '#302724' : '#FAF8F5',
         borderColor: darkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
       },
-      Drawer: { colorBgElevated: '#241E1C' },
+      Drawer: { colorBgElevated: darkMode ? '#241E1C' : '#FFFFFF' },
       Menu: {
         darkItemBg: '#241E1C',
         darkSubMenuItemBg: '#1D1817',
@@ -213,6 +215,7 @@ export default function App() {
                 <Route path="staff" element={<StaffPage />} />
                 <Route path="trainers/*" element={<Navigate to="/staff?role=TRAINER" replace />} />
                 <Route path="payments" element={<PaymentList />} />
+                <Route path="debts" element={<DebtPage />} />
                 <Route path="financial-reports" element={<PermissionGate permission="financeRead"><FinancialReportsPage /></PermissionGate>} />
                 <Route path="finance" element={<PermissionGate permission="financeRead"><FinancialReportsPage /></PermissionGate>} />
                 <Route path="vet" element={<VetCalendarPage />} />
@@ -233,3 +236,4 @@ export default function App() {
     </BrowserRouter>
   )
 }
+

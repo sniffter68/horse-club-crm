@@ -66,6 +66,7 @@ export class PaymentsService {
       { boardingContract: { is: { horse: { is: { name: { contains: options.search, mode: 'insensitive' } } } } } },
     ] } : {};
     where.archivedAt = null;
+    if (query.status) where.status = query.status;
     if (query.cashboxType) where.boardingContractId = query.cashboxType === 'BOARDING' ? { not: null } : null;
     const orderBy = { [options.sort]: options.order } as Prisma.PaymentOrderByWithRelationInput;
     const [total, data] = await this.prisma.$transaction([

@@ -111,7 +111,7 @@ html[data-theme='dark'] .ant-btn-primary:not(:disabled):active { background: var
 .ant-btn-default { color: var(--crm-ink); background: var(--crm-paper); border-color: var(--crm-border); }
 .ant-btn-default:not(:disabled):hover,
 .ant-btn-default:not(:disabled):focus-visible { color: var(--crm-saddle); background: var(--crm-paper); border-color: rgb(114 76 57 / 35%); }
-.ant-btn-link { color: var(--crm-saddle); }
+.ant-btn-link { color: var(--crm-text-accent); }
 .ant-btn-link:not(:disabled):hover { color: var(--crm-ink); }
 
 .ant-input,
@@ -139,7 +139,7 @@ textarea.ant-input { resize: none; }
 .ant-table-wrapper .ant-table-thead > tr > th { font-size: 12px; font-weight: 700; letter-spacing: 0.035em; text-transform: uppercase; }
 .ant-table-wrapper .ant-table-tbody > tr > td { border-bottom-color: var(--crm-hairline); }
 .ant-pagination .ant-pagination-item-active { border-color: var(--crm-saddle); background: var(--crm-paper); }
-.ant-pagination .ant-pagination-item-active a { color: var(--crm-saddle); }
+.ant-pagination .ant-pagination-item-active a { color: var(--crm-text-accent); }
 
 .ant-modal-content,
 .ant-drawer-content { border-radius: 24px; }
@@ -587,10 +587,10 @@ html[data-theme='dark'] .vk-invite-command { background: var(--crm-paper); borde
 .module-permissions-table caption { text-align: left; padding: 12px 16px; }
 
 .dashboard-quick-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.entry-drawer { --crm-text-secondary: #c8bcb5; --crm-paper: #241e1c; --crm-ink: #faf7f2; --crm-border: rgb(255 255 255 / 16%); --crm-hairline: rgb(255 255 255 / 8%); --crm-alabaster: #181311; color: var(--crm-ink); }
+.entry-drawer { color: var(--crm-ink); }
 .entry-drawer .ant-drawer-title, .entry-drawer .ant-drawer-close { color: var(--crm-ink); }
-.entry-drawer .ant-typography { color: #c8bcb5; }
-.entry-drawer .ant-btn-primary { border-color: #80695d; }
+.entry-drawer .ant-typography.ant-typography-secondary { color: var(--crm-text-secondary); }
+html[data-theme="dark"] .entry-drawer .ant-btn-primary { border-color: #80695d; }
 .dashboard-quick-actions .ant-btn { height: auto; min-height: 48px; white-space: normal; justify-content: flex-start; text-align: left; padding: 12px 16px; }
 .dashboard-quick-actions .quick-action-success { color: var(--crm-status-completed-text, #3E5F48); background: color-mix(in srgb, #3E5F48 9%, var(--crm-paper)); }
 .dashboard-quick-actions .quick-action-warning { color: var(--crm-status-warning-text, #8C6527); background: color-mix(in srgb, #8C6527 9%, var(--crm-paper)); }

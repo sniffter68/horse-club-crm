@@ -5,24 +5,19 @@ import { useLogout, useMenu, usePermissions, type TreeMenuItem } from '@refinede
 import type { Role } from '../../authStorage'
 import {
   BulbOutlined,
-  CalendarOutlined,
-  CreditCardOutlined,
-  MedicineBoxOutlined,
-  HomeOutlined,
   LogoutOutlined,
   MenuOutlined,
   MoonOutlined,
-  SettingOutlined,
-  TeamOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
 import { Button, Drawer, Grid, Layout, Menu, type MenuProps } from 'antd'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useRoleAccess } from '../../access'
+import { ClubIcon, clubResourceIcon } from '../ClubIcon'
 
 function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
   return <Link className={`sidebar-brand${collapsed ? ' sidebar-brand--collapsed' : ''}`} to="/" aria-label="Horse Club OS — главная">
-    <span className="sidebar-brand__mark" aria-hidden="true">🐎</span>
+    <span className="sidebar-brand__mark" aria-hidden="true"><ClubIcon name="horse" width={30} height={30} /></span>
     {!collapsed && <span className="sidebar-brand__text">Horse Club OS</span>}
   </Link>
 }
@@ -30,30 +25,30 @@ function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
 function toMenuItems(resources: TreeMenuItem[]): NonNullable<MenuProps['items']> {
   return resources.map((item) => ({
     key: item.key,
-    icon: item.icon ?? <UnorderedListOutlined />,
+    icon: clubResourceIcon(item.name) ? <ClubIcon name={clubResourceIcon(item.name)!} /> : item.icon ?? <UnorderedListOutlined />,
     label: item.route ? <Link to={item.route}>{item.label}</Link> : item.label,
     ...(item.children.length ? { children: toMenuItems(item.children) } : {}),
   }))
 }
 
 const menuCategories = [
-  { key: 'category-lessons', label: 'Занятия', icon: <CalendarOutlined />, resources: ['lessons', 'lesson-history'] },
-  { key: 'category-clients', label: 'Клиенты и финансы', icon: <CreditCardOutlined />, resources: ['clients', 'memberships', 'pricing-plans', 'payments', 'cash-desk', 'financial-reports'] },
-  { key: 'category-horses', label: 'Лошади и постой', icon: <HomeOutlined />, resources: ['horses', 'stall-map', 'stalls', 'boarding-contracts'] },
-  { key: 'category-vet', label: 'Ветеринария', icon: <MedicineBoxOutlined />, resources: ['vet', 'vet/procedures', 'vet/medications', 'vet-specialists', 'vet-print'] },
-  { key: 'category-club', label: 'Клуб и команда', icon: <TeamOutlined />, resources: ['staff', 'services', 'arenas'] },
-  { key: 'category-admin', label: 'Администрирование', icon: <SettingOutlined />, resources: ['users', 'settings'] },
+  { key: 'category-lessons', label: 'Занятия', icon: <ClubIcon name="riding" />, resources: ['lessons', 'lesson-history'] },
+  { key: 'category-clients', label: 'Клиенты и финансы', icon: <ClubIcon name="clients" />, resources: ['clients', 'memberships', 'pricing-plans', 'payments', 'debts', 'cash-desk', 'financial-reports'] },
+  { key: 'category-horses', label: 'Лошади и постой', icon: <ClubIcon name="horse" />, resources: ['horses', 'stall-map', 'stalls', 'boarding-contracts'] },
+  { key: 'category-vet', label: 'Ветеринария', icon: <ClubIcon name="veterinary" />, resources: ['vet', 'vet/procedures', 'vet/medications', 'vet-specialists', 'vet-print'] },
+  { key: 'category-club', label: 'Клуб и команда', icon: <ClubIcon name="trainer" />, resources: ['staff', 'services', 'arenas'] },
+  { key: 'category-admin', label: 'Администрирование', icon: <ClubIcon name="settings" />, resources: ['users', 'settings'] },
 ] as const
 
 const categorizedResourceNames = new Set<string>(menuCategories.flatMap(category => [...category.resources]))
 
-function toCategorizedMenuItems(resources: TreeMenuItem[]): NonNullable<MenuProps['items']> {
+function toCategorizedMenuItems(resources: TreeMenuItem[], showTrainerCatalog: boolean): NonNullable<MenuProps['items']> {
   const result: NonNullable<MenuProps['items']> = []
 
   for (const category of menuCategories) {
     const categoryResources = resources.filter(item => category.resources.some(resourceName => resourceName === item.name))
     if (categoryResources.length) {
-      result.push({ key: category.key, icon: category.icon, label: category.label, children: toMenuItems(categoryResources) })
+      result.push({ key: category.key, icon: category.icon, label: category.label, children: [...(category.key === 'category-club' && showTrainerCatalog && categoryResources.some(item => item.name === 'staff') ? [{ key: 'trainer-catalog', icon: <ClubIcon name="trainer" />, label: <Link to="/staff?role=TRAINER">Тренеры</Link> }] : []), ...toMenuItems(categoryResources)] })
     }
   }
 
@@ -71,6 +66,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
   const [mobileOpen, setMobileOpen] = useState(false)
   const screens = Grid.useBreakpoint()
   const { menuItems, selectedKey, defaultOpenKeys } = useMenu()
+  const location = useLocation()
   const { mutate: logout, isPending } = useLogout()
   const { data: role } = usePermissions<Role>({})
   const { permissions } = useRoleAccess()
@@ -83,7 +79,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
     (item.name !== 'memberships' || role !== 'TRAINER') &&
     (item.name !== 'pricing-plans' || role !== 'TRAINER') &&
     (item.name !== 'cash-desk' || isAdministrativeRole(role) || role === 'MANAGER') &&
-    (item.name !== 'payments' || role !== 'TRAINER') &&
+    (!['payments', 'debts'].includes(item.name) || isAdministrativeRole(role) || role === 'MANAGER') &&
     (item.name !== 'dashboard' || isAdministrativeRole(role) || role === 'MANAGER') &&
     (moduleForResource(item.name) !== 'VETERINARY' || permissions.healthRead) &&
     (!['stalls', 'stall-map', 'boarding-contracts'].includes(item.name) || permissions.boardingAccess) &&
@@ -91,9 +87,13 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
   )
   const dashboardItems = visibleMenuItems.filter(item => item.name === 'dashboard')
   const uncategorizedItems = visibleMenuItems.filter(item => item.name !== 'dashboard' && !categorizedResourceNames.has(item.name))
+  const showTrainerCatalog = isAdministrativeRole(role) || role === 'MANAGER'
+  const locationParams = new URLSearchParams(location.search)
+  const trainerSelected = showTrainerCatalog && location.pathname === '/staff' && (!locationParams.get('tab') || locationParams.get('tab') === 'employees') && locationParams.get('role') === 'TRAINER' && !locationParams.get('group') && visibleMenuItems.some(item => item.name === 'staff')
+  const activeKey = trainerSelected ? 'trainer-catalog' : selectedKey
   const items: MenuProps['items'] = [
     ...toMenuItems(dashboardItems),
-    ...toCategorizedMenuItems(visibleMenuItems),
+    ...toCategorizedMenuItems(visibleMenuItems, showTrainerCatalog),
     ...toMenuItems(uncategorizedItems),
     { key: 'logout', icon: <LogoutOutlined />, label: 'Выход', disabled: isPending, onClick: () => logout() },
   ]
@@ -130,7 +130,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
         onClose={() => setMobileOpen(false)}
         styles={{ body: { padding: 0 } }}
       >
-        <Menu theme="dark" mode="inline" items={items} selectedKeys={[selectedKey]} defaultOpenKeys={initialOpenKeys}
+        <Menu theme="dark" mode="inline" items={items} selectedKeys={[activeKey]} defaultOpenKeys={initialOpenKeys}
           onClick={() => setMobileOpen(false)} />
       </Drawer>
     </>
@@ -138,13 +138,14 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
 
   return (
     <Layout.Sider className="crm-sidebar" theme="dark" collapsible collapsed={collapsed} onCollapse={changeCollapsed}
-      collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
+      width={244} collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
       <div className="sidebar-title-row sidebar-title-row--desktop">
         <BrandMark collapsed={collapsed} />
         <Button type="text" shape="circle" icon={darkMode ? <BulbOutlined /> : <MoonOutlined />}
           aria-label={darkMode ? 'Включить светлую тему' : 'Включить тёмную тему'} onClick={onToggleTheme} />
       </div>
-      <Menu className="no-scrollbar" theme="dark" mode="inline" items={items} selectedKeys={[selectedKey]} defaultOpenKeys={initialOpenKeys} style={{ flex: 1, overflowY: 'auto' }} />
+      <Menu className="no-scrollbar" theme="dark" mode="inline" items={items} selectedKeys={[activeKey]} defaultOpenKeys={initialOpenKeys} style={{ flex: 1, overflowY: 'auto' }} />
     </Layout.Sider>
   )
 }
+

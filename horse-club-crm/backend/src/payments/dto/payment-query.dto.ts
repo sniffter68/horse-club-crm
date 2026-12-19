@@ -7,4 +7,9 @@ export class PaymentQueryDto extends RefineQueryDto {
   @IsOptional()
   @IsIn(['MAIN', 'BOARDING'])
   cashboxType?: 'MAIN' | 'BOARDING';
+
+  @Transform(({ value }) => value === '' ? undefined : value)
+  @IsOptional()
+  @IsIn(['PENDING', 'PAID', 'REFUNDED', 'CANCELLED'])
+  status?: 'PENDING' | 'PAID' | 'REFUNDED' | 'CANCELLED';
 }

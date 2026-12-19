@@ -17,11 +17,41 @@ async function settled(page: Page) {
 }
 
 async function capture(page: Page, info: TestInfo, name: string) {
-  const directory = resolve('../docs/test-reports/full-crm-audit-2026-11-26', info.project.name)
+  const directory = resolve(process.env.CRM_AUDIT_OUTPUT_DIR ?? '../docs/test-reports/full-crm-audit-2026-11-26', info.project.name)
   await mkdir(directory, { recursive: true })
   const path = resolve(directory, `${name}.png`)
   await page.screenshot({ path, animations: 'disabled' })
   await info.attach(name, { path, contentType: 'image/png' })
+}
+
+// Verify the drawer has finished entering and its surface follows the selected theme.
+async function themedDrawer(page: Page, drawer: Locator, info: TestInfo) {
+  await expect(drawer).toBeVisible()
+  await settled(page)
+  await expect.poll(async () => {
+    const rect = await drawer.boundingBox()
+    return rect ? Math.abs(rect.x + rect.width - (page.viewportSize()?.width ?? 0)) : Infinity
+  }).toBeLessThanOrEqual(1)
+  await expect.poll(() => drawer.evaluate(el => {
+    const panel = el.closest('.ant-drawer-content') ?? el.querySelector('.ant-drawer-content') ?? el
+    return getComputedStyle(panel).backgroundColor
+  })).toBe(info.project.use.colorScheme === 'dark' ? 'rgb(36, 30, 28)' : 'rgb(255, 255, 255)')
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+}
+
+async function checkMobileFilters(page: Page, field: Locator) {
+  const toggle = page.getByRole('button', { name: /^Фильтры/ })
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(field).toBeHidden()
+    await toggle.click()
+    await expect(field).toBeVisible()
+    await toggle.click()
+    await expect(field).toBeHidden()
+  } else {
+    await expect(toggle).toBeHidden()
+    await expect(field).toBeVisible()
+  }
 }
 
 async function geometry(page: Page) {
@@ -63,16 +93,206 @@ async function geometry(page: Page) {
 }
 
 for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and runtime`, async ({ page }, info) => {
+  if (path === '/dashboard') {
+    const lesson = { id: uuid(20), trainerId: trainer.id, trainer, startTime: '2026-11-26T06:30:00Z', endTime: '2026-11-26T07:30:00Z', status: 'SCHEDULED', arena: null, trainerNote: null, bookings: [{ id: uuid(21), client, horse, clientConfirmed: false }] }
+    await page.route('**/api/workspace/admin-summary', route => route.fulfill({ json: {
+      date: '2026-11-26', generatedAt: '2026-11-26T06:00:00Z', timeZone: 'Europe/Moscow',
+      kpi: { lessonsToday: 1, activeRiders: 1, awaitingConfirmation: 1, newLeads: 0 },
+      today: [lesson], week: [lesson], unconfirmed: [lesson], leadRequests: [], actions: [],
+      finance: { accrued: '3000', paid: '1500', debt: '1500', mainBalance: 10000, boardingBalance: 3000, recognizedMembershipRevenue: '500' },
+    } }))
+  }
   await page.goto(path)
   await expect(page.locator('.crm-main')).toContainText(title)
   await expect(page.getByText('Страница не найдена', { exact: true })).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-theme', String(info.project.use.colorScheme))
   await settled(page)
+  if (path === '/dashboard') {
+    await expect(page.locator('.workspace-finance')).toContainText('Задолженность')
+    await expect(page.locator('.workspace-lesson')).toContainText(client.name)
+  }
   if (page.viewportSize()?.width === 390 && ['/memberships', '/stalls'].includes(path)) {
     await expect(page.locator('.responsive-record-list .ant-pagination')).toHaveCount(0)
   }
   await geometry(page)
   await capture(page, info, path.slice(1))
+})
+
+test('screen /schedule: populated calendar and booking form', async ({ page }, info) => {
+  const lesson = {
+    id: uuid(20), trainer, trainerId: trainer.id, service, serviceId: service.id, arena: null,
+    status: 'SCHEDULED', startTime: '2026-11-26T06:30:00Z', endTime: '2026-11-26T07:30:00Z',
+    cost: 1500, bookings: [{ id: uuid(21), client, clientId: client.id, horse, horseId: horse.id, costAmount: 1500, payments: [] }],
+  }
+  await page.route('**/api/lessons?*', route => route.fulfill({ json: [lesson] }))
+  await page.goto('/schedule')
+  await expect(page.locator('.schedule-page-heading')).toContainText('Расписание занятий')
+  await expect(page.locator('.fc-event').first()).toContainText(horse.name)
+  await checkMobileFilters(page, page.getByRole('combobox', { name: 'Фильтр по тренеру' }))
+  await capture(page, info, 'schedule-populated')
+  await page.getByRole('button', { name: 'Записать на тренировку', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: 'Записать на тренировку', exact: true })
+  await expect(drawer.getByRole('heading', { name: 'Клиент и услуга' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Дата и время' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Тренер, лошадь и место' })).toBeVisible()
+  await themedDrawer(page, drawer, info)
+  await capture(page, info, 'schedule-booking-form')
+})
+
+test('screen /horses: card catalog, pagination and table view', async ({ page }, info) => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({ ...horse, id: uuid(100 + index), name: `Лошадь ${index + 1}`, breed: 'Орловский рысак', maxDailyMinutes: 240, minRestMinutes: 45 }))
+  let offset = 0
+  await page.route('**/api/horses?*', route => {
+    const params = new URL(route.request().url()).searchParams
+    offset = Number(params.get('_start') ?? 0)
+    const limit = Number(params.get('_end') ?? 10) - offset
+    return route.fulfill({ json: rows.slice(offset, offset + limit), headers: { 'x-total-count': String(rows.length) } })
+  })
+  await page.goto('/horses')
+  await expect(page.locator('.horse-catalog-card')).toHaveCount(10)
+  await expect(page.locator('.horse-catalog-card').first()).toContainText('240 мин/день')
+  await capture(page, info, 'horses-cards')
+  await page.locator('.catalog-cards-pagination .ant-pagination-next').click()
+  await expect.poll(() => offset).toBe(10)
+  await expect(page.locator('.horse-catalog-card')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Таблица', exact: true }).click()
+  await expect(page.locator('.crm-entity-table')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Лошадь 11', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Карточки', exact: true }).click()
+  await expect(page.locator('.horse-catalog-card')).toHaveCount(2)
+})
+
+test('screen /clients: profile identity and sections', async ({ page }, info) => {
+  await page.goto('/clients')
+  await page.getByRole('button', { name: client.name, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка клиента', exact: true })
+  await expect(profile.getByRole('heading', { name: client.name, exact: true })).toBeVisible()
+  await expect(profile.getByRole('heading', { name: 'Контакты и соцсети' })).toBeVisible()
+  await expect(profile.getByRole('heading', { name: 'Обучение и предпочтения' })).toBeVisible()
+  await capture(page, info, 'client-profile')
+})
+
+test('screen /memberships: balance, profile and sale form', async ({ page }, info) => {
+  const membership = { id: uuid(6), client, totalLessons: 8, remainedLessons: 4, validUntil: '2027-01-10', isActive: true, totalPrice: 12000, pricePerLesson: 1500, recognizedRevenue: 6000, pricingPlan: { id: uuid(7), name: '8 занятий', price: 12000 }, members: [], payments: [], operations: [], bookings: [] }
+  await page.route('**/api/memberships?*', route => route.fulfill({ json: [membership], headers: { 'x-total-count': '1' } }))
+  await page.route(`**/api/memberships/${membership.id}`, route => route.fulfill({ json: membership }))
+  await page.goto('/memberships')
+  await expect(page.locator('.membership-remaining').first()).toContainText('4 / 8')
+  await capture(page, info, 'memberships-populated')
+  await page.getByRole('button', { name: client.name, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка абонемента', exact: true })
+  await expect(profile.locator('.finance-detail-summary')).toContainText('4 / 8')
+  await expect(profile.getByRole('heading', { name: 'Занятия и списания' })).toBeVisible()
+  await capture(page, info, 'membership-profile')
+  await page.goto('/memberships/new')
+  const drawer = page.getByRole('dialog', { name: 'Продажа абонемента', exact: true })
+  await expect(drawer.getByRole('heading', { name: 'Тариф и занятия' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Оплата и срок действия' })).toBeVisible()
+  await themedDrawer(page, drawer, info)
+  await capture(page, info, 'membership-sale')
+})
+
+test('screen /payments: populated journal and payment drawer', async ({ page }, info) => {
+  const payment = { id: uuid(40), client, clientId: client.id, amount: 1500, method: 'CASH', status: 'PAID', description: 'Аудит оплаты', paidAt: '2026-11-26T06:00:00Z', createdAt: '2026-11-26T06:00:00Z', updatedAt: '2026-11-26T06:00:00Z', booking: null, boardingContract: null, membership: null }
+  await page.route('**/api/payments?*', route => route.fulfill({ json: [payment], headers: { 'x-total-count': '1' } }))
+  await page.route(`**/api/payments/${payment.id}`, route => route.fulfill({ json: payment }))
+  await page.goto('/payments')
+  await expect(page.locator('.payment-journal-table .finance-amount').first()).toBeVisible()
+  await capture(page, info, 'payments-populated')
+  await page.getByRole('button', { name: client.name, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка начисления', exact: true })
+  await expect(profile.locator('.finance-detail-summary')).toContainText('Сумма начисления')
+  await capture(page, info, 'payment-profile')
+  await page.goto('/payments')
+  await page.getByRole('button', { name: 'Принять платёж', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: 'Принять оплату / Касса', exact: true })
+  await expect(drawer.getByRole('heading', { name: 'Клиент и назначение' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Полученная оплата' })).toBeVisible()
+  await expect(drawer.getByRole('button', { name: 'Провести платёж' })).toBeDisabled()
+  await themedDrawer(page, drawer, info)
+  await capture(page, info, 'payment-drawer')
+})
+
+test('screen /cash-desk: real summary fields and journal', async ({ page }, info) => {
+  await page.goto('/cash-desk')
+  await expect(page.getByTestId('cash-metric-card')).toHaveCount(5)
+  await expect(page.locator('.cash-overview-cards')).toContainText('Касса клуба')
+  await expect(page.locator('#cash-journal')).toContainText('Кассовая книга')
+  await settled(page)
+  await capture(page, info, 'cash-desk')
+})
+
+test('screen /debts: pending accruals and details', async ({ page }, info) => {
+  const payment = { id: uuid(51), client, clientId: client.id, amount: 1500, method: null, status: 'PENDING', description: 'Аудит долга', paidAt: null, createdAt: '2026-11-26T06:00:00Z', updatedAt: '2026-11-26T06:00:00Z', booking: null, boardingContract: null, membership: null }
+  let pending = false
+  await page.route('**/api/payments?*', route => {
+    pending = new URL(route.request().url()).searchParams.get('status') === 'PENDING'
+    return route.fulfill({ json: pending ? [payment] : [], headers: { 'x-total-count': pending ? '1' : '0' } })
+  })
+  await page.route(`**/api/payments/${payment.id}`, route => route.fulfill({ json: payment }))
+  await page.goto('/debts')
+  await expect(page.locator('.debt-list-summary')).toContainText('1')
+  expect(pending).toBe(true)
+  await expect(page.getByRole('button', { name: 'Принять оплату', exact: true })).toBeVisible()
+  if (info.project.use.colorScheme === 'dark') await expect(page.getByRole('button', { name: client.name, exact: true })).toHaveCSS('color', 'rgb(228, 218, 208)')
+  await capture(page, info, 'debts-populated')
+  await page.getByRole('button', { name: client.name, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка задолженности', exact: true })
+  await expect(profile.locator('.finance-detail-summary')).toContainText('К оплате')
+  await expect(profile).toContainText('Не оплачено')
+  await expect(profile.getByRole('button', { name: 'Принять оплату', exact: true })).toBeEnabled()
+  await capture(page, info, 'debt-profile')
+})
+
+test('screen /lesson-history: participant attendance journal', async ({ page }, info) => {
+  const lesson = { id: uuid(52), startTime: '2026-11-26T06:00:00Z', endTime: '2026-11-26T07:00:00Z', status: 'COMPLETED', trainer, service, arena: null, bookings: [{ id: uuid(53), attendanceStatus: 'ATTENDED', client, horse, membership: { id: uuid(6), totalLessons: 8, remainedLessons: 4, validUntil: '2027-01-10' }, payments: [] }] }
+  await page.route('**/api/lessons/history?*', route => route.fulfill({ json: [lesson], headers: { 'x-total-count': '1' } }))
+  await page.goto('/lesson-history')
+  await expect(page.locator('.lesson-history-summary')).toContainText('1')
+  await expect(page.locator('.attendance-journal-participants')).toContainText('Был')
+  await checkMobileFilters(page, page.locator('.lesson-history-filters').getByRole('combobox').first())
+  await capture(page, info, 'attendance-journal')
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
+  await expect(profile.getByRole('heading', { name: 'Участники', exact: true })).toBeVisible()
+  await expect(profile).toContainText('Абонемент · осталось 4')
+  await capture(page, info, 'attendance-profile')
+})
+
+test('screen /staff: trainer catalog, profile and table', async ({ page, audit }, info) => {
+  const person = { ...employee, id: uuid(70), fullName: trainer.fullName, roleTitle: 'Тренер', phone: '+79991234567', shifts: [{ id: uuid(72) }], user: { ...employee.user, role: 'TRAINER', trainerId: trainer.id, trainer: { ...trainer, commissionPercent: 30, payScheme: 'CLUB' } } }
+  let filter = ''
+  await page.route('**/api/staff?*', route => {
+    filter = new URL(route.request().url()).searchParams.get('role') ?? ''
+    return route.fulfill({ json: { data: [person], total: 1 } })
+  })
+  await page.route('**/api/lessons?*', route => route.fulfill({ json: [{
+    id: uuid(71), trainer, service, arena: null, status: 'SCHEDULED', startTime: '2026-11-26T06:30:00Z', endTime: '2026-11-26T07:30:00Z', bookings: [{ id: uuid(73), client, horse, membership: null }],
+  }] }))
+  await page.route('**/api/staff/shifts?*', route => route.fulfill({ json: { data: [{ id: uuid(72), staffId: person.id, date: '2026-11-26', startTime: '09:00', endTime: '17:00', status: 'SCHEDULED' }], total: 1 } }))
+  await page.goto('/staff?role=TRAINER')
+  const card = page.locator('.trainer-catalog-card')
+  await expect(card).toHaveCount(1)
+  expect(filter).toBe('TRAINER')
+  await expect(card).toContainText('1 · 60 мин')
+  await expect(card).toContainText('На смене')
+  await checkMobileFilters(page, page.getByRole('combobox', { name: 'Фильтр роли' }))
+  await capture(page, info, 'trainers-catalog')
+  await card.getByRole('button', { name: trainer.fullName, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка тренера', exact: true })
+  await expect(profile.getByRole('heading', { name: 'Контакты и специализация' })).toBeVisible()
+  await expect(profile.locator('.trainer-week')).toContainText('09:00–17:00')
+  await expect(profile.locator('.trainer-lessons')).toContainText(client.name)
+  await themedDrawer(page, profile, info)
+  await capture(page, info, 'trainer-profile')
+  await profile.getByRole('button', { name: 'Редактировать', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: `Редактирование сотрудника: ${trainer.fullName}`, exact: true })
+  await expect(edit.getByLabel('ФИО', { exact: true })).toHaveValue(trainer.fullName)
+  await page.goto('/staff?role=TRAINER')
+  await page.getByText('Таблица', { exact: true }).click()
+  await expect(page.locator('.crm-entity-table')).toBeVisible()
+  await expect(page.locator('.trainer-catalog-card')).toHaveCount(0)
+  expect(audit.mutations).toHaveLength(0)
 })
 
 async function choose(page: Page, container: Locator, label: string, text: string) {
@@ -238,8 +458,14 @@ test('scenario 2: create lesson with soft direction warnings and debit membershi
   await drawer.getByRole('button', { name: 'Записать на тренировку', exact: true }).click()
   await expect(drawer).toBeHidden()
   await page.locator('.fc-event').first().click()
+  await expect(page.getByRole('dialog', { name: 'Карточка занятия', exact: true })).toBeVisible()
+  await capture(page, info, 'booking-profile')
   await page.getByRole('button', { name: 'Отметить присутствие', exact: true }).click()
-  await page.getByRole('button', { name: 'Завершить занятие', exact: true }).click()
+  const attendance = page.getByRole('dialog', { name: 'Занятие состоялось', exact: true })
+  await expect(attendance.getByRole('heading', { name: 'Участники занятия' })).toBeVisible()
+  await expect(attendance.getByRole('heading', { name: 'Оплата и списание' })).toBeVisible()
+  await capture(page, info, 'attendance-completion')
+  await attendance.getByRole('button', { name: 'Завершить занятие', exact: true }).click()
   await expect.poll(() => remaining).toBe(7)
   await page.goto('/clients')
   await page.getByRole('button', { name: client.name, exact: true }).click()
@@ -250,6 +476,8 @@ test('scenario 3: horse directions, stall map and isolated boarding receipt', as
   await page.goto('/horses')
   await page.getByRole('button', { name: horse.name, exact: true }).click()
   const card = page.getByRole('dialog', { name: 'Карточка лошади', exact: true })
+  await expect(card.getByRole('heading', { name: horse.name, exact: true })).toBeVisible()
+  await capture(page, info, 'horse-profile')
   await card.getByRole('button', { name: 'Редактировать', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'Редактирование лошади', exact: true })
   for (const [label, checked] of [['Индивидуальные тренировки', true], ['Групповые занятия', false], ['Прогулки и выезды', false], ['Иппотерапия и фотосессии', true]] as const) {
@@ -305,7 +533,7 @@ test.describe('TRAINER role', () => {
       expect(body.status).toBe('COMPLETED'); status = body.status
       return route.fulfill({ json: { status } })
     })
-    for (const path of ['/settings', '/staff', '/shifts', '/finance', '/cash-desk', '/boarding', '/leads']) {
+    for (const path of ['/settings', '/staff', '/shifts', '/finance', '/cash-desk', '/boarding', '/leads', '/debts']) {
       await page.goto(path)
       await expect(page).toHaveURL(/\/trainer$/)
       await expect(page.locator('.cashbox-header-widget')).toHaveCount(0)

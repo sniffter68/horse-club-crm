@@ -1,3 +1,4 @@
+import { ClubHeading } from '../../components/ClubHeading'
 import { isAdministrativeRole } from '../../administrativeRole'
 import { MonthlyReconciliation } from './MonthlyReconciliation'
 import { usePermissions as useModules } from '../../modulePermissions'
@@ -103,7 +104,7 @@ function CashDeskBook() {
   } })
   return <Space className="cash-desk-page gap-6" direction="vertical" size="large" style={{ width: '100%' }}>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
-    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><Typography.Title level={2}>Касса</Typography.Title><Space wrap>
+    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><Typography.Title level={2}><ClubHeading icon="wallet">Касса</ClubHeading></Typography.Title><Space wrap>
       {writable && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setExpenseOpen(true)}>Добавить расход</Button>}
       <Button onClick={() => setReconciliationOpen(true)}>Сверка остатков</Button>
       {isAdministrativeRole(role) && <CashManagement writable={writable} />}
@@ -145,3 +146,4 @@ function CashDeskBook() {
     </Modal>
   </Space>
 }
+

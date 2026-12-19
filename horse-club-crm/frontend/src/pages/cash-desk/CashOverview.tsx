@@ -1,3 +1,4 @@
+import { ClubIcon } from '../../components/ClubIcon'
 import { Alert, Button, Card, Drawer, Space, Statistic, Typography } from 'antd'
 import { useState } from 'react'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
@@ -19,7 +20,7 @@ export function CashOverview({ summary, loading }: { summary?: CashSummary; load
       {([
         ['Касса клуба', summary?.cashboxes?.mainBalance, activity?.revenue?.main],
         ['Касса постоя', summary?.cashboxes?.boardingBalance, activity?.revenue?.boarding],
-      ] as const).map(([title, balance, revenue]) => <Card title={title} key={title}>
+      ] as const).map(([title, balance, revenue]) => <Card title={<span className="club-icon-label"><ClubIcon name="payments" />{title}</span>} key={title}>
         <Space direction="vertical">
           <Statistic title="Текущий остаток" loading={loading} value={amount(balance)} />
           <Typography.Text type="secondary">Выручка за текущий месяц</Typography.Text>

@@ -1,3 +1,4 @@
+import { ClubIcon } from '../../components/ClubIcon'
 import { getMediaUrl } from '../../apiUrl'
 import { horseServiceSettings } from './serviceAvailability'
 import { horseAnimalTypeLabels } from './animalType'
@@ -8,7 +9,7 @@ import { useState } from 'react'
 import { PrinterOutlined } from '@ant-design/icons'
 import { HorseForm } from './form'
 import { CatalogEditAction } from '../catalogs/EditDrawer'
-import { Alert, Avatar, Button, Empty, List, Space, Tabs, Tag, Typography } from 'antd'
+import { Alert, Avatar, Button, Card, Empty, List, Space, Tabs, Tag, Typography } from 'antd'
 import { TableCellText } from '../../components/ConfigurableTable'
 import { money } from '../catalogs/format'
 import { CatalogList } from '../catalogs/shared'
@@ -43,7 +44,21 @@ export function HorseList() {
   const [selectedId, setSelectedId] = useState<string | undefined>(linkedId && isUuid(linkedId) ? linkedId : undefined)
   const [printHorseId, setPrintHorseId] = useState<string>()
   return <>
-    <CatalogList<Horse> resource="horses" onSearchSelect={setSelectedId} storageKey="horse_crm_horses_columns_v1" defaultHiddenColumns={['riderLevel', 'minRestMinutes', 'description']} title="Лошади" columns={[
+    <CatalogList<Horse> resource="horses" onSearchSelect={setSelectedId} storageKey="horse_crm_horses_columns_v1" defaultHiddenColumns={['riderLevel', 'minRestMinutes', 'description']} title="Лошади" renderCard={(horse, actions) => <Card className="horse-catalog-card" size="small">
+      <div className="horse-catalog-card__identity">
+        <Avatar shape="square" className="horse-catalog-card__photo" size={104} src={horse.imageUrl ? getMediaUrl(horse.imageUrl) : undefined} icon={!horse.imageUrl ? <ClubIcon name="horse" width={42} height={42} /> : undefined} />
+        <div className="horse-catalog-card__meta">
+          <CardLink onClick={() => setSelectedId(horse.id)}>{horse.name}</CardLink>
+          <Typography.Text type="secondary">{[horse.breed, horse.coat, horse.sex ? sexes[horse.sex] : null].filter(Boolean).join(' · ') || 'Характеристики не указаны'}</Typography.Text>
+          {horse.deletedAt ? <Tag>В архиве</Tag> : <HorseStatusTag horse={horse} />}
+        </div>
+      </div>
+      <dl className="horse-catalog-card__facts">
+        <div><dt>Лимит нагрузки</dt><dd>{horse.maxDailyMinutes ?? '—'} мин/день</dd></div>
+        <div><dt>Минимальный отдых</dt><dd>{horse.minRestMinutes ?? '—'} мин</dd></div>
+      </dl>
+      {actions && <div className="horse-catalog-card__actions">{actions}</div>}
+    </Card>} columns={[
       { key: 'name', fixed: 'left', width: 180, title: 'Кличка / Фото', sorter: true, render: (_: unknown, row) => <Space size={8}><Avatar shape="square" size={32} src={row.imageUrl ? <img src={getMediaUrl(row.imageUrl)} alt={row.name} /> : undefined}>{row.name.slice(0, 1)}</Avatar><CardLink onClick={() => setSelectedId(row.id)}>{row.name}</CardLink></Space> },
       { key: 'breed', align: 'center', width: 130, dataIndex: 'breed', title: 'Порода', sorter: true },
       { key: 'coat', align: 'center', width: 110, dataIndex: 'coat', title: 'Масть' },
@@ -56,6 +71,7 @@ export function HorseList() {
     ]} />
     <DetailsModal<HorseDetails> resource="horses" id={selectedId} title="Карточка лошади" onClose={() => setSelectedId(undefined)} width={960}
       header={horse => <ProfileHeader title="Карточка лошади" name={horse.name}
+        avatar={<Avatar shape="square" size={88} className="horse-profile-photo" src={horse.imageUrl ? getMediaUrl(horse.imageUrl) : undefined} icon={!horse.imageUrl ? <ClubIcon name="horse" width={40} height={40} /> : undefined} />}
         badges={horse.deletedAt ? <Tag>Лошадь в архиве</Tag> : <HorseStatusTag horse={horse} />}
         actions={<>
           {!horse.deletedAt && <>
@@ -67,12 +83,12 @@ export function HorseList() {
           </Button>}
         </>} />} >
       {(horse, ready) => <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <ProfileSection title="Доступность для занятий"><Space wrap>
+        <ProfileSection title="Доступность для занятий" icon="riding"><Space wrap>
           {horseServiceSettings.filter(setting => horse[setting.key] !== false).map(setting => <Tag className="crm-tag crm-tag--success" key={setting.key}>{setting.title}</Tag>)}
           {horseServiceSettings.every(setting => horse[setting.key] === false) && <span>Все направления отключены</span>}
         </Space></ProfileSection>
         {horse.deletedAt && <Alert type="info" showIcon message="Лошадь в архиве" description="История занятий, постоя и ветеринарные записи сохранены. Назначение на занятия недоступно." />}
-        <ProfileSection title="Основная информация"><ProfileFields items={[
+        <ProfileSection title="Основная информация" icon="horse"><ProfileFields items={[
           { label: 'Тип животного', value: <Tag className="crm-tag">{horseAnimalTypeLabels[horse.animalType ?? 'HORSE']}</Tag> },
           { label: 'Пол', value: horse.sex ? sexes[horse.sex] : 'Не указан' },
           { label: 'Порода', value: horse.breed || 'Не указана' },
@@ -88,7 +104,7 @@ export function HorseList() {
           { label: 'Статус постоя', value: horse.currentBoardingContract
             ? horse.currentBoardingContract.status === 'ACTIVE' ? 'Активен' : 'Приостановлен' : 'Нет действующего договора' },
         ]} /></ProfileSection>
-        <ProfileSection title="Рабочие нормативы"><ProfileFields items={[
+        <ProfileSection title="Рабочие нормативы" icon="clock"><ProfileFields items={[
           { label: 'Лимит дневной нагрузки', value: `${horse.maxDailyMinutes ?? '—'} мин/день` },
           { label: 'Минимальный отдых', value: `${horse.minRestMinutes ?? '—'} мин` },
           { label: 'Рекомендуемый уровень всадника', value: horse.riderLevel || 'Не указан' },
@@ -107,7 +123,7 @@ export function HorseList() {
           ...(canManage && permissions.boardingAccess ? [{ key: 'boarding', label: 'Постой и расходы', children: <HorseBoardingExpenses horseId={horse.id} privateBoarding={Boolean(horse.currentBoardingContract?.client)} /> }] : []),
           ...(permissions.healthRead ? [{ key: 'vet', label: 'Здоровье и ковка', children: <VetJournal key={horse.id} horseId={horse.id} /> }] : []),
         ]} />
-        {!horse.deletedAt && <ProfileSection title="Предстоящие занятия и расписание">
+        {!horse.deletedAt && <ProfileSection title="Предстоящие занятия и расписание" icon="calendar">
           <HorseIssues key={horse.id} horseId={horse.id} />
         </ProfileSection>}
         <section><Typography.Title level={5}>Последние занятия</Typography.Title>
@@ -121,3 +137,4 @@ export function HorseList() {
     {permissions.healthRead && printHorseId && <StallSign horseId={printHorseId} onClose={() => setPrintHorseId(undefined)} />}
   </>
 }
+

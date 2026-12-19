@@ -246,3 +246,14 @@ Android/PWA (26.11.2026): манифест использует существу
 
 
 Compact UI (27.11.2026): page gutter 16px, section gap 12px, card padding 16px, table rows 44px minimum (multiline values may expand). Runtime owners: --crm-page-gutter, --crm-section-gap, --crm-card-padding, --crm-row-height in frontend/src/index.css. Shared components: AppLayout/Sidebar, CatalogList, ConfigurableTable and ResponsiveTable. Palette and typography retained. Laptop tables use proportional column budgets; TableCellText exposes truncated text. Search, filters, create and column settings share a toolbar.
+
+
+## Horse Club UI 2.0 — первый интеграционный пакет (19.12.2026)
+
+- Утверждённая библиотека из 20 двухслойных SVG сохранена как локальная геометрия `ClubIcon`. Старые имена wallet/users/bell/activity имеют совместимые алиасы; clock/check остаются линейными. Не вводятся зависимости или сетевые запросы. Для тёмной темы, бокового меню и тёмных шторок используется тёмный вариант утверждённого набора.
+- Знак клуба, категории и существующие пункты меню используют Duotone. Сохраняются маршруты, группировка, ролевые фильтры, сворачивание и мобильная шторка. Ширина раскрытой панели 244 px.
+- Dashboard: светлая компактная шапка в цвете рабочей поверхности, отдельные пиктограммы у четырёх KPI, расписания, финансов и журнала; все прежние показатели, фильтры, формы, действия, ARIA-имена и маршруты остаются рабочими. Размеры карточек и таблиц обновлены через общие CSS-рецепты в `ui-polish.css`.
+- `ClubHeading` используется в каталогах, расписании, журнале занятий, абонементах, платежах, кассе, персонале и финансовых отчётах. Общая оболочка, профильные секции и формы применяют единое оформление. Оригинальные палитра и токены, финансовая и операционная логика, API и БД не меняются.
+- Это первый интеграционный пакет, а не утверждение о полном визуальном совпадении всех макетов. Для точного переноса отдельных экранов нужно сравнить реальные страницы с прототипом при 1440/1024/390 px в двух темах, включая пустые и длинные данные, состояния доступа и формы.
+
+Проверки: `frontend/src/components/ClubIcon.test.tsx`, `frontend/e2e/dashboard.spec.ts`, существующая матрица CRM checks. Выкладка только после проверки и согласования; merge в main автоматически запускает production deploy.

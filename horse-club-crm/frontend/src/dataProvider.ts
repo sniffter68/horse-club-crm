@@ -44,6 +44,12 @@ export const dataProvider = {
         params.set(filter.field, filter.value)
         continue
       }
+      if (resource === 'payments' && 'field' in filter && filter.field === 'status' && filter.operator === 'eq') {
+        if (!filter.value) continue
+        if (!['PENDING', 'PAID', 'REFUNDED', 'CANCELLED'].includes(filter.value)) throw new Error('Недопустимый статус оплаты')
+        params.set('status', filter.value)
+        continue
+      }
       if (resource === 'payments' && 'field' in filter && filter.field === 'cashboxType' && filter.operator === 'eq') {
         if (!filter.value) continue
         if (!['MAIN', 'BOARDING'].includes(filter.value)) throw new Error('Недопустимый тип кассы')
