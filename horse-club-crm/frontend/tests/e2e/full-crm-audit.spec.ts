@@ -95,10 +95,12 @@ async function geometry(page: Page) {
 for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and runtime`, async ({ page }, info) => {
   if (path === '/dashboard') {
     const lesson = { id: uuid(20), trainerId: trainer.id, trainer, startTime: '2026-11-26T06:30:00Z', endTime: '2026-11-26T07:30:00Z', status: 'SCHEDULED', arena: null, trainerNote: null, bookings: [{ id: uuid(21), client, horse, clientConfirmed: false }] }
+    const alternateTrainer = { id: uuid(95), name: 'Тренер Соколова' }
+    const lessons = Array.from({ length: 6 }, (_, index) => ({ ...lesson, id: uuid(20 + index), trainerId: index % 2 ? alternateTrainer.id : trainer.id, trainer: index % 2 ? alternateTrainer : trainer, startTime: `2026-11-26T${String(6 + index).padStart(2, '0')}:30:00Z`, endTime: `2026-11-26T${String(7 + index).padStart(2, '0')}:30:00Z`, bookings: [{ ...lesson.bookings[0], id: uuid(50 + index), client: index ? { id: uuid(60 + index), name: `Всадник 0${index + 1}` } : client }] }))
     await page.route('**/api/workspace/admin-summary', route => route.fulfill({ json: {
       date: '2026-11-26', generatedAt: '2026-11-26T06:00:00Z', timeZone: 'Europe/Moscow',
-      kpi: { lessonsToday: 1, activeRiders: 1, awaitingConfirmation: 1, newLeads: 0 },
-      today: [lesson], week: [lesson], unconfirmed: [lesson], leadRequests: [], actions: [],
+      kpi: { lessonsToday: 6, activeRiders: 6, awaitingConfirmation: 6, newLeads: 0 },
+      today: lessons, week: lessons, unconfirmed: lessons, leadRequests: [], actions: [],
       finance: { accrued: '3000', paid: '1500', debt: '1500', mainBalance: 10000, boardingBalance: 3000, recognizedMembershipRevenue: '500' },
     } }))
   }
@@ -108,8 +110,19 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
   await expect(page.locator('html')).toHaveAttribute('data-theme', String(info.project.use.colorScheme))
   await settled(page)
   if (path === '/dashboard') {
-    await expect(page.locator('.workspace-finance')).toContainText('Задолженность')
-    await expect(page.locator('.workspace-lesson')).toContainText(client.name)
+    await expect(page.locator('.workspace-finance').first()).toContainText('Задолженность')
+    await expect(page.locator('.workspace-lesson')).toHaveCount(6)
+    await expect(page.locator('.workspace-lesson').first()).toContainText(client.name)
+    await expect(page.locator('.workspace-lesson-horse').first()).toContainText(horse.name)
+    await page.getByRole('combobox', { name: 'Фильтр по тренерам' }).click()
+    await page.getByRole('option', { name: 'Тренер Соколова' }).click()
+    await expect(page.locator('.workspace-lesson')).toHaveCount(3)
+    await page.getByRole('combobox', { name: 'Фильтр по тренерам' }).click()
+    await page.getByRole('option', { name: 'Все тренеры' }).click()
+    await expect(page.locator('.workspace-lesson')).toHaveCount(6)
+    await expect(page.locator('.workspace-attention-card')).toContainText('Требуют внимания')
+    await expect(page.locator('.workspace-finance-progress')).toContainText('50%')
+    await expect(page.locator('.workspace-panel-footer').getByRole('link', { name: /Открыть расписание/ })).toHaveAttribute('href', '/schedule')
   }
   if (page.viewportSize()?.width === 390 && ['/memberships', '/stalls'].includes(path)) {
     await expect(page.locator('.responsive-record-list .ant-pagination')).toHaveCount(0)

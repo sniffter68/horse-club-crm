@@ -134,7 +134,7 @@ for (const width of [1440, 390]) test(`cash card opens matching club balances wi
       totalCash: '0', totalCard: '0', totalRevenue: '0', totalExpenses: '0', totalExpensesCash: '0', totalExpensesCard: '0',
       netTotal: '0', operationsCount: 0, operations: [] } }))
   await page.goto('/')
-  const link = page.locator('.workspace-finance')
+  const link = page.locator('.workspace-finance-secondary')
   await expect(link).toContainText(/1\s*000,00/)
   await expect(link).toContainText(/2\s*000,00/)
   await page.goto('/cash-desk')
@@ -637,7 +637,7 @@ for (const width of [1440, 1024, 390]) test(`dashboard shift journal toggles ind
     expect(Math.abs(topGap - bottomGap)).toBeLessThanOrEqual(2)
   }
   await expectSectionGaps()
-  const mainCards = page.locator('.admin-workspace-columns > .workspace-main-card')
+  const mainCards = page.locator('.admin-workspace-columns .workspace-main-card')
   const financeCard = page.locator('.workspace-finance-card')
   const initialFinanceHeight = await financeCard.evaluate(card => card.getBoundingClientRect().height)
   await page.getByText('Неделя', { exact: true }).click()
@@ -648,8 +648,8 @@ for (const width of [1440, 1024, 390]) test(`dashboard shift journal toggles ind
     const { top, bottom } = card.getBoundingClientRect()
     return { top, bottom }
   }))
-  expect(initialRects).toHaveLength(2)
-  if (width > 800) {
+  expect(initialRects).toHaveLength(3)
+  if (width > 1100) {
     expect(initialRects[0].bottom).toBeGreaterThan(initialRects[1].bottom + 100)
     expect(Math.abs(initialRects[0].top - initialRects[1].top)).toBeLessThanOrEqual(2)
   } else {
