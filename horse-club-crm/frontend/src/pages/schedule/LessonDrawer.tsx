@@ -170,15 +170,18 @@ export function LessonDrawer({ initialDateTime, initialTrainerId, initialArenaId
     <Typography.Paragraph type="secondary">Время Москвы. Проверяем здоровье, дневную нагрузку и занятость ресурсов.</Typography.Paragraph>
     {(failure || catalogs.error || availability.error) && <Alert type="error" showIcon message={failure || catalogs.error || availability.error || 'Не удалось загрузить клиентов'}
       action={<Button onClick={() => { retry(n => n + 1) }}>Повторить</Button>} />}
+    <h3 className="booking-section-title">Клиент и услуга</h3>
     <Form.Item name="clientId" label="Клиент" rules={required}><ClientSelectWithCreate bookingForTrainer={isTrainer} aria-label="Клиент" showSearch allowClear placeholder="Имя или телефон" /></Form.Item>
-    <Form.Item name="startTime" label="Дата и время (Москва)" rules={required}>
-      <BookingDateTimePicker />
-    </Form.Item>
     <Form.Item name="serviceId" label="Услуга" rules={required}><Select onInputKeyDown={stopPopupEscape} aria-label="Услуга" loading={catalogs.loading} showSearch optionFilterProp="label"
       options={catalogs.services.filter(row => !isTrainer || row.trainerParticipation !== false).map(row => ({ value: row.id, label: isTrainer ? `${row.title || row.name} · ${row.durationMinutes ?? 60} мин.` : `${row.title || row.name} · ${Number(row.price ?? 0).toLocaleString('ru-RU')} руб. · ${row.durationMinutes ?? 60} мин.` }))}
       onChange={id => { const selected = catalogs.services.find(row => row.id === id); form.setFieldsValue({ participantsCount: 1, pricePerPerson: isPerPersonService(selected) ? Number(selected?.price ?? 0) : undefined, durationMinutes: selected?.durationMinutes ?? 60, cost: Number(selected?.price ?? 0), prepaymentAmount: 0, prepaymentMethod: undefined, ...(selected?.trainerParticipation === false ? { trainerId: undefined } : {}) }) }} /></Form.Item>
+    <h3 className="booking-section-title">Дата и время</h3>
+    <Form.Item name="startTime" label="Дата и время (Москва)" rules={required}>
+      <BookingDateTimePicker />
+    </Form.Item>
     <Form.Item name="durationMinutes" label="Длительность, мин" rules={[...required, { type: 'number', min: 1, max: 480 }]}><InputNumber min={1} max={480} precision={0} /></Form.Item>
     {to && <Typography.Paragraph aria-live="polite">Окончание: {DateTime.fromISO(to).setZone(CLUB_TIME_ZONE).toFormat('dd.MM.yyyy HH:mm')} (Москва)</Typography.Paragraph>}
+    <h3 className="booking-section-title">Тренер, лошадь и место</h3>
     {trainerParticipates && <Form.Item name="trainerId" label="Тренер" rules={required}><Select disabled={ownOnly || access.loading} onChange={preferences.trainerChanged} onInputKeyDown={stopPopupEscape} aria-label="Тренер" loading={catalogs.loading || conflicts.loading} showSearch optionFilterProp="label"
       options={catalogs.trainers.filter(row => !ownOnly || row.id === ownTrainerId).map(row => ({ value: row.id, label: `${row.fullName || row.name} (занято ${conflicts.trainerOccupancy(row.id) ?? '…'}/${row.maxParallelLessons ?? 4})` }))} /></Form.Item>}
     {trainerId && <Typography.Paragraph type="secondary">Начисление получит: {catalogs.trainers.find(row => row.id === trainerId)?.fullName || catalogs.trainers.find(row => row.id === trainerId)?.name}. После оплаты тренер будет зафиксирован.</Typography.Paragraph>}
@@ -195,6 +198,7 @@ export function LessonDrawer({ initialDateTime, initialTrainerId, initialArenaId
     {horseConflict && <Alert type="error" showIcon message="Лошадь занята в выбранный интервал. Выберите другое время или лошадь." />}
     <Form.Item name="arenaId" label="Манеж / локация"><Select onInputKeyDown={stopPopupEscape} allowClear showSearch optionFilterProp="label" loading={catalogs.loading}
       options={catalogs.arenas.map(row => ({ value: row.id, label: row.name }))} /></Form.Item>
+    {(allowMembership || (!isTrainer && serviceId)) && <h3 className="booking-section-title">Оплата</h3>}
     {allowMembership && !isTrainer && eligibleMemberships.length > 0 && <Alert type="info" showIcon message={<Checkbox checked={Boolean(membershipId)} onChange={event => form.setFieldValue('membershipId', event.target.checked ? eligibleMemberships[0].id : undefined)}>Списать занятие с абонемента</Checkbox>} />}
     {allowMembership && <Form.Item name="membershipId" label="Абонемент" extra="Оставьте пустым для разового занятия.">
       <Select onInputKeyDown={stopPopupEscape} allowClear loading={membershipsLoading} placeholder="Без абонемента" options={isTrainer ? trainerMemberships.map(membership => ({ value: membership.id, label: membership.title || 'Активный абонемент' })) : eligibleMemberships.map(membership => ({ value: membership.id, label: `${membership.pricingPlan?.name || membership.title || 'Абонемент'} · Осталось: ${membership.remainingUnits ?? membership.remainedLessons}` }))} />

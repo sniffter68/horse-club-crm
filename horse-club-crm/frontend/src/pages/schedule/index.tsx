@@ -295,14 +295,19 @@ export function SchedulePage() {
   const selectedHours = schedule ? clubHoursForDate(schedule, workloadDate) : undefined
   return <Space className="schedule-page" direction="vertical" size="middle" style={{ width: '100%' }}>
     {completing && <CompleteLessonModal lesson={completing} onClose={updated => { setDetail(updated); setCompleting(undefined) }} onSaved={updated => { setCompleting(undefined); setDetail(updated); setRevision(v => v + 1) }} />}
-    <Typography.Title level={2}><ClubHeading icon="calendar">Расписание занятий</ClubHeading></Typography.Title>
-    <Typography.Text type="secondary">Часовой пояс клуба: {CLUB_TIME_ZONE}</Typography.Text>
+    <header className="schedule-page-heading">
+      <div>
+        <Typography.Title level={2}><ClubHeading icon="calendar">Расписание занятий</ClubHeading></Typography.Title>
+        <Typography.Text type="secondary">Часовой пояс клуба: {CLUB_TIME_ZONE}</Typography.Text>
+      </div>
+      {canManage && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={!ready} onClick={() => openBooking()}>Записать на тренировку</Button>}
+    </header>
     {failure}
     <HorseIssues revision={revision} />
-    <Space className="schedule-toolbar" wrap>
-      <Select aria-label="Фильтр по тренеру" placeholder="Все тренеры" allowClear showSearch optionFilterProp="label" style={{ width: compactLayout ? '100%' : 240 }} options={trainerOptions} value={trainerId} onChange={setTrainerId} />
-      <Select aria-label="Фильтр по лошади" placeholder="Все лошади" allowClear showSearch optionFilterProp="label" style={{ width: compactLayout ? '100%' : 240 }} options={horseOptions.map(option => ({ ...option, disabled: false }))} value={horseId} onChange={setHorseId} />
-      <Select aria-label="Фильтр по манежу" placeholder="Все манежи" allowClear showSearch optionFilterProp="label" style={{ width: compactLayout ? '100%' : 240 }} options={arenaOptions.map(option => ({ ...option, disabled: false }))} value={arenaId} onChange={setArenaId} />
+    <div className="schedule-toolbar schedule-filters">
+      <Select aria-label="Фильтр по тренеру" placeholder="Все тренеры" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={trainerOptions} value={trainerId} onChange={setTrainerId} />
+      <Select aria-label="Фильтр по лошади" placeholder="Все лошади" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={horseOptions.map(option => ({ ...option, disabled: false }))} value={horseId} onChange={setHorseId} />
+      <Select aria-label="Фильтр по манежу" placeholder="Все манежи" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={arenaOptions.map(option => ({ ...option, disabled: false }))} value={arenaId} onChange={setArenaId} />
       <Button icon={<ReloadOutlined />} onClick={() => { setError(undefined); setRevision(value => value + 1) }}>Обновить</Button>
       <label className="horse-workload-date">Дата нагрузки<Input aria-label="Дата нагрузки" type="date" value={workloadDate} onChange={event => {
         const date = event.target.value
@@ -310,17 +315,16 @@ export function SchedulePage() {
         setWorkloadDate(date); calendarRef.current?.getApi().gotoDate(date)
       }} /></label>
       <Button onClick={() => setWorkloadOpen(true)}>Нагрузка лошадей</Button>
-      <Select aria-label="Группировка расписания" value={grouping} style={{ width: compactLayout ? '100%' : 210 }} onChange={setGrouping}
+      <Select aria-label="Группировка расписания" value={grouping} style={{ width: '100%' }} onChange={setGrouping}
         options={[{ value: 'calendar', label: 'Календарь' }, { value: 'trainers', label: 'По тренерам' }, { value: 'horses', label: 'По лошадям' }, { value: 'arenas', label: 'По локациям' }]} />
-      {canManage && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={!ready} onClick={() => openBooking()}>Записать на тренировку</Button>}
-    </Space>
+    </div>
     {(triadError || triadAvailability.error) && <Alert type="error" showIcon message="Не удалось загрузить бронирования или доступность ресурсов" description={triadError || triadAvailability.error}
       action={<Button icon={<ReloadOutlined />} onClick={() => setRevision(r => r + 1)}>Повторить загрузку</Button>} />}
     {grouping !== 'calendar' && <Space wrap><Button onClick={() => { const next = DateTime.fromISO(workloadDate).minus({ days: 1 }).toISODate()!; setWorkloadDate(next); calendarRef.current?.getApi().gotoDate(next) }}>Предыдущий день</Button>
       <Button onClick={() => { const next = DateTime.fromISO(workloadDate).plus({ days: 1 }).toISODate()!; setWorkloadDate(next); calendarRef.current?.getApi().gotoDate(next) }}>Следующий день</Button></Space>}
     {dayWorkloads.error && <Alert type="error" showIcon message="Не удалось загрузить нагрузку лошадей" description={dayWorkloads.error}
       action={<Button icon={<ReloadOutlined />} onClick={() => setWorkloadRevision(value => value + 1)}>Повторить</Button>} />}
-    <Space wrap>{Object.entries(statuses).map(([status, item]) => <Tag className={`crm-tag crm-tag--${item.badge}`} bordered={false} key={status}>{item.label}</Tag>)}</Space>
+    <Space wrap className="schedule-status-legend">{Object.entries(statuses).map(([status, item]) => <Tag className={`crm-tag crm-tag--${item.badge}`} bordered={false} key={status}>{item.label}</Tag>)}</Space>
     {selectedHours && !selectedHours.isWorkingDay && <ClubClosedNotice canConfigure={isAdministrativeRole(role) || role === 'MANAGER'} />}
     <Card className="schedule-calendar"><Spin spinning={loading || triadLoading || (!ready && !error)}>
       {grouping !== 'calendar' && schedule && <ResourceSchedule grouping={grouping} date={workloadDate} schedule={schedule} entries={entries}
@@ -348,8 +352,8 @@ export function SchedulePage() {
         }}
         events={entries.map(entry => ({ id: entry.source === 'booking' ? `triad:${entry.id}` : entry.id,
           title: eventSummary(entry), start: entry.startTime, end: entry.endTime,
-          backgroundColor: entry.source === 'lesson' ? statuses[entry.status as Status].event : entry.completed ? 'var(--crm-success)' : entry.active ? 'var(--crm-saddle)' : 'var(--crm-warning)',
-          borderColor: trainers.find(trainer => trainer.id === entry.trainerId)?.scheduleColor || 'transparent', textColor: 'var(--crm-on-solid)' }))}
+          backgroundColor: `color-mix(in srgb, ${entry.source === 'lesson' ? statuses[entry.status as Status].event : entry.completed ? 'var(--crm-success)' : entry.active ? 'var(--crm-saddle)' : 'var(--crm-warning)'} 18%, var(--crm-paper))`,
+          borderColor: trainers.find(trainer => trainer.id === entry.trainerId)?.scheduleColor || 'transparent', textColor: 'var(--crm-ink)' }))}
         eventContent={({ event }) => {
           const entry = entries.find(item => (item.source === 'booking' ? `triad:${item.id}` : item.id) === event.id)
           return entry ? <ScheduleEventContent entry={entry} /> : null
@@ -362,7 +366,7 @@ export function SchedulePage() {
     }} />}
     {triadSeed && <TriadBookingModal initial={triadSeed} booking={editingTriad} clients={clients} horses={horses} trainers={trainers} arenas={arenas} report={report}
       onClose={() => setTriadSeed(undefined)} onSaved={start => { setTriadSeed(undefined); setEditingTriad(undefined); setWorkloadDate(start.slice(0, 10)); calendarRef.current?.getApi().gotoDate(start.slice(0, 10)); setRevision(r => r + 1) }} />}
-    <Modal open={Boolean(triadDetail)} title="Карточка бронирования" footer={null} keyboard={!triadLifecycleBusy} maskClosable={!triadLifecycleBusy} closable={!triadLifecycleBusy} onCancel={() => { if (!triadLifecycleBusy) setTriadDetail(undefined) }} destroyOnHidden>
+    <Modal className="schedule-detail-modal" open={Boolean(triadDetail)} title="Карточка бронирования" footer={null} keyboard={!triadLifecycleBusy} maskClosable={!triadLifecycleBusy} closable={!triadLifecycleBusy} onCancel={() => { if (!triadLifecycleBusy) setTriadDetail(undefined) }} destroyOnHidden>
       {triadDetail && <Space direction="vertical" style={{ width: '100%' }}><Tag>{bookingStatusLabels[triadDetail.status]}</Tag><Descriptions column={1} items={[
         { key: 'horse', label: 'Лошадь', children: triadDetail.horse.name }, { key: 'trainer', label: 'Тренер', children: triadDetail.trainer.fullName || triadDetail.trainer.name },
         { key: 'client', label: 'Всадник', children: personName(triadDetail.client) }, { key: 'arena', label: 'Локация', children: triadDetail.arena.name },
@@ -391,17 +395,18 @@ export function SchedulePage() {
           loading={saving} disabled={!ready || workloadBlocked || horseBusy || conflicts.loading} style={{ marginTop: 16 }}>Сохранить перенос</Button>
       </Form>
     </EntryOverlay>
-    <Modal title="Карточка занятия" open={Boolean(detail)} keyboard={!saving} maskClosable={!saving} closable={!saving} onCancel={() => { if (!saving && !trainerBusy) setDetail(undefined) }} footer={null}>
+    <Modal className="schedule-detail-modal" title="Карточка занятия" open={Boolean(detail)} keyboard={!saving} maskClosable={!saving} closable={!saving} onCancel={() => { if (!saving && !trainerBusy) setDetail(undefined) }} footer={null}>
       {failure}
       {detail && <Space direction="vertical" style={{ width: '100%' }}>
+        <div className="schedule-detail-summary">
+          <Tag className={`crm-tag crm-tag--${statuses[detail.status].badge}`} bordered={false}>{statuses[detail.status].label}</Tag>
+          <strong>{formatTime(detail.startTime)} — {formatTime(detail.endTime)}</strong>
+          <Typography.Text type="secondary">{detail.service.title || detail.service.name}</Typography.Text>
+        </div>
         <LessonGroupBadge lesson={detail} /><LessonGroupSummary lesson={detail} /><LessonPaymentBadge lesson={detail} />
         <LessonTrainerField lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
         <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
-        <Tag className={`crm-tag crm-tag--${statuses[detail.status].badge}`} bordered={false}>{statuses[detail.status].label}</Tag>
-        <Descriptions column={1} items={[
-          { key: 'service', label: 'Услуга', children: detail.service.title || detail.service.name },
-          { key: 'start', label: 'Начало', children: formatTime(detail.startTime) },
-          { key: 'end', label: 'Окончание', children: formatTime(detail.endTime) },
+        <Descriptions title="Участники и место" column={1} items={[
           { key: 'trainer', label: 'Тренер', children: detail.trainer?.fullName || detail.trainer?.name || 'Без тренера' },
           { key: 'arena', label: 'Манеж', children: detail.arena?.name || 'Не указан' },
           { key: 'clients', label: 'Участники', children: detail.bookings.length ? <Space direction="vertical" size={4}>{detail.bookings.map(booking => <Space key={booking.id} wrap>

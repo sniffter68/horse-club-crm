@@ -129,3 +129,38 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
   .club-icon--duotone { --hc-icon-ink: CanvasText; --hc-icon-accent: GrayText; }
 }
 .admin-workspace .workspace-kpi-hint::after { content: '→'; flex: none; }
+
+/* Schedule 2.0: existing calendar / resource views and booking workflow. */
+.schedule-page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.schedule-page-heading h2.ant-typography { margin: 0 0 4px; font-weight: 700; }
+.schedule-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.schedule-filters .ant-btn { width: 100%; }
+.schedule-filters .horse-workload-date { min-width: 0; }
+.schedule-filters .horse-workload-date .ant-input { width: auto; min-width: 0; flex: 1; }
+.schedule-status-legend .crm-tag { background: transparent; color: var(--crm-text-secondary); margin-inline-end: 0; padding-inline: 3px; }
+.schedule-status-legend .crm-tag::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-inline-end: 6px; background: var(--crm-saddle); }
+.schedule-status-legend .crm-tag--success::before { background: var(--crm-success); }
+.schedule-status-legend .crm-tag--warning::before { background: var(--crm-warning); }
+.schedule-status-legend .crm-tag--danger::before { background: var(--crm-danger); }
+.schedule-calendar { --fc-border-color: var(--crm-border); --fc-page-bg-color: var(--crm-paper); --fc-neutral-bg-color: var(--crm-alabaster); --fc-today-bg-color: color-mix(in srgb, var(--crm-saddle) 8%, var(--crm-paper)); }
+.schedule-calendar .fc-toolbar-title { font-weight: 650; font-size: clamp(16px, 2vw, 23px); }
+.schedule-calendar .fc .fc-button-primary { background: var(--crm-paper); border-color: var(--crm-border); color: var(--crm-ink); border-radius: 7px; }
+.schedule-calendar .fc .fc-button-primary:not(:disabled):is(:hover, .fc-button-active) { background: var(--crm-alabaster); border-color: var(--crm-text-secondary); color: var(--crm-ink); }
+.schedule-calendar .fc .fc-col-header-cell { background: var(--crm-alabaster); padding-block: 8px; font-size: 13px; }
+.schedule-calendar .fc .fc-col-header-cell-cushion { color: var(--crm-ink); }
+.schedule-calendar .fc-timegrid-slot-label { font-size: 12px; }
+.schedule-calendar .fc-event { border-radius: 5px; }
+.schedule-calendar .schedule-event-content { font-size: 12px; padding: 5px 6px; border-inline-start-width: 3px; }
+.schedule-calendar .resource-booking { background: color-mix(in srgb, var(--crm-saddle) 18%, var(--crm-paper)); color: var(--crm-ink); }
+.schedule-calendar .resource-booking--completed { background: color-mix(in srgb, var(--crm-success) 18%, var(--crm-paper)); }
+.schedule-calendar .resource-booking--cancelled { background: color-mix(in srgb, var(--crm-warning) 18%, var(--crm-paper)); }
+.schedule-detail-summary { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 14px; border-radius: 10px; background: var(--crm-alabaster); }
+.schedule-detail-summary > strong { font-size: 24px; font-weight: 700; line-height: 1.25; }
+.schedule-detail-modal .ant-descriptions { border: 1px solid var(--crm-border); padding: 12px; border-radius: 10px; }
+.booking-section-title { margin: 20px 0 10px; padding-top: 12px; border-top: 1px solid currentColor; border-top-color: color-mix(in srgb, currentColor 18%, transparent); font-size: 14px; font-weight: 650; }
+@media (min-width: 1440px) { .schedule-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .85fr); } .schedule-filters .horse-workload-date { grid-column: span 2; } }
+@media (max-width: 767px) {
+  .schedule-page-heading > .ant-btn { width: 100%; }
+  .schedule-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .schedule-filters > :is(.ant-select, .horse-workload-date) { grid-column: 1 / -1; }
+}

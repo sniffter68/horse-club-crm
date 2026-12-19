@@ -57,6 +57,9 @@ export async function installAudit(page: Page, theme: string, role: 'ADMIN' | 'T
       state.unexpected.push(`${method} ${path}`)
       return route.fulfill({ status: 501, json: { message: `Unmocked mutation: ${path}` } })
     }
+    if (path === 'demo/status') return reply({ isDemo: false })
+    if (path === 'finance/closed-periods') return reply([])
+    if (path === 'settings/stall-risk') return reply({ stallRiskAdjacent: true, stallRiskOpposite: false })
     if (path === 'settings/my-permissions') return reply({ role, modules: ['SCHEDULE', 'STABLES', 'VETERINARY', 'CASHBOX', 'STAFF_PAYROLL'].map(module => ({ module, isEnabled: true, accessLevel: role === 'ADMIN' || module === 'SCHEDULE' ? 'FULL' : 'HIDDEN' })) })
     if (path === 'settings/access/me') return reply({ role, userId: uuid(9), trainerId: role === 'TRAINER' ? trainer.id : null, permissions: { lessonCreateOwn: true, lessonCreateAny: role === 'ADMIN', horseReplaceOwn: true, horseReplaceAny: false, healthRead: role === 'ADMIN', healthWrite: role === 'ADMIN', financeRead: role === 'ADMIN', boardingAccess: role === 'ADMIN' } })
     if (path === 'settings/club-schedule') return reply({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [], weekDays: Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i + 1, isWorkingDay: true, openTime: '09:00', closeTime: '21:00' })) })

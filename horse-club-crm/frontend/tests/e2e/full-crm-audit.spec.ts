@@ -75,6 +75,25 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
   await capture(page, info, path.slice(1))
 })
 
+test('screen /schedule: populated calendar and booking form', async ({ page }, info) => {
+  const lesson = {
+    id: uuid(20), trainer, trainerId: trainer.id, service, serviceId: service.id, arena: null,
+    status: 'SCHEDULED', startTime: '2026-11-26T06:30:00Z', endTime: '2026-11-26T07:30:00Z',
+    cost: 1500, bookings: [{ id: uuid(21), client, clientId: client.id, horse, horseId: horse.id, costAmount: 1500, payments: [] }],
+  }
+  await page.route('**/api/lessons?*', route => route.fulfill({ json: [lesson] }))
+  await page.goto('/schedule')
+  await expect(page.locator('.schedule-page-heading')).toContainText('Расписание занятий')
+  await expect(page.locator('.fc-event').first()).toContainText(horse.name)
+  await capture(page, info, 'schedule-populated')
+  await page.getByRole('button', { name: 'Записать на тренировку', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: 'Записать на тренировку', exact: true })
+  await expect(drawer.getByRole('heading', { name: 'Клиент и услуга' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Дата и время' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Тренер, лошадь и место' })).toBeVisible()
+  await capture(page, info, 'schedule-booking-form')
+})
+
 async function choose(page: Page, container: Locator, label: string, text: string) {
   const select = container.getByRole('combobox', { name: label, exact: true })
   await select.focus(); await select.press('ArrowDown')
