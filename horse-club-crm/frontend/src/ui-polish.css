@@ -242,3 +242,33 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
 .attendance-confirmation { display: grid; gap: 14px; }
 .attendance-confirmation__participants { margin-top: 12px; }
 .attendance-confirmation .ant-typography:last-child { margin-bottom: 0; }
+
+/* Trainer catalog and read-only working-day profile. */
+.trainer-catalog-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; padding: 14px; border: 1px solid var(--crm-border); background: var(--crm-alabaster); border-radius: 12px; }
+.trainer-catalog-summary > strong { font-size: 24px; }
+.trainer-catalog-summary > .ant-typography { margin-inline-start: auto; }
+.trainer-catalog-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+.trainer-catalog-card { min-width: 0; height: 100%; }
+.trainer-catalog-card .ant-card-body { display: grid; gap: 15px; padding: 16px; }
+.trainer-avatar { flex-shrink: 0; background: var(--crm-alabaster); color: var(--crm-text-accent); font-weight: 700; }
+.trainer-card-identity { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.trainer-card-identity > div { flex: 1; min-width: 140px; display: grid; gap: 5px; }
+.trainer-name.ant-btn { display: block; text-align: left; height: auto; padding: 0; font-size: 19px; font-weight: 700; white-space: normal; color: var(--crm-ink); }
+.trainer-card-identity > .ant-tag { margin: 0; }
+.trainer-card-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-block: 12px; border-block: 1px solid var(--crm-hairline); }
+.trainer-card-facts > div, .trainer-card-foot > div { display: grid; align-content: start; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.trainer-card-facts > div > span { color: var(--crm-text-secondary); }
+.trainer-card-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.trainer-card-foot .ant-btn { padding: 0; }
+.trainer-profile-stack { display: grid; gap: 12px; }
+.trainer-profile-drawer .ant-drawer-content { background: var(--crm-paper); color: var(--crm-ink); }
+.trainer-profile-drawer .ant-drawer-title, .trainer-profile-drawer .ant-drawer-close { color: var(--crm-ink); }
+.trainer-day-metrics { display: flex; flex-wrap: wrap; gap: 18px; padding: 8px 0 16px; }
+.trainer-day-metrics strong { font-size: 25px; }
+.trainer-lessons, .trainer-week { display: grid; gap: 8px; }
+.trainer-lessons > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--crm-border); padding: 12px; border-radius: 10px; }
+.trainer-lessons > div > div { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.trainer-lessons small { color: var(--crm-text-secondary); }
+.trainer-week > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-bottom: 1px solid var(--crm-hairline); }
+.trainer-week-today { background: var(--crm-alabaster); border-radius: 8px; }
+@media (max-width: 767px) { .trainer-lessons > div { grid-template-columns: minmax(0, 1fr); } .trainer-catalog-summary > .ant-typography { margin-inline-start: 0; } }

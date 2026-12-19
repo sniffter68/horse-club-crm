@@ -1,3 +1,4 @@
+import { TrainerCatalog } from './TrainerCatalog'
 import { ClubHeading } from '../../components/ClubHeading'
 import { isAdministrativeRole } from '../../administrativeRole'
 import { useFinancialPeriods } from '../../financialPeriods'
@@ -9,7 +10,7 @@ import { EditOutlined, LockOutlined, PlusOutlined } from '@ant-design/icons'
 import { usePermissions as useModules } from '../../modulePermissions'
 import { useEffect, useRef, useState } from 'react'
 import { usePermissions, useOnError } from '@refinedev/core'
-import { Alert, App, Button, Card, Collapse, DatePicker, Empty, Grid, Pagination, Select, Space, Spin, Tabs, Tag, Tooltip, Typography } from 'antd'
+import { Alert, App, Button, Card, Collapse, DatePicker, Empty, Grid, Pagination, Segmented, Select, Space, Spin, Tabs, Tag, Tooltip, Typography } from 'antd'
 import { useSearchParams } from 'react-router-dom'
 import dayjs from 'dayjs'
 import ruDatePicker from 'antd/es/date-picker/locale/ru_RU'
@@ -68,6 +69,9 @@ export function StaffPage() {
     Object.entries(values).forEach(([key, value]) => next.set(key, value))
     return next
   })
+  const trainerView = tab === 'employees' && roleFilter === 'TRAINER' && !staffGroup && canViewTrainers
+  const [trainerLayout, setTrainerLayout] = useState<'cards' | 'table'>('cards')
+  const showTrainerCards = trainerView && trainerLayout === 'cards'
   const [staff, setStaff] = useState<Staff[]>([])
   const [shifts, setShifts] = useState<Shift[]>([])
   const [payroll, setPayroll] = useState<Payroll[]>([])
@@ -198,6 +202,8 @@ export function StaffPage() {
       <Select aria-label="Статус сотрудника" placeholder="Все сотрудники" allowClear value={activity} style={{ minWidth: 170 }} options={[{ value: 'active', label: 'Активные' }, { value: 'archived', label: 'Архив' }]} onChange={value => update({ activity: value ?? '', page: '1' })} />
       <Select aria-label="Статус присутствия" placeholder="Все смены" allowClear value={duty} style={{ minWidth: 160 }} options={[{ value: 'on', label: 'На смене' }, { value: 'off', label: 'Выходной' }]} onChange={value => update({ duty: value ?? '', page: '1' })} />
     </>}
+    {trainerView && <Segmented<'cards' | 'table'> aria-label="Вид каталога тренеров" value={trainerLayout} options={[{ label: 'Карточки', value: 'cards' }, { label: 'Таблица', value: 'table' }]} onChange={setTrainerLayout} />}
+    {trainerView && <Button onClick={() => update({ tab: 'shifts', page: '1' })}>График работы</Button>}
     {tab === 'shifts' && <><Typography.Text>Месяц</Typography.Text><DatePicker aria-label="Месяц графика" picker="month" locale={ruDatePicker} allowClear={false} value={dayjs(month)} onChange={value => value && update({ month: value.format('YYYY-MM'), page: '1' })} />
       {canManage && <><Button type="primary" disabled={!staff.some(person => person.isActive) || loading || busy} onClick={() => setShiftModal({ date: shiftDate })}>Запланировать смену</Button><Button disabled={!staff.some(person => person.isActive) || loading || busy} onClick={() => setTemplateOpen(true)}>Применить шаблон</Button></>}</>}
     {tab === 'payroll' && <><DatePicker aria-label="Месяц начислений" picker="month" locale={ruDatePicker} allowClear={false} value={dayjs(from).startOf('month')} onChange={value => value && update({ from: value.startOf('month').format('YYYY-MM-DD'), to: value.endOf('month').format('YYYY-MM-DD'), page: '1' })} />
@@ -208,11 +214,11 @@ export function StaffPage() {
   </Space>
   if (roleLoading) return <div className="loading-page"><Spin aria-label="Загрузка прав" /></div>
   return <div className="staff-page">
-    <Typography.Title level={2}><ClubHeading icon="trainer">Персонал</ClubHeading></Typography.Title>
+    <Typography.Title level={2}><ClubHeading icon="trainer">{trainerView ? 'Тренеры' : 'Персонал'}</ClubHeading></Typography.Title>
     <Typography.Paragraph type="secondary">График работы, табель и зарплата · время Москвы</Typography.Paragraph>
     <Tabs activeKey={tab} onChange={key => update({ tab: key, page: '1' })} items={[{ key: 'employees', label: 'Сотрудники' }, { key: 'shifts', label: 'График' }, { key: 'payroll', label: 'Зарплата' }]} />
     <Card>
-      {(tab !== 'employees' || loading || !total) && toolbar}
+      {(tab !== 'employees' || showTrainerCards || loading || !total) && toolbar}
       {error && <Alert className="staff-feedback" showIcon type="error" message="Не удалось выполнить операцию" description={error} />}
       {tab === 'shifts' && !screens.md && <Space wrap className="staff-toolbar"><Typography.Text>Компактный график</Typography.Text><DatePicker aria-label="День графика" placeholder="Все дни месяца" locale={ruDatePicker} format="DD.MM.YYYY" value={mobileDay ? dayjs(mobileDay) : null} disabledDate={date => date.format('YYYY-MM') !== month.slice(0, 7)} onChange={date => update({ day: date?.format('YYYY-MM-DD') ?? '' })} /></Space>}
       {loading ? <div className="stable-loading"><Spin aria-label="Загрузка персонала" /></div> : !total && tab !== 'payroll' ? <Empty description={emptyDescription} /> : <>
@@ -226,7 +232,8 @@ export function StaffPage() {
           })}</tr>)}</tbody></table></div> : <ResponsiveTable<Shift> rowKey="id" dataSource={mobileDay ? shifts.filter(shift => shift.date.slice(0, 10) === mobileDay) : shifts} pagination={{ pageSize: 10 }} locale={{ emptyText: 'В этом месяце смен нет' }} columns={[
             { title: 'Сотрудник', render: (_, row) => staff.find(person => person.id === row.staffId)?.fullName }, { title: 'Дата', render: (_, row) => <>{dayjs(row.date.slice(0, 10)).format('DD.MM.YYYY')}{closedPeriod(row) && <Typography.Paragraph><LockOutlined /> {closedLabel(closedPeriod(row)!)}</Typography.Paragraph>}</> }, { title: 'Время', render: (_, row) => shiftInterval(row) }, { title: 'Статус', render: (_, row) => <Tag color={shiftColor(row)}>{shiftLabel(row)}</Tag> }, ...(canManage ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Shift) => shiftActions(row) }] : []),
           ]} />)}
-        {tab === 'employees' && <ConfigurableTable<Staff> toolbar={toolbar} storageKey="horse_crm_staff_columns_v1" defaultHiddenColumns={['vk', 'roleTitle']} rowKey="id" dataSource={staff} pagination={false} columns={[
+        {showTrainerCards && <TrainerCatalog key={`${today}:${version}:${page}:${activity}:${duty}`} staff={staff} total={total} day={today} canReadSchedule={modules.canRead('SCHEDULE')} canEditStaff={canEditStaff} onEdit={setProfileModal} onShifts={() => update({ tab: 'shifts', page: '1' })} />}
+        {tab === 'employees' && !showTrainerCards && <ConfigurableTable<Staff> toolbar={toolbar} storageKey="horse_crm_staff_columns_v1" defaultHiddenColumns={['vk', 'roleTitle']} rowKey="id" dataSource={staff} pagination={false} columns={[
           { key: 'fullName', width: 180, fixed: 'left' as const, title: 'ФИО', dataIndex: 'fullName' },
           { key: 'role', width: 120, align: 'center', title: 'Роль', render: (_, row) => <Tag>{staffRoles[row.user?.role ?? 'OTHER']}</Tag> },
           { key: 'directions', width: 240, title: 'Направления', render: (_, row) => row.user?.role === 'TRAINER' ? <TableCellText>{trainerServiceSettings.filter(({ key }) => row.user?.trainer?.[key] !== false).map(({ title }) => title).join(', ')}</TableCellText> : '—' },

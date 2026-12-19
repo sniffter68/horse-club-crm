@@ -215,6 +215,40 @@ test('screen /lesson-history: participant attendance journal', async ({ page }, 
   await capture(page, info, 'attendance-profile')
 })
 
+test('screen /staff: trainer catalog, profile and table', async ({ page, audit }, info) => {
+  const person = { ...employee, id: uuid(70), fullName: trainer.fullName, roleTitle: 'Тренер', phone: '+79991234567', shifts: [{ id: uuid(72) }], user: { ...employee.user, role: 'TRAINER', trainerId: trainer.id, trainer: { ...trainer, commissionPercent: 30, payScheme: 'CLUB' } } }
+  let filter = ''
+  await page.route('**/api/staff?*', route => {
+    filter = new URL(route.request().url()).searchParams.get('role') ?? ''
+    return route.fulfill({ json: { data: [person], total: 1 } })
+  })
+  await page.route('**/api/lessons?*', route => route.fulfill({ json: [{
+    id: uuid(71), trainer, service, arena: null, status: 'SCHEDULED', startTime: '2026-11-26T06:30:00Z', endTime: '2026-11-26T07:30:00Z', bookings: [{ id: uuid(73), client, horse, membership: null }],
+  }] }))
+  await page.route('**/api/staff/shifts?*', route => route.fulfill({ json: { data: [{ id: uuid(72), staffId: person.id, date: '2026-11-26', startTime: '09:00', endTime: '17:00', status: 'SCHEDULED' }], total: 1 } }))
+  await page.goto('/staff?role=TRAINER')
+  const card = page.locator('.trainer-catalog-card')
+  await expect(card).toHaveCount(1)
+  expect(filter).toBe('TRAINER')
+  await expect(card).toContainText('1 · 60 мин')
+  await expect(card).toContainText('На смене')
+  await capture(page, info, 'trainers-catalog')
+  await card.getByRole('button', { name: trainer.fullName, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка тренера', exact: true })
+  await expect(profile.getByRole('heading', { name: 'Контакты и специализация' })).toBeVisible()
+  await expect(profile.locator('.trainer-week')).toContainText('09:00–17:00')
+  await expect(profile.locator('.trainer-lessons')).toContainText(client.name)
+  await capture(page, info, 'trainer-profile')
+  await profile.getByRole('button', { name: 'Редактировать', exact: true }).click()
+  const edit = page.getByRole('dialog', { name: `Редактирование сотрудника: ${trainer.fullName}`, exact: true })
+  await expect(edit.getByLabel('ФИО', { exact: true })).toHaveValue(trainer.fullName)
+  await page.goto('/staff?role=TRAINER')
+  await page.getByText('Таблица', { exact: true }).click()
+  await expect(page.locator('.crm-entity-table')).toBeVisible()
+  await expect(page.locator('.trainer-catalog-card')).toHaveCount(0)
+  expect(audit.mutations).toHaveLength(0)
+})
+
 async function choose(page: Page, container: Locator, label: string, text: string) {
   const select = container.getByRole('combobox', { name: label, exact: true })
   await select.focus(); await select.press('ArrowDown')
