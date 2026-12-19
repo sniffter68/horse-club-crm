@@ -31,7 +31,7 @@ export function ClubIcon({ name, className, ...props }: SVGProps<SVGSVGElement> 
 const resourceIcons: Readonly<Record<string, ClubIconName>> = {
   dashboard: 'dashboard', lessons: 'calendar', 'lesson-history': 'attendance',
   clients: 'clients', memberships: 'membership', 'pricing-plans': 'membership',
-  payments: 'payments', 'cash-desk': 'wallet', 'financial-reports': 'reports',
+  payments: 'payments', debts: 'debts', 'cash-desk': 'wallet', 'financial-reports': 'reports',
   horses: 'horse', 'stall-map': 'stable', stalls: 'stable', 'boarding-contracts': 'stable',
   vet: 'veterinary', 'vet/procedures': 'veterinary', 'vet/medications': 'veterinary',
   'vet-specialists': 'veterinary', 'vet-print': 'reports', 'horse-health-logs': 'veterinary',

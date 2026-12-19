@@ -33,7 +33,7 @@ function toMenuItems(resources: TreeMenuItem[]): NonNullable<MenuProps['items']>
 
 const menuCategories = [
   { key: 'category-lessons', label: 'Занятия', icon: <ClubIcon name="riding" />, resources: ['lessons', 'lesson-history'] },
-  { key: 'category-clients', label: 'Клиенты и финансы', icon: <ClubIcon name="clients" />, resources: ['clients', 'memberships', 'pricing-plans', 'payments', 'cash-desk', 'financial-reports'] },
+  { key: 'category-clients', label: 'Клиенты и финансы', icon: <ClubIcon name="clients" />, resources: ['clients', 'memberships', 'pricing-plans', 'payments', 'debts', 'cash-desk', 'financial-reports'] },
   { key: 'category-horses', label: 'Лошади и постой', icon: <ClubIcon name="horse" />, resources: ['horses', 'stall-map', 'stalls', 'boarding-contracts'] },
   { key: 'category-vet', label: 'Ветеринария', icon: <ClubIcon name="veterinary" />, resources: ['vet', 'vet/procedures', 'vet/medications', 'vet-specialists', 'vet-print'] },
   { key: 'category-club', label: 'Клуб и команда', icon: <ClubIcon name="trainer" />, resources: ['staff', 'services', 'arenas'] },
@@ -78,7 +78,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
     (item.name !== 'memberships' || role !== 'TRAINER') &&
     (item.name !== 'pricing-plans' || role !== 'TRAINER') &&
     (item.name !== 'cash-desk' || isAdministrativeRole(role) || role === 'MANAGER') &&
-    (item.name !== 'payments' || role !== 'TRAINER') &&
+    (!['payments', 'debts'].includes(item.name) || isAdministrativeRole(role) || role === 'MANAGER') &&
     (item.name !== 'dashboard' || isAdministrativeRole(role) || role === 'MANAGER') &&
     (moduleForResource(item.name) !== 'VETERINARY' || permissions.healthRead) &&
     (!['stalls', 'stall-map', 'boarding-contracts'].includes(item.name) || permissions.boardingAccess) &&

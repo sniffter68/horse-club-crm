@@ -230,3 +230,15 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
   .finance-detail-summary, .finance-detail-summary--payment { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .finance-detail-summary > div { padding: 12px; }
 }
+
+/* Outstanding accruals and attendance journal: real server-filtered counts. */
+.debt-list-summary, .lesson-history-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 430px; margin-bottom: 16px; padding: 14px 18px; border: 1px solid var(--crm-border); border-radius: 12px; background: var(--crm-alabaster); }
+.debt-list-summary strong, .lesson-history-summary strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.lesson-history-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 16px; }
+.lesson-history-filters .ant-form-item { margin-bottom: 0; min-width: 0; }
+.lesson-history-filter-actions .ant-space { flex-wrap: wrap; }
+.attendance-journal-participants, .attendance-confirmation__participants { display: grid; gap: 8px; }
+.attendance-journal-participants > div, .attendance-confirmation__participants > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.attendance-confirmation { display: grid; gap: 14px; }
+.attendance-confirmation__participants { margin-top: 12px; }
+.attendance-confirmation .ant-typography:last-child { margin-bottom: 0; }

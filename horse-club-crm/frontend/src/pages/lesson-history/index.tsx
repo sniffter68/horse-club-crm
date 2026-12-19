@@ -1,3 +1,5 @@
+import { ClubIcon } from '../../components/ClubIcon'
+import { ProfileHeader, ProfileSection } from '../cards/ProfileDetails'
 import { ClubHeading } from '../../components/ClubHeading'
 import { LiveSearch } from '../../components/LiveSearch'
 import { matchRange, recordSuggestion } from '../../components/searchText'
@@ -79,6 +81,10 @@ const attendanceLabels: Record<JournalBooking['attendanceStatus'], string> = {
   PENDING: 'Не отмечен', ATTENDED: 'Был', NO_SHOW: 'Неявка',
 }
 
+function AttendanceBadge({ status }: { status: JournalBooking['attendanceStatus'] }) {
+  return <Tag bordered={false} className={`crm-tag crm-tag--${status === 'ATTENDED' ? 'success' : status === 'NO_SHOW' ? 'danger' : 'warning'}`}>{attendanceLabels[status]}</Tag>
+}
+
 export function LessonHistoryPage() {
   const [form] = Form.useForm<FilterValues>()
   const searchQuery = Form.useWatch<string>('q', form) ?? ''
@@ -153,26 +159,27 @@ export function LessonHistoryPage() {
   return <>
     <RefineList title={<ClubHeading icon="attendance">Журнал занятий</ClubHeading>} canCreate={false}>
       <Form<FilterValues> noValidate form={form} layout="vertical" onFinish={applyFilters}>
-        <Space align="end" wrap size="middle">
-          <Form.Item name="q" label="Поиск"><LiveSearch loading={loading} suggestions={[...catalogs.clients, ...catalogs.horses, ...catalogs.trainers, ...catalogs.services].flatMap(row => { const item = recordSuggestion(row); return item && (matchRange(item.text, searchQuery) || matchRange(item.detail ?? '', searchQuery)) ? [item] : [] })} placeholder="Клиент, телефон, услуга, тренер, лошадь" onSearch={() => form.submit()} style={{ width: 300 }} /></Form.Item>
-          <Form.Item name="period" label="Период"><DatePicker.RangePicker aria-label="Период занятий" locale={ruDatePicker} format="DD.MM.YYYY" /></Form.Item>
-          <Form.Item name="status" label="Статус"><Select allowClear placeholder="Все" style={{ width: 180 }} options={Object.entries(statuses).map(([value, item]) => ({ value, label: item.label }))} /></Form.Item>
-          <Form.Item name="clientId" label="Клиент"><Select showSearch allowClear optionFilterProp="label" style={{ width: 220 }} options={catalogs.clients.map(row => option(row.id, personName(row)))} /></Form.Item>
-          <Form.Item name="trainerId" label="Тренер"><Select showSearch allowClear optionFilterProp="label" style={{ width: 200 }} options={catalogs.trainers.map(row => option(row.id, row.name))} /></Form.Item>
-          <Form.Item name="serviceId" label="Услуга"><Select showSearch allowClear optionFilterProp="label" style={{ width: 220 }} options={catalogs.services.map(row => option(row.id, row.title || row.name || 'Без названия'))} /></Form.Item>
-          <Form.Item name="horseId" label="Лошадь"><Select showSearch allowClear optionFilterProp="label" style={{ width: 180 }} options={catalogs.horses.map(row => option(row.id, row.name))} /></Form.Item>
-          <Form.Item name="arenaId" label="Манеж"><Select showSearch allowClear optionFilterProp="label" style={{ width: 180 }} options={catalogs.arenas.map(row => option(row.id, row.name))} /></Form.Item>
-          <Form.Item><Space><Button type="primary" htmlType="submit">Найти</Button><Button onClick={resetFilters}>Сбросить</Button></Space></Form.Item>
-        </Space>
+        <div className="lesson-history-filters">
+          <Form.Item name="q" label="Поиск"><LiveSearch loading={loading} suggestions={[...catalogs.clients, ...catalogs.horses, ...catalogs.trainers, ...catalogs.services].flatMap(row => { const item = recordSuggestion(row); return item && (matchRange(item.text, searchQuery) || matchRange(item.detail ?? '', searchQuery)) ? [item] : [] })} placeholder="Клиент, телефон, услуга, тренер, лошадь" onSearch={() => form.submit()} style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="period" label="Период"><DatePicker.RangePicker aria-label="Период занятий" locale={ruDatePicker} format="DD.MM.YYYY" style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="status" label="Статус"><Select allowClear placeholder="Все" style={{ width: '100%' }} options={Object.entries(statuses).map(([value, item]) => ({ value, label: item.label }))} /></Form.Item>
+          <Form.Item name="clientId" label="Клиент"><Select showSearch allowClear optionFilterProp="label" style={{ width: '100%' }} options={catalogs.clients.map(row => option(row.id, personName(row)))} /></Form.Item>
+          <Form.Item name="trainerId" label="Тренер"><Select showSearch allowClear optionFilterProp="label" style={{ width: '100%' }} options={catalogs.trainers.map(row => option(row.id, row.name))} /></Form.Item>
+          <Form.Item name="serviceId" label="Услуга"><Select showSearch allowClear optionFilterProp="label" style={{ width: '100%' }} options={catalogs.services.map(row => option(row.id, row.title || row.name || 'Без названия'))} /></Form.Item>
+          <Form.Item name="horseId" label="Лошадь"><Select showSearch allowClear optionFilterProp="label" style={{ width: '100%' }} options={catalogs.horses.map(row => option(row.id, row.name))} /></Form.Item>
+          <Form.Item name="arenaId" label="Манеж"><Select showSearch allowClear optionFilterProp="label" style={{ width: '100%' }} options={catalogs.arenas.map(row => option(row.id, row.name))} /></Form.Item>
+          <Form.Item className="lesson-history-filter-actions"><Space><Button type="primary" htmlType="submit">Найти</Button><Button onClick={resetFilters}>Сбросить</Button></Space></Form.Item>
+        </div>
       </Form>
       {error && <Alert type="error" showIcon message="Не удалось загрузить журнал" description={error} style={{ marginBottom: 16 }} />}
-      <ResponsiveTable<JournalLesson> rowKey="id" dataSource={lessons} loading={loading} scroll={{ x: 'max-content' }}
+      <div className="lesson-history-summary"><span className="club-icon-label"><ClubIcon name="attendance" />Занятий по фильтру</span><strong aria-live="polite">{loading || error ? '—' : total}</strong></div>
+      <ResponsiveTable<JournalLesson> className="crm-entity-table attendance-journal-table" rowKey="id" dataSource={lessons} loading={loading} scroll={{ x: 'max-content' }}
         pagination={{ current: page, pageSize, total, showSizeChanger: true, pageSizeOptions: [10, 20, 50, 100], showTotal: count => `Всего: ${count}`,
           onChange: (nextPage, nextSize) => { setPage(nextSize !== pageSize ? 1 : nextPage); setPageSize(nextSize) } }}
         columns={[
           { key: 'startTime', title: 'Дата и время', render: (_: unknown, row) => <Button className="data-mono" type="link" style={{ padding: 0 }} onClick={() => setSelected(row)}>{dateTime(row.startTime)}</Button> },
           { key: 'service', title: 'Услуга', render: (_: unknown, row) => row.service.title || row.service.name },
-          { key: 'clients', title: 'Клиенты', render: (_: unknown, row) => row.bookings.length ? <Space wrap>{row.bookings.map(booking => <Tag key={booking.id}>{personName(booking.client)}</Tag>)}</Space> : 'Без участников' },
+          { key: 'clients', title: 'Клиенты', render: (_: unknown, row) => row.bookings.length ? <div className="attendance-journal-participants">{row.bookings.map(booking => <div key={booking.id}><span>{personName(booking.client)}</span><AttendanceBadge status={booking.attendanceStatus} /></div>)}</div> : 'Без участников' },
           { key: 'trainer', title: 'Тренер', render: (_: unknown, row) => row.trainer?.name ?? 'Без тренера' },
           { key: 'horses', title: 'Лошади', render: (_: unknown, row) => [...new Set(row.bookings.map(booking => booking.horse?.name).filter(Boolean))].join(', ') || '—' },
           { key: 'status', title: 'Статус', render: (_: unknown, row) => <Tag className={`crm-tag crm-tag--${statuses[row.status].badge}`} bordered={false}>{statuses[row.status].label}</Tag> },
@@ -180,26 +187,25 @@ export function LessonHistoryPage() {
         ]} />
     </RefineList>
 
-    <Modal title="Карточка занятия" open={Boolean(selected)} footer={null} width={760} destroyOnHidden
+    <Modal title="Карточка занятия" className="profile-modal" open={Boolean(selected)} footer={null} width={760} destroyOnHidden
       closable={!deleting} keyboard={!deleting} maskClosable={!deleting} onCancel={() => { if (!deleting) setSelected(undefined) }}>
       {selected && <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <Descriptions bordered size="small" column={2} items={[
+        <ProfileHeader title="Карточка занятия" name={selected.service.title || selected.service.name || 'Занятие'} avatar={<ClubIcon name="attendance" width={42} height={42} />} badges={<Tag className={`crm-tag crm-tag--${statuses[selected.status].badge}`} bordered={false}>{statuses[selected.status].label}</Tag>} />
+        <ProfileSection title="Данные занятия" icon="calendar"><Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
           { key: 'time', label: 'Дата и время', children: <span className="data-mono">{dateTime(selected.startTime)} — {dateTime(selected.endTime)}</span> },
-          { key: 'status', label: 'Статус', children: <Tag className={`crm-tag crm-tag--${statuses[selected.status].badge}`} bordered={false}>{statuses[selected.status].label}</Tag> },
-          { key: 'service', label: 'Услуга', children: selected.service.title || selected.service.name },
           { key: 'trainer', label: 'Тренер', children: selected.trainer?.name ?? 'Без тренера' },
           { key: 'arena', label: 'Манеж', span: 2, children: selected.arena?.name || '—' },
-        ]} />
-        <section><Typography.Title level={5}>Участники</Typography.Title>
+        ]} /></ProfileSection>
+        <ProfileSection title="Участники" icon="clients">
           <List dataSource={selected.bookings} locale={{ emptyText: 'Участников нет' }} renderItem={booking => <List.Item>
             <Space direction="vertical" size={3} style={{ width: '100%' }}>
               <Space wrap><Typography.Text strong>{personName(booking.client)}</Typography.Text>{booking.horse && <Tag>{booking.horse.name}</Tag>}
-                <Tag color={booking.attendanceStatus === 'ATTENDED' ? 'green' : booking.attendanceStatus === 'NO_SHOW' ? 'orange' : 'default'}>{attendanceLabels[booking.attendanceStatus]}</Tag></Space>
+                <AttendanceBadge status={booking.attendanceStatus} /></Space>
               <Space wrap>{booking.membership ? <Tag className="crm-tag crm-tag--accent">Абонемент · осталось {booking.membership.remainedLessons}</Tag> : <Tag>Без абонемента</Tag>}
                 {booking.payments.map(payment => <Tag key={payment.id} color={paymentColors[payment.status]}>{paymentLabels[payment.status]}: {Number(payment.amount).toLocaleString('ru-RU')} ₽</Tag>)}</Space>
             </Space>
           </List.Item>} />
-        </section>
+        </ProfileSection>
         <DeleteLessonAction key={selected.id} lesson={selected} onBusyChange={setDeleting} onDeleted={() => { setSelected(undefined); setRevision(value => value + 1) }} />
       </Space>}
     </Modal>

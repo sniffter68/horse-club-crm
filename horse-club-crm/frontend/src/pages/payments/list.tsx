@@ -9,9 +9,10 @@ import { recordSuggestion } from '../../components/searchText'
 import { usePermissions } from '../../modulePermissions'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { type HttpError } from '@refinedev/core'
+import { usePermissions as useRole, type HttpError } from '@refinedev/core'
+import { isAdministrativeRole } from '../../administrativeRole'
 import { List, useTable } from '@refinedev/antd'
-import { Alert, Avatar, Button, Descriptions, Form, Space, Tag, Tabs } from 'antd'
+import { Alert, Avatar, Button, Descriptions, Form, Result, Space, Spin, Tag, Tabs } from 'antd'
 import { isUuid } from '../../uuid'
 import { money } from '../catalogs/format'
 import { dateTime, personName } from '../cards/format'
@@ -36,7 +37,14 @@ function source(payment: Payment): string {
   return 'Ручная запись'
 }
 
-export function PaymentList() {
+export function DebtPage() {
+  const { data: role, isLoading } = useRole({})
+  if (isLoading) return <Spin aria-label="Проверка доступа" />
+  if (!isAdministrativeRole(role) && role !== 'MANAGER') return <Result status="403" title="У вашей роли нет доступа к задолженности" />
+  return <PaymentList debtOnly />
+}
+
+export function PaymentList({ debtOnly = false }: { debtOnly?: boolean } = {}) {
   const financial = useFinancialPeriods()
   const [params, setParams] = useSearchParams()
   const cashboxType = ['MAIN', 'BOARDING'].includes(params.get('cashboxType') ?? '') ? params.get('cashboxType')! : ''
@@ -48,7 +56,7 @@ export function PaymentList() {
   const [editing, setEditing] = useState<Payment>()
   const { tableProps, searchFormProps, tableQuery, setCurrentPage } = useTable<Payment, HttpError, { q?: string }>({
     resource: 'payments', pagination: { pageSize: 20 }, sorters: { initial: [{ field: 'createdAt', order: 'desc' }] },
-    filters: { permanent: [{ field: 'cashboxType', operator: 'eq', value: cashboxType || undefined }] },
+    filters: { permanent: [{ field: 'cashboxType', operator: 'eq', value: cashboxType || undefined }, ...(debtOnly ? [{ field: 'status', operator: 'eq' as const, value: 'PENDING' }] : [])] },
     onSearch: ({ q }) => [{ field: 'q', operator: 'contains', value: q?.trim() ?? '' }],
   })
   useEffect(() => { setCurrentPage(1) }, [cashboxType, setCurrentPage])
@@ -60,14 +68,14 @@ export function PaymentList() {
 
   return <>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
-    <List title={<ClubHeading icon="payments">Платежи</ClubHeading>} canCreate={false}>
-      <div className="payment-journal-toolbar"><PeriodClosingButton /></div>
+    <List title={<ClubHeading icon={debtOnly ? 'debts' : 'payments'}>{debtOnly ? 'Задолженность' : 'Платежи'}</ClubHeading>} canCreate={false}>
+      {debtOnly ? <div className="debt-list-summary"><span className="club-icon-label"><ClubIcon name="debts" width={26} height={26} />Неоплаченные начисления</span><strong aria-live="polite">{tableQuery.isFetching || tableQuery.error ? '—' : tableQuery.data?.total ?? '—'}</strong></div> : <div className="payment-journal-toolbar"><PeriodClosingButton /></div>}
       <Tabs className="payment-journal-tabs" activeKey={cashboxType} onChange={value => setParams(previous => { const next = new URLSearchParams(previous); if (value) next.set('cashboxType', value); else next.delete('cashboxType'); return next })}
         items={[{ key: '', label: 'Все' }, { key: 'MAIN', label: 'Основная касса' }, { key: 'BOARDING', label: 'Касса постоя' }]} />
-      {cashboxType === 'BOARDING' && <BoardingCash />}
-      <Alert type="info" showIcon message="Простой внутренний учёт"
+      {!debtOnly && cashboxType === 'BOARDING' && <BoardingCash />}
+      {!debtOnly && <Alert type="info" showIcon message="Простой внутренний учёт"
         description="Начисления создаются автоматически. Нажмите «Оплачено», когда деньги получены. Кассовые чеки и бухгалтерия ведутся отдельно."
-        style={{ marginBottom: 12 }} />
+        style={{ marginBottom: 12 }} />}
       <Form noValidate {...searchFormProps} layout="inline" className="crm-list-toolbar">
         <Form.Item name="q" style={{ width: 320, maxWidth: '100%' }}><LiveSearch loading={tableQuery.isFetching} suggestions={(tableProps.dataSource ?? []).flatMap(row => { const item = recordSuggestion(row); return item ? [item] : [] })} placeholder="Клиент, лошадь или комментарий" onSearch={() => searchFormProps.form?.submit()} /></Form.Item>
         <Button htmlType="submit">Найти</Button>
@@ -78,28 +86,29 @@ export function PaymentList() {
       }} columns={[
         { key: 'client', title: 'Клиент', render: (_: unknown, record) => <CardLink onClick={() => setSelectedId(record.id)}>{personName(record.client)}</CardLink> },
         { key: 'source', title: 'Основание', render: (_: unknown, record) => source(record) },
-        { key: 'amount', dataIndex: 'amount', title: 'Сумма', align: 'right', sorter: true, render: amount => <strong className="finance-amount">{money(amount)}</strong> },
+        { key: 'amount', dataIndex: 'amount', title: debtOnly ? 'К оплате' : 'Сумма', align: 'right', sorter: true, render: amount => <strong className="finance-amount">{money(amount)}</strong> },
         { key: 'method', title: 'Способ оплаты', render: (_: unknown, row) => <span className="club-icon-label"><ClubIcon name="payments" width={17} height={17} />{paymentMethods.find(item => item.value === row.method)?.label || 'Не указан'}</span> },
         { key: 'status', dataIndex: 'status', title: 'Оплата', sorter: true, render: (_: PaymentStatus, record) => <Space>
           <PaymentBadge status={record.status} />
-          {record.status === 'PENDING' && <Button disabled={!writable} type="primary" size="small" onClick={() => collect(record)}>Оплачено</Button>}
+          {record.status === 'PENDING' && <Button disabled={!writable} type="primary" size="small" onClick={() => collect(record)}>{debtOnly ? 'Принять оплату' : 'Оплачено'}</Button>}
         </Space> },
-        { key: 'paidAt', dataIndex: 'paidAt', title: 'Дата оплаты', sorter: true, render: dateTime },
-        { key: 'edit', title: 'Действия', render: (_: unknown, row) => writable && row.status === 'PAID' && <Button size="small" title={financial.reason(row.paidAt || row.createdAt)} disabled={financial.isClosed(row.paidAt || row.createdAt)} onClick={() => setEditing(row)}>Изменить</Button> },
+        { key: debtOnly ? 'createdAt' : 'paidAt', dataIndex: debtOnly ? 'createdAt' : 'paidAt', title: debtOnly ? 'Дата начисления' : 'Дата оплаты', sorter: true, render: dateTime },
+        { key: 'edit', title: 'Действия', hidden: debtOnly, render: (_: unknown, row) => writable && row.status === 'PAID' && <Button size="small" title={financial.reason(row.paidAt || row.createdAt)} disabled={financial.isClosed(row.paidAt || row.createdAt)} onClick={() => setEditing(row)}>Изменить</Button> },
       ]} />
     </List>
     {collecting && <CashDeskPaymentModal variant="drawer" initialClientId={collecting.clientId} initialClientName={collecting.client?.name} initialBookingId={collecting.bookingId || undefined} initialMembershipId={collecting.membershipId || undefined}
       onClose={() => setCollecting(undefined)} onPaid={() => { void tableQuery.refetch() }} />}
     {editing && <PaymentEditDrawer payment={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void tableQuery.refetch() }} />}
-    <DetailsModal<Payment> resource="payments" id={selectedId} title="Карточка начисления" onClose={() => setSelectedId(undefined)}
-      header={payment => <ProfileHeader title="Карточка начисления" name={personName(payment.client)}
-        avatar={<Avatar shape="square" size={56} className="finance-profile-icon" icon={<ClubIcon name="payments" width={30} height={30} />} />}
+    <DetailsModal<Payment> resource="payments" id={selectedId} title={debtOnly ? "Карточка задолженности" : "Карточка начисления"} onClose={() => setSelectedId(undefined)}
+      header={payment => <ProfileHeader title={debtOnly ? "Карточка задолженности" : "Карточка начисления"} name={personName(payment.client)}
+        avatar={<Avatar shape="square" size={56} className="finance-profile-icon" icon={<ClubIcon name={debtOnly ? "debts" : "payments"} width={30} height={30} />} />}
         badges={<PaymentBadge status={payment.status} />} />}>
       {payment => <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         <div className="finance-detail-summary finance-detail-summary--payment">
-          <div><span className="club-icon-label"><ClubIcon name="payments" /> Сумма начисления</span><strong className="finance-detail-value">{money(payment.amount)}</strong></div>
+          <div><span className="club-icon-label"><ClubIcon name="payments" /> {debtOnly ? "К оплате" : "Сумма начисления"}</span><strong className="finance-detail-value">{money(payment.amount)}</strong></div>
           <div><span>Основание</span><strong>{source(payment)}</strong></div>
         </div>
+        {debtOnly && writable && payment.status === 'PENDING' && <Button type="primary" onClick={() => { setSelectedId(undefined); collect(payment) }}>Принять оплату</Button>}
         <ProfileSection title="Детали оплаты" icon="payments"><Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
         { key: 'client', label: 'Клиент', children: personName(payment.client) },
         ...(Number(payment.acquiringFee) > 0 ? [

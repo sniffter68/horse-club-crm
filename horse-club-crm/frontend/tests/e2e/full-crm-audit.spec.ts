@@ -180,6 +180,41 @@ test('screen /cash-desk: real summary fields and journal', async ({ page }, info
   await capture(page, info, 'cash-desk')
 })
 
+test('screen /debts: pending accruals and details', async ({ page }, info) => {
+  const payment = { id: uuid(51), client, clientId: client.id, amount: 1500, method: null, status: 'PENDING', description: 'Аудит долга', paidAt: null, createdAt: '2026-11-26T06:00:00Z', updatedAt: '2026-11-26T06:00:00Z', booking: null, boardingContract: null, membership: null }
+  let pending = false
+  await page.route('**/api/payments?*', route => {
+    pending = new URL(route.request().url()).searchParams.get('status') === 'PENDING'
+    return route.fulfill({ json: pending ? [payment] : [], headers: { 'x-total-count': pending ? '1' : '0' } })
+  })
+  await page.route(`**/api/payments/${payment.id}`, route => route.fulfill({ json: payment }))
+  await page.goto('/debts')
+  await expect(page.locator('.debt-list-summary')).toContainText('1')
+  expect(pending).toBe(true)
+  await expect(page.getByRole('button', { name: 'Принять оплату', exact: true })).toBeVisible()
+  await capture(page, info, 'debts-populated')
+  await page.getByRole('button', { name: client.name, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка задолженности', exact: true })
+  await expect(profile.locator('.finance-detail-summary')).toContainText('К оплате')
+  await expect(profile).toContainText('Не оплачено')
+  await expect(profile.getByRole('button', { name: 'Принять оплату', exact: true })).toBeEnabled()
+  await capture(page, info, 'debt-profile')
+})
+
+test('screen /lesson-history: participant attendance journal', async ({ page }, info) => {
+  const lesson = { id: uuid(52), startTime: '2026-11-26T06:00:00Z', endTime: '2026-11-26T07:00:00Z', status: 'COMPLETED', trainer, service, arena: null, bookings: [{ id: uuid(53), attendanceStatus: 'ATTENDED', client, horse, membership: { id: uuid(6), totalLessons: 8, remainedLessons: 4, validUntil: '2027-01-10' }, payments: [] }] }
+  await page.route('**/api/lessons/history?*', route => route.fulfill({ json: [lesson], headers: { 'x-total-count': '1' } }))
+  await page.goto('/lesson-history')
+  await expect(page.locator('.lesson-history-summary')).toContainText('1')
+  await expect(page.locator('.attendance-journal-participants')).toContainText('Был')
+  await capture(page, info, 'attendance-journal')
+  await page.getByRole('button', { name: 'Открыть', exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
+  await expect(profile.getByRole('heading', { name: 'Участники', exact: true })).toBeVisible()
+  await expect(profile).toContainText('Абонемент · осталось 4')
+  await capture(page, info, 'attendance-profile')
+})
+
 async function choose(page: Page, container: Locator, label: string, text: string) {
   const select = container.getByRole('combobox', { name: label, exact: true })
   await select.focus(); await select.press('ArrowDown')
@@ -344,7 +379,11 @@ test('scenario 2: create lesson with soft direction warnings and debit membershi
   await expect(drawer).toBeHidden()
   await page.locator('.fc-event').first().click()
   await page.getByRole('button', { name: 'Отметить присутствие', exact: true }).click()
-  await page.getByRole('button', { name: 'Завершить занятие', exact: true }).click()
+  const attendance = page.getByRole('dialog', { name: 'Занятие состоялось', exact: true })
+  await expect(attendance.getByRole('heading', { name: 'Участники занятия' })).toBeVisible()
+  await expect(attendance.getByRole('heading', { name: 'Оплата и списание' })).toBeVisible()
+  await capture(page, info, 'attendance-completion')
+  await attendance.getByRole('button', { name: 'Завершить занятие', exact: true }).click()
   await expect.poll(() => remaining).toBe(7)
   await page.goto('/clients')
   await page.getByRole('button', { name: client.name, exact: true }).click()
@@ -410,7 +449,7 @@ test.describe('TRAINER role', () => {
       expect(body.status).toBe('COMPLETED'); status = body.status
       return route.fulfill({ json: { status } })
     })
-    for (const path of ['/settings', '/staff', '/shifts', '/finance', '/cash-desk', '/boarding', '/leads']) {
+    for (const path of ['/settings', '/staff', '/shifts', '/finance', '/cash-desk', '/boarding', '/leads', '/debts']) {
       await page.goto(path)
       await expect(page).toHaveURL(/\/trainer$/)
       await expect(page.locator('.cashbox-header-widget')).toHaveCount(0)
