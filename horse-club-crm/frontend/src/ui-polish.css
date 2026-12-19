@@ -58,8 +58,7 @@ h1, h2, h3 { font-family: var(--crm-font-display); letter-spacing: -0.025em; }
 .club-icon--duotone { --hc-icon-ink: #42230f; --hc-icon-accent: #d6a77e; }
 html[data-theme='dark'] .club-icon--duotone,
 .crm-sidebar .club-icon--duotone,
-.mobile-navigation-drawer .club-icon--duotone,
-.entry-drawer .club-icon--duotone { --hc-icon-ink: #f6e8d8; --hc-icon-accent: #b88c69; }
+.mobile-navigation-drawer .club-icon--duotone { --hc-icon-ink: #f6e8d8; --hc-icon-accent: #b88c69; }
 .club-page-heading { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; vertical-align: middle; }
 .club-page-heading > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .club-page-heading__icon, .workspace-kpi-icon {
@@ -95,7 +94,7 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
 .crm-main .catalog-table-toolbar { padding-block: 4px; }
 .crm-main .ant-btn:not(.ant-btn-link):not(.ant-btn-text) { border-radius: 9px; }
 .profile-modal .profile-section { border-radius: 12px; padding: 18px; }
-.entry-drawer .ant-drawer-header, .entry-drawer .ant-drawer-footer { border-color: rgb(255 255 255 / 12%); }
+.entry-drawer .ant-drawer-header, .entry-drawer .ant-drawer-footer { border-color: var(--crm-border); }
 .entry-drawer .ant-drawer-title { font-weight: 650; }
 .entry-drawer .ant-form-item-label > label { font-weight: 550; }
 .admin-workspace .workspace-toolbar.shift-welcome {
@@ -261,7 +260,7 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
 .trainer-card-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .trainer-card-foot .ant-btn { padding: 0; }
 .trainer-profile-stack { display: grid; gap: 12px; }
-.trainer-profile-drawer .ant-drawer-content { background: var(--crm-paper); color: var(--crm-ink); }
+.trainer-profile-drawer, .trainer-profile-drawer .ant-drawer-content { background: var(--crm-paper); color: var(--crm-ink); }
 .trainer-profile-drawer .ant-drawer-title, .trainer-profile-drawer .ant-drawer-close { color: var(--crm-ink); }
 .trainer-day-metrics { display: flex; flex-wrap: wrap; gap: 18px; padding: 8px 0 16px; }
 .trainer-day-metrics strong { font-size: 25px; }
@@ -272,3 +271,23 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
 .trainer-week > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-bottom: 1px solid var(--crm-hairline); }
 .trainer-week-today { background: var(--crm-alabaster); border-radius: 8px; }
 @media (max-width: 767px) { .trainer-lessons > div { grid-template-columns: minmax(0, 1fr); } .trainer-catalog-summary > .ant-typography { margin-inline-start: 0; } }
+
+/* Responsive audit: keep the actual records visible without sacrificing any fields. */
+.mobile-filter-panel { min-width: 0; width: 100%; }
+.mobile-filter-panel__toggle.ant-btn { display: none; }
+html[data-theme="dark"] .ant-btn-default:not(:disabled):is(:hover, :focus-visible) { color: var(--crm-text-accent); }
+html[data-theme="dark"] .ant-btn-dangerous:not(.ant-btn-primary):not(:disabled) { color: #e4a5a2; border-color: #a96763; }
+html[data-theme="dark"] .ant-btn-link:not(:disabled), html[data-theme="dark"] .crm-card-link:hover { color: var(--crm-text-accent); }
+/* Use the active theme in business drawers; the navigation drawer stays dark. */
+.entry-drawer, .trainer-profile-drawer { background: var(--crm-paper); color: var(--crm-ink); }
+@media (max-width: 767px) {
+  .mobile-filter-panel__toggle.ant-btn { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
+  .mobile-filter-panel__toggle > span:nth-child(2) { flex: 1; text-align: start; }
+  .mobile-filter-panel[data-expanded="false"] > .mobile-filter-panel__body { display: none; }
+  .mobile-filter-panel[data-expanded="true"] > .mobile-filter-panel__body { margin-top: 10px; }
+  .mobile-filter-panel[data-expanded="true"] .mobile-filter-panel__chevron { transform: rotate(180deg); }
+  .staff-toolbar .mobile-filter-panel__body .ant-space { gap: 6px !important; }
+  .staff-toolbar .mobile-filter-panel__body .ant-select { width: 100%; }
+  .schedule-page-heading h2.ant-typography { font-size: 24px; }
+  .schedule-filters .ant-btn { height: auto; min-height: 40px; white-space: normal; }
+}

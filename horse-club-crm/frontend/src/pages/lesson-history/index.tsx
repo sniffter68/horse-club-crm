@@ -1,3 +1,4 @@
+import { MobileFilterPanel } from '../../components/MobileFilterPanel'
 import { ClubIcon } from '../../components/ClubIcon'
 import { ProfileHeader, ProfileSection } from '../cards/ProfileDetails'
 import { ClubHeading } from '../../components/ClubHeading'
@@ -159,7 +160,7 @@ export function LessonHistoryPage() {
   return <>
     <RefineList title={<ClubHeading icon="attendance">Журнал занятий</ClubHeading>} canCreate={false}>
       <Form<FilterValues> noValidate form={form} layout="vertical" onFinish={applyFilters}>
-        <div className="lesson-history-filters">
+        <MobileFilterPanel activeCount={Object.values(filters).filter(Boolean).length}><div className="lesson-history-filters">
           <Form.Item name="q" label="Поиск"><LiveSearch loading={loading} suggestions={[...catalogs.clients, ...catalogs.horses, ...catalogs.trainers, ...catalogs.services].flatMap(row => { const item = recordSuggestion(row); return item && (matchRange(item.text, searchQuery) || matchRange(item.detail ?? '', searchQuery)) ? [item] : [] })} placeholder="Клиент, телефон, услуга, тренер, лошадь" onSearch={() => form.submit()} style={{ width: '100%' }} /></Form.Item>
           <Form.Item name="period" label="Период"><DatePicker.RangePicker aria-label="Период занятий" locale={ruDatePicker} format="DD.MM.YYYY" style={{ width: '100%' }} /></Form.Item>
           <Form.Item name="status" label="Статус"><Select allowClear placeholder="Все" style={{ width: '100%' }} options={Object.entries(statuses).map(([value, item]) => ({ value, label: item.label }))} /></Form.Item>
@@ -169,7 +170,7 @@ export function LessonHistoryPage() {
           <Form.Item name="horseId" label="Лошадь"><Select showSearch allowClear optionFilterProp="label" style={{ width: '100%' }} options={catalogs.horses.map(row => option(row.id, row.name))} /></Form.Item>
           <Form.Item name="arenaId" label="Манеж"><Select showSearch allowClear optionFilterProp="label" style={{ width: '100%' }} options={catalogs.arenas.map(row => option(row.id, row.name))} /></Form.Item>
           <Form.Item className="lesson-history-filter-actions"><Space><Button type="primary" htmlType="submit">Найти</Button><Button onClick={resetFilters}>Сбросить</Button></Space></Form.Item>
-        </div>
+        </div></MobileFilterPanel>
       </Form>
       {error && <Alert type="error" showIcon message="Не удалось загрузить журнал" description={error} style={{ marginBottom: 16 }} />}
       <div className="lesson-history-summary"><span className="club-icon-label"><ClubIcon name="attendance" />Занятий по фильтру</span><strong aria-live="polite">{loading || error ? '—' : total}</strong></div>

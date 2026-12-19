@@ -1,3 +1,4 @@
+import { MobileFilterPanel } from '../../components/MobileFilterPanel'
 import { ClubHeading } from '../../components/ClubHeading'
 import { isAdministrativeRole } from '../../administrativeRole'
 import { useFinancialPeriods } from '../../financialPeriods'
@@ -304,7 +305,7 @@ export function SchedulePage() {
     </header>
     {failure}
     <HorseIssues revision={revision} />
-    <div className="schedule-toolbar schedule-filters">
+    <MobileFilterPanel activeCount={[trainerId, horseId, arenaId, grouping !== 'calendar'].filter(Boolean).length}><div className="schedule-toolbar schedule-filters">
       <Select aria-label="Фильтр по тренеру" placeholder="Все тренеры" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={trainerOptions} value={trainerId} onChange={setTrainerId} />
       <Select aria-label="Фильтр по лошади" placeholder="Все лошади" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={horseOptions.map(option => ({ ...option, disabled: false }))} value={horseId} onChange={setHorseId} />
       <Select aria-label="Фильтр по манежу" placeholder="Все манежи" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={arenaOptions.map(option => ({ ...option, disabled: false }))} value={arenaId} onChange={setArenaId} />
@@ -317,7 +318,7 @@ export function SchedulePage() {
       <Button onClick={() => setWorkloadOpen(true)}>Нагрузка лошадей</Button>
       <Select aria-label="Группировка расписания" value={grouping} style={{ width: '100%' }} onChange={setGrouping}
         options={[{ value: 'calendar', label: 'Календарь' }, { value: 'trainers', label: 'По тренерам' }, { value: 'horses', label: 'По лошадям' }, { value: 'arenas', label: 'По локациям' }]} />
-    </div>
+    </div></MobileFilterPanel>
     {(triadError || triadAvailability.error) && <Alert type="error" showIcon message="Не удалось загрузить бронирования или доступность ресурсов" description={triadError || triadAvailability.error}
       action={<Button icon={<ReloadOutlined />} onClick={() => setRevision(r => r + 1)}>Повторить загрузку</Button>} />}
     {grouping !== 'calendar' && <Space wrap><Button onClick={() => { const next = DateTime.fromISO(workloadDate).minus({ days: 1 }).toISODate()!; setWorkloadDate(next); calendarRef.current?.getApi().gotoDate(next) }}>Предыдущий день</Button>

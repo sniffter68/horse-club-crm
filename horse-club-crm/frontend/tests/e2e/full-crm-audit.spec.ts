@@ -24,6 +24,36 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await info.attach(name, { path, contentType: 'image/png' })
 }
 
+// Verify the drawer has finished entering and its surface follows the selected theme.
+async function themedDrawer(page: Page, drawer: Locator, info: TestInfo) {
+  await expect(drawer).toBeVisible()
+  await settled(page)
+  await expect.poll(async () => {
+    const rect = await drawer.boundingBox()
+    return rect ? Math.abs(rect.x + rect.width - (page.viewportSize()?.width ?? 0)) : Infinity
+  }).toBeLessThanOrEqual(1)
+  await expect.poll(() => drawer.evaluate(el => {
+    const panel = el.closest('.ant-drawer-content') ?? el.querySelector('.ant-drawer-content') ?? el
+    return getComputedStyle(panel).backgroundColor
+  })).toBe(info.project.use.colorScheme === 'dark' ? 'rgb(36, 30, 28)' : 'rgb(255, 255, 255)')
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+}
+
+async function checkMobileFilters(page: Page, field: Locator) {
+  const toggle = page.getByRole('button', { name: /^Фильтры/ })
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(field).toBeHidden()
+    await toggle.click()
+    await expect(field).toBeVisible()
+    await toggle.click()
+    await expect(field).toBeHidden()
+  } else {
+    await expect(toggle).toBeHidden()
+    await expect(field).toBeVisible()
+  }
+}
+
 async function geometry(page: Page) {
   const main = page.locator('.crm-main')
   await expect(main).toBeVisible()
@@ -85,17 +115,14 @@ test('screen /schedule: populated calendar and booking form', async ({ page }, i
   await page.goto('/schedule')
   await expect(page.locator('.schedule-page-heading')).toContainText('Расписание занятий')
   await expect(page.locator('.fc-event').first()).toContainText(horse.name)
+  await checkMobileFilters(page, page.getByRole('combobox', { name: 'Фильтр по тренеру' }))
   await capture(page, info, 'schedule-populated')
   await page.getByRole('button', { name: 'Записать на тренировку', exact: true }).click()
   const drawer = page.getByRole('dialog', { name: 'Записать на тренировку', exact: true })
   await expect(drawer.getByRole('heading', { name: 'Клиент и услуга' })).toBeVisible()
   await expect(drawer.getByRole('heading', { name: 'Дата и время' })).toBeVisible()
   await expect(drawer.getByRole('heading', { name: 'Тренер, лошадь и место' })).toBeVisible()
-  await settled(page)
-  await expect.poll(async () => {
-    const rect = await drawer.boundingBox()
-    return rect ? rect.x + rect.width - (page.viewportSize()?.width ?? 0) : Infinity
-  }).toBeLessThanOrEqual(1)
+  await themedDrawer(page, drawer, info)
   await capture(page, info, 'schedule-booking-form')
 })
 
@@ -148,6 +175,7 @@ test('screen /memberships: balance, profile and sale form', async ({ page }, inf
   const drawer = page.getByRole('dialog', { name: 'Продажа абонемента', exact: true })
   await expect(drawer.getByRole('heading', { name: 'Тариф и занятия' })).toBeVisible()
   await expect(drawer.getByRole('heading', { name: 'Оплата и срок действия' })).toBeVisible()
+  await themedDrawer(page, drawer, info)
   await capture(page, info, 'membership-sale')
 })
 
@@ -168,6 +196,7 @@ test('screen /payments: populated journal and payment drawer', async ({ page }, 
   await expect(drawer.getByRole('heading', { name: 'Клиент и назначение' })).toBeVisible()
   await expect(drawer.getByRole('heading', { name: 'Полученная оплата' })).toBeVisible()
   await expect(drawer.getByRole('button', { name: 'Провести платёж' })).toBeDisabled()
+  await themedDrawer(page, drawer, info)
   await capture(page, info, 'payment-drawer')
 })
 
@@ -192,6 +221,7 @@ test('screen /debts: pending accruals and details', async ({ page }, info) => {
   await expect(page.locator('.debt-list-summary')).toContainText('1')
   expect(pending).toBe(true)
   await expect(page.getByRole('button', { name: 'Принять оплату', exact: true })).toBeVisible()
+  if (info.project.use.colorScheme === 'dark') await expect(page.getByRole('button', { name: client.name, exact: true })).toHaveCSS('color', 'rgb(228, 218, 208)')
   await capture(page, info, 'debts-populated')
   await page.getByRole('button', { name: client.name, exact: true }).click()
   const profile = page.getByRole('dialog', { name: 'Карточка задолженности', exact: true })
@@ -207,6 +237,7 @@ test('screen /lesson-history: participant attendance journal', async ({ page }, 
   await page.goto('/lesson-history')
   await expect(page.locator('.lesson-history-summary')).toContainText('1')
   await expect(page.locator('.attendance-journal-participants')).toContainText('Был')
+  await checkMobileFilters(page, page.locator('.lesson-history-filters').getByRole('combobox').first())
   await capture(page, info, 'attendance-journal')
   await page.getByRole('button', { name: 'Открыть', exact: true }).click()
   const profile = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
@@ -232,12 +263,14 @@ test('screen /staff: trainer catalog, profile and table', async ({ page, audit }
   expect(filter).toBe('TRAINER')
   await expect(card).toContainText('1 · 60 мин')
   await expect(card).toContainText('На смене')
+  await checkMobileFilters(page, page.getByRole('combobox', { name: 'Фильтр роли' }))
   await capture(page, info, 'trainers-catalog')
   await card.getByRole('button', { name: trainer.fullName, exact: true }).click()
   const profile = page.getByRole('dialog', { name: 'Карточка тренера', exact: true })
   await expect(profile.getByRole('heading', { name: 'Контакты и специализация' })).toBeVisible()
   await expect(profile.locator('.trainer-week')).toContainText('09:00–17:00')
   await expect(profile.locator('.trainer-lessons')).toContainText(client.name)
+  await themedDrawer(page, profile, info)
   await capture(page, info, 'trainer-profile')
   await profile.getByRole('button', { name: 'Редактировать', exact: true }).click()
   const edit = page.getByRole('dialog', { name: `Редактирование сотрудника: ${trainer.fullName}`, exact: true })

@@ -1,3 +1,4 @@
+import { MobileFilterPanel } from '../../components/MobileFilterPanel'
 import { TrainerCatalog } from './TrainerCatalog'
 import { ClubHeading } from '../../components/ClubHeading'
 import { isAdministrativeRole } from '../../administrativeRole'
@@ -191,7 +192,7 @@ export function StaffPage() {
   }
   const dates = Array.from({ length: DateTime.fromISO(month).daysInMonth ?? 31 }, (_, index) => DateTime.fromISO(month).plus({ days: index }))
   const toolbar = <Space wrap className="staff-toolbar">
-    {tab === 'employees' && <>
+    {tab === 'employees' && <MobileFilterPanel activeCount={[quickFilter, activity, duty].filter(Boolean).length}><Space wrap>
       <Space wrap role="group" aria-label="Быстрые фильтры персонала">{[
         ['', 'Все'], ['TRAINER', 'Тренеры'], ['administration', 'Владелец и администраторы'], ['stable', 'Персонал конюшни'],
       ].map(([value, label]) => {
@@ -201,7 +202,7 @@ export function StaffPage() {
       <Select aria-label="Фильтр роли" placeholder="Все роли" allowClear value={roleFilter} style={{ minWidth: 160 }} options={Object.entries(staffRoles).map(([value, label]) => ({ value, label }))} onChange={value => update({ role: value ?? '', group: '', page: '1' })} />
       <Select aria-label="Статус сотрудника" placeholder="Все сотрудники" allowClear value={activity} style={{ minWidth: 170 }} options={[{ value: 'active', label: 'Активные' }, { value: 'archived', label: 'Архив' }]} onChange={value => update({ activity: value ?? '', page: '1' })} />
       <Select aria-label="Статус присутствия" placeholder="Все смены" allowClear value={duty} style={{ minWidth: 160 }} options={[{ value: 'on', label: 'На смене' }, { value: 'off', label: 'Выходной' }]} onChange={value => update({ duty: value ?? '', page: '1' })} />
-    </>}
+    </Space></MobileFilterPanel>}
     {trainerView && <Segmented<'cards' | 'table'> aria-label="Вид каталога тренеров" value={trainerLayout} options={[{ label: 'Карточки', value: 'cards' }, { label: 'Таблица', value: 'table' }]} onChange={setTrainerLayout} />}
     {trainerView && <Button onClick={() => update({ tab: 'shifts', page: '1' })}>График работы</Button>}
     {tab === 'shifts' && <><Typography.Text>Месяц</Typography.Text><DatePicker aria-label="Месяц графика" picker="month" locale={ruDatePicker} allowClear={false} value={dayjs(month)} onChange={value => value && update({ month: value.format('YYYY-MM'), page: '1' })} />
