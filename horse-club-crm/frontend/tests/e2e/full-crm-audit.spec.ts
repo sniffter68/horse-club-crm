@@ -62,10 +62,13 @@ async function geometry(page: Page) {
     const rect = el.getBoundingClientRect()
     return { x: rect.x, width: rect.width, height: rect.height, scrollHeight: el.scrollHeight, scrollTop: el.scrollTop }
   })
-  const header = page.locator('.cashbox-header-widget')
+  const mobileTopbar = page.locator('.mobile-dashboard-topbar')
+  const dashboardMobile = await mobileTopbar.count() > 0
+  const header = dashboardMobile ? mobileTopbar : page.locator('.cashbox-header-widget')
   await expect(header).toBeVisible()
   const before = await measure(), headerBefore = await header.boundingBox()
   expect(headerBefore).not.toBeNull()
+  const cashboxesBefore = dashboardMobile ? await page.locator('.cashbox-header-widget').boundingBox() : null
   for (const fraction of [0.5, 1, 0]) {
     await main.evaluate((el, fraction) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * fraction }, fraction)
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
@@ -77,6 +80,10 @@ async function geometry(page: Page) {
     expect(Math.abs(current.scrollHeight - before.scrollHeight)).toBeLessThanOrEqual(1)
     expect(Math.abs((bounds?.x ?? Infinity) - (headerBefore?.x ?? 0))).toBeLessThanOrEqual(1)
     expect(Math.abs((bounds?.y ?? Infinity) - (headerBefore?.y ?? 0))).toBeLessThanOrEqual(1)
+    if (dashboardMobile && cashboxesBefore) {
+      const cashboxes = await page.locator('.cashbox-header-widget').boundingBox()
+      expect(Math.abs((cashboxes?.y ?? Infinity) - (cashboxesBefore.y - current.scrollTop))).toBeLessThanOrEqual(1)
+    }
     if (fraction === 1) expect(Math.abs(current.scrollTop - Math.max(0, current.scrollHeight - current.height))).toBeLessThanOrEqual(1)
     const obscured = await main.locator('button:visible, a:visible, input:visible').evaluateAll(elements => elements.flatMap(el => {
       // rc-table renders an aria-hidden zero-height header to measure columns.
@@ -95,10 +102,12 @@ async function geometry(page: Page) {
 for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and runtime`, async ({ page }, info) => {
   if (path === '/dashboard') {
     const lesson = { id: uuid(20), trainerId: trainer.id, trainer, startTime: '2026-11-26T06:30:00Z', endTime: '2026-11-26T07:30:00Z', status: 'SCHEDULED', arena: null, trainerNote: null, bookings: [{ id: uuid(21), client, horse, clientConfirmed: false }] }
+    const alternateTrainer = { id: uuid(95), name: 'Тренер Соколова' }
+    const lessons = Array.from({ length: 6 }, (_, index) => ({ ...lesson, id: uuid(20 + index), trainerId: index % 2 ? alternateTrainer.id : trainer.id, trainer: index % 2 ? alternateTrainer : trainer, startTime: `2026-11-26T${String(6 + index).padStart(2, '0')}:30:00Z`, endTime: `2026-11-26T${String(7 + index).padStart(2, '0')}:30:00Z`, bookings: [{ ...lesson.bookings[0], id: uuid(50 + index), client: index ? { id: uuid(60 + index), name: `Всадник 0${index + 1}` } : client }] }))
     await page.route('**/api/workspace/admin-summary', route => route.fulfill({ json: {
       date: '2026-11-26', generatedAt: '2026-11-26T06:00:00Z', timeZone: 'Europe/Moscow',
-      kpi: { lessonsToday: 1, activeRiders: 1, awaitingConfirmation: 1, newLeads: 0 },
-      today: [lesson], week: [lesson], unconfirmed: [lesson], leadRequests: [], actions: [],
+      kpi: { lessonsToday: 6, activeRiders: 6, awaitingConfirmation: 6, newLeads: 0 },
+      today: lessons, week: lessons, unconfirmed: lessons, leadRequests: [], actions: [{ id: uuid(96), action: 'LESSON_CREATED', actorName: employee.fullName, createdAt: '2026-11-26T05:30:00Z' }],
       finance: { accrued: '3000', paid: '1500', debt: '1500', mainBalance: 10000, boardingBalance: 3000, recognizedMembershipRevenue: '500' },
     } }))
   }
@@ -108,14 +117,161 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
   await expect(page.locator('html')).toHaveAttribute('data-theme', String(info.project.use.colorScheme))
   await settled(page)
   if (path === '/dashboard') {
-    await expect(page.locator('.workspace-finance')).toContainText('Задолженность')
-    await expect(page.locator('.workspace-lesson')).toContainText(client.name)
+    await expect(page.locator('.workspace-finance').first()).toContainText('Задолженность')
+    await expect(page.locator('.workspace-lesson')).toHaveCount(6)
+    const filterLabels = page.locator('.workspace-schedule-filters .ant-select-selection-item')
+    const expectReadableFilters = async () => {
+      await expect(filterLabels).toHaveCount(2)
+      expect(await filterLabels.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)), 'Default dashboard filters must be fully readable').toEqual([])
+    }
+    const headerLinks = page.locator('.cashbox-header-link')
+    await expect(headerLinks.first().locator('strong')).toHaveText(/10\s000,00/)
+    await expect(headerLinks.last().locator('strong')).toHaveText(/3\s000,00/)
+    if (page.viewportSize()?.width === 1440) {
+      const lessonHeights = await page.locator('.workspace-lesson').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+      expect(Math.min(...lessonHeights)).toBeGreaterThanOrEqual(60)
+      expect(Math.max(...lessonHeights)).toBeLessThanOrEqual(64)
+      const journalHeight = (await page.locator('.workspace-actions-card').boundingBox())!.height
+      expect(journalHeight).toBeGreaterThanOrEqual(56)
+      expect(journalHeight).toBeLessThanOrEqual(64)
+    }
+    if (page.viewportSize()?.width === 390) {
+      for (const width of [320, 360, 430, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await settled(page)
+        const topbar = page.locator('.mobile-dashboard-topbar')
+        await expect(topbar.getByRole('link', { name: 'Horse Club OS — главная' })).toBeVisible()
+        await expect(topbar.getByRole('button', { name: 'Уведомления о заявках' })).toBeVisible()
+        await expect(topbar.getByRole('button', { name: 'Открыть меню навигации' })).toBeVisible()
+        const layout = await page.evaluate(() => {
+          const main = document.querySelector('.crm-main')!
+          const header = document.querySelector('.cash-desk-header--mobile-dashboard')!
+          const [mainCash, boardingCash] = Array.from(header.querySelectorAll('.cashbox-header-tile')).map(node => node.getBoundingClientRect())
+          const payment = header.querySelector(':scope > button')!.getBoundingClientRect()
+          const headerRect = header.getBoundingClientRect()
+          const topbar = document.querySelector('.mobile-dashboard-topbar')!
+          const top = topbar.getBoundingClientRect()
+          return {
+            noOverflow: document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth + 1 && topbar.scrollWidth <= topbar.clientWidth + 1,
+            sideBySide: Math.abs(mainCash.top - boardingCash.top) <= 1 && mainCash.right <= boardingCash.left,
+            rows: top.bottom <= mainCash.top && Math.max(mainCash.bottom, boardingCash.bottom) <= payment.top,
+            paymentFullWidth: Math.abs(payment.width - headerRect.width) <= 1,
+          }
+        })
+        expect(layout, `Dashboard layout at ${width}px`).toEqual({ noOverflow: true, sideBySide: true, rows: true, paymentFullWidth: true })
+        await expectReadableFilters()
+        if (width === 320) {
+          const word = page.locator('.workspace-kpi-confirmation-word')
+          await expect(word).toHaveText('подтверждения')
+          expect(await word.evaluate(node => {
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            const rects = Array.from(range.getClientRects())
+            const label = node.closest('.workspace-kpi-label')!.getBoundingClientRect()
+            return rects.length === 1 && rects[0].left >= label.left - 1 && rects[0].right <= label.right + 1
+          }), 'Confirmation label must fit as a complete word at 320px').toBe(true)
+        }
+        if (width !== 390) await capture(page, info, `dashboard-width-${width}`)
+      }
+      await page.getByRole('button', { name: 'По каналам', exact: true }).click()
+      await expect(page.getByTestId('header-cash')).toContainText(/8\s000,00/)
+      await expect(page.getByTestId('header-bank')).toContainText(/1\s000,00/)
+      await page.getByRole('button', { name: 'По каналам', exact: true }).click()
+    }
+    await expect(page.locator('.workspace-lesson').first()).toContainText(client.name)
+    await expect(page.locator('.workspace-lesson-horse').first()).toContainText(horse.name)
+    const cards = page.locator('.workspace-kpi-link')
+    await expect(cards).toHaveCount(4)
+    const heights = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+    expect(Math.max(...heights), 'Compact KPI cards must not expand vertically').toBeLessThanOrEqual(142)
+    await expectReadableFilters()
+    const contrast = await page.locator('.workspace-lesson-status .ant-tag-warning, .workspace-debt-value dd, .workspace-create-booking, #pending-leads .ant-list-empty-text').evaluateAll(nodes => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 1
+      const context = canvas.getContext('2d')!
+      const luminance = (color: string) => {
+        context.fillStyle = color
+        context.fillRect(0, 0, 1, 1)
+        const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3).map(value => {
+          const channel = value / 255
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const ratio = (foreground: number, background: number) => (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
+      return nodes.map(node => {
+        const foreground = luminance(getComputedStyle(node).color)
+        const surface = node.matches('.ant-tag, .workspace-create-booking') ? node : node.closest('.workspace-finance-card, #pending-leads')!
+        const background = luminance(getComputedStyle(surface).backgroundColor)
+        const card = node.closest('.workspace-schedule-card')
+        return { text: ratio(foreground, background), button: node.matches('.workspace-create-booking') && card ? ratio(background, luminance(getComputedStyle(card).backgroundColor)) : null }
+      })
+    })
+    expect(contrast).toHaveLength(9)
+    expect(Math.min(...contrast.map(row => row.text)), 'Readable dashboard statuses, debt, booking and empty-list text').toBeGreaterThanOrEqual(4.5)
+    expect(contrast.find(row => row.button !== null)?.button, 'Primary booking button stands out from its card').toBeGreaterThanOrEqual(3)
+    await capture(page, info, 'dashboard-before-filter')
+    const trainerFilter = page.locator('.workspace-schedule-filters .ant-select').filter({ has: page.getByRole('combobox', { name: 'Фильтр по тренерам' }) })
+    await trainerFilter.click()
+    await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'Тренер Соколова' }).click()
+    await expect(page.locator('.workspace-lesson')).toHaveCount(3)
+    await trainerFilter.click()
+    await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'Все тренеры' }).click()
+    await expect(page.locator('.workspace-lesson')).toHaveCount(6)
+    await expect(page.locator('.workspace-attention-card')).toContainText('Требуют внимания')
+    await expect(page.locator('.workspace-finance-progress')).toContainText('50%')
+    await expect(page.locator('.workspace-panel-footer').getByRole('link', { name: /Открыть расписание/ })).toHaveAttribute('href', '/schedule')
   }
   if (page.viewportSize()?.width === 390 && ['/memberships', '/stalls'].includes(path)) {
     await expect(page.locator('.responsive-record-list .ant-pagination')).toHaveCount(0)
   }
   await geometry(page)
   await capture(page, info, path.slice(1))
+  if (path === '/dashboard') {
+    const mobile = page.viewportSize()?.width === 390
+    if (mobile) {
+      await page.locator('.workspace-schedule-card').evaluate(node => node.scrollIntoView({ block: 'start' }))
+      await settled(page)
+      await capture(page, info, 'dashboard-schedule')
+    }
+    await page.locator('.workspace-finance-card').evaluate(node => node.scrollIntoView({ block: 'start' }))
+    await settled(page)
+    await capture(page, info, 'dashboard-finance')
+    await page.locator('.workspace-actions-card').evaluate(node => node.scrollIntoView({ block: 'start' }))
+    await settled(page)
+    await capture(page, info, 'dashboard-journal')
+    await page.locator('.crm-main').evaluate(node => { node.scrollTop = 0 })
+    if (mobile) await page.getByRole('button', { name: 'Открыть меню навигации' }).click()
+    const sidebar = page.locator(mobile ? '.mobile-navigation-drawer' : '.crm-sidebar')
+    await expect(sidebar.locator('.sidebar-brand__text')).toHaveText('Horse Club OS')
+    const checkLabels = async () => {
+      const clipped = await sidebar.locator('.sidebar-brand__text, .ant-menu-title-content:visible').evaluateAll(nodes => nodes.flatMap(node => {
+        const el = node as HTMLElement
+        const rect = el.getBoundingClientRect()
+        if (!rect.width || !rect.height) return []
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const textRects = Array.from(range.getClientRects())
+        return el.scrollWidth > el.clientWidth + 1 || textRects.some(r => r.right > rect.right + 1 || r.left < rect.left - 1) ? [el.textContent] : []
+      }))
+      expect(clipped, 'Navigation labels must be fully readable').toEqual([])
+    }
+    await checkLabels()
+    for (const name of ['Занятия', 'Клиенты и финансы', 'Лошади и постой', 'Ветеринария', 'Клуб и команда', 'Администрирование']) {
+      const group = sidebar.locator('.ant-menu-submenu-title').filter({ has: page.getByText(name, { exact: true }) })
+      await expect(group).toBeVisible()
+      if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
+      await expect(group).toHaveAttribute('aria-expanded', 'true')
+      await settled(page)
+      await checkLabels()
+      if (name === 'Клиенты и финансы') {
+        await expect(sidebar.getByText('Финансовые отчёты', { exact: true })).toBeVisible()
+        await capture(page, info, 'dashboard-navigation')
+      }
+      await group.click()
+    }
+  }
 })
 
 test('screen /schedule: populated calendar and booking form', async ({ page }, info) => {

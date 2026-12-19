@@ -134,7 +134,7 @@ for (const width of [1440, 390]) test(`cash card opens matching club balances wi
       totalCash: '0', totalCard: '0', totalRevenue: '0', totalExpenses: '0', totalExpensesCash: '0', totalExpensesCard: '0',
       netTotal: '0', operationsCount: 0, operations: [] } }))
   await page.goto('/')
-  const link = page.locator('.workspace-finance')
+  const link = page.locator('.workspace-finance-secondary')
   await expect(link).toContainText(/1\s*000,00/)
   await expect(link).toContainText(/2\s*000,00/)
   await page.goto('/cash-desk')
@@ -176,7 +176,9 @@ async function setup(page: Page, role = 'ADMIN') {
     kpi: { lessonsToday: state.lessons, activeRiders: 3, awaitingConfirmation: 0, newLeads: 0 },
     finance: { accrued: '3000', paid: String(state.cash), debt: '2000', mainBalance: state.cash, boardingBalance: 2000, recognizedMembershipRevenue: '500' },
   }) }))
-  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { mainBalance: state.cash, boardingBalance: 2000, mainOperationsCount: 0, boardingOperationsCount: 0 } }))
+  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { mainBalance: state.cash, boardingBalance: 2000, mainOperationsCount: 0, boardingOperationsCount: 0,
+    monthlyActivity: { main: { net: String(state.cash), operationsCount: 0 }, boarding: { net: '2000.00', operationsCount: 0 } },
+  } }))
   for (const [resource, rows] of Object.entries({ clients: [client], horses: [{ id: '00000002-1111-4111-8111-111111111111', name: 'Валдай', status: 'active', healthStatus: 'HEALTHY', minRestMinutes: 15, maxDailyMinutes: 240 }], trainers: [{ id: '00000003-1111-4111-8111-111111111111', name: 'Мария Волкова', isActive: true }], arenas: [{ id: '00000005-1111-4111-8111-111111111111', name: 'Манеж', isActive: true }], services: [{ id: '00000004-1111-4111-8111-111111111111', name: 'Выездка', title: 'Выездка', durationMinutes: 60, price: '500' }] })) {
     await page.route(`**/api/${resource}?*`, route => route.fulfill({ json: rows, headers: { 'x-total-count': String(rows.length) } }))
   }
@@ -627,7 +629,7 @@ for (const width of [1440, 1024, 390]) test(`dashboard shift journal toggles ind
     await expect.poll(async () => sections.evaluateAll(nodes => {
       const rects = nodes.map(node => node.getBoundingClientRect())
       return rects.slice(1).map((rect, index) => rect.top - rects[index].bottom)
-    })).toEqual([24, 24, 24, 24])
+    })).toEqual([16, 16, 16, 16])
     const [topGap, bottomGap] = await sections.evaluateAll(nodes => {
       const [, , columns, journal, leads] = nodes.map(node => node.getBoundingClientRect())
       return [journal.top - columns.bottom, leads.top - journal.bottom]
@@ -637,7 +639,7 @@ for (const width of [1440, 1024, 390]) test(`dashboard shift journal toggles ind
     expect(Math.abs(topGap - bottomGap)).toBeLessThanOrEqual(2)
   }
   await expectSectionGaps()
-  const mainCards = page.locator('.admin-workspace-columns > .workspace-main-card')
+  const mainCards = page.locator('.admin-workspace-columns .workspace-main-card')
   const financeCard = page.locator('.workspace-finance-card')
   const initialFinanceHeight = await financeCard.evaluate(card => card.getBoundingClientRect().height)
   await page.getByText('Неделя', { exact: true }).click()
@@ -648,8 +650,8 @@ for (const width of [1440, 1024, 390]) test(`dashboard shift journal toggles ind
     const { top, bottom } = card.getBoundingClientRect()
     return { top, bottom }
   }))
-  expect(initialRects).toHaveLength(2)
-  if (width > 800) {
+  expect(initialRects).toHaveLength(3)
+  if (width > 1100) {
     expect(initialRects[0].bottom).toBeGreaterThan(initialRects[1].bottom + 100)
     expect(Math.abs(initialRects[0].top - initialRects[1].top)).toBeLessThanOrEqual(2)
   } else {

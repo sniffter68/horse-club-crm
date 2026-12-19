@@ -14,6 +14,7 @@ import { Button, Drawer, Grid, Layout, Menu, type MenuProps } from 'antd'
 import { Link, useLocation } from 'react-router-dom'
 import { useRoleAccess } from '../../access'
 import { ClubIcon, clubResourceIcon } from '../ClubIcon'
+import { LeadNotifications } from '../LeadNotifications'
 
 function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
   return <Link className={`sidebar-brand${collapsed ? ' sidebar-brand--collapsed' : ''}`} to="/" aria-label="Horse Club OS — главная">
@@ -55,7 +56,7 @@ function toCategorizedMenuItems(resources: TreeMenuItem[], showTrainerCatalog: b
   return result
 }
 
-export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onToggleTheme: () => void }) {
+export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('horsecrm.sidebar-collapsed') === 'true' } catch { return false }
   })
@@ -105,8 +106,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
     ? [...new Set([...defaultOpenKeys, selectedCategory.key])]
     : defaultOpenKeys
   if (!screens.lg) {
-    return <>
-      <Button
+    const menuButton = <Button
         className="mobile-menu-button"
         type="primary"
         shape="round"
@@ -117,6 +117,12 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
       >
         Меню
       </Button>
+    return <>
+      {mobileDashboard ? <header className="mobile-dashboard-topbar">
+        <BrandMark />
+        <LeadNotifications />
+        {menuButton}
+      </header> : menuButton}
       <Drawer
         className="mobile-navigation-drawer"
         placement="left"
@@ -138,7 +144,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
 
   return (
     <Layout.Sider className="crm-sidebar" theme="dark" collapsible collapsed={collapsed} onCollapse={changeCollapsed}
-      width={244} collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
+      width={264} collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
       <div className="sidebar-title-row sidebar-title-row--desktop">
         <BrandMark collapsed={collapsed} />
         <Button type="text" shape="circle" icon={darkMode ? <BulbOutlined /> : <MoonOutlined />}
