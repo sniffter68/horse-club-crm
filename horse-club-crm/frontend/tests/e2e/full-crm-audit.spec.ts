@@ -93,11 +93,24 @@ async function geometry(page: Page) {
 }
 
 for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and runtime`, async ({ page }, info) => {
+  if (path === '/dashboard') {
+    const lesson = { id: uuid(20), trainerId: trainer.id, trainer, startTime: '2026-11-26T06:30:00Z', endTime: '2026-11-26T07:30:00Z', status: 'SCHEDULED', arena: null, trainerNote: null, bookings: [{ id: uuid(21), client, horse, clientConfirmed: false }] }
+    await page.route('**/api/workspace/admin-summary', route => route.fulfill({ json: {
+      date: '2026-11-26', generatedAt: '2026-11-26T06:00:00Z', timeZone: 'Europe/Moscow',
+      kpi: { lessonsToday: 1, activeRiders: 1, awaitingConfirmation: 1, newLeads: 0 },
+      today: [lesson], week: [lesson], unconfirmed: [lesson], leadRequests: [], actions: [],
+      finance: { accrued: '3000', paid: '1500', debt: '1500', mainBalance: 10000, boardingBalance: 3000, recognizedMembershipRevenue: '500' },
+    } }))
+  }
   await page.goto(path)
   await expect(page.locator('.crm-main')).toContainText(title)
   await expect(page.getByText('Страница не найдена', { exact: true })).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-theme', String(info.project.use.colorScheme))
   await settled(page)
+  if (path === '/dashboard') {
+    await expect(page.locator('.workspace-finance')).toContainText('Задолженность')
+    await expect(page.locator('.workspace-lesson')).toContainText(client.name)
+  }
   if (page.viewportSize()?.width === 390 && ['/memberships', '/stalls'].includes(path)) {
     await expect(page.locator('.responsive-record-list .ant-pagination')).toHaveCount(0)
   }
@@ -445,6 +458,8 @@ test('scenario 2: create lesson with soft direction warnings and debit membershi
   await drawer.getByRole('button', { name: 'Записать на тренировку', exact: true }).click()
   await expect(drawer).toBeHidden()
   await page.locator('.fc-event').first().click()
+  await expect(page.getByRole('dialog', { name: 'Карточка занятия', exact: true })).toBeVisible()
+  await capture(page, info, 'booking-profile')
   await page.getByRole('button', { name: 'Отметить присутствие', exact: true }).click()
   const attendance = page.getByRole('dialog', { name: 'Занятие состоялось', exact: true })
   await expect(attendance.getByRole('heading', { name: 'Участники занятия' })).toBeVisible()
@@ -461,6 +476,8 @@ test('scenario 3: horse directions, stall map and isolated boarding receipt', as
   await page.goto('/horses')
   await page.getByRole('button', { name: horse.name, exact: true }).click()
   const card = page.getByRole('dialog', { name: 'Карточка лошади', exact: true })
+  await expect(card.getByRole('heading', { name: horse.name, exact: true })).toBeVisible()
+  await capture(page, info, 'horse-profile')
   await card.getByRole('button', { name: 'Редактировать', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'Редактирование лошади', exact: true })
   for (const [label, checked] of [['Индивидуальные тренировки', true], ['Групповые занятия', false], ['Прогулки и выезды', false], ['Иппотерапия и фотосессии', true]] as const) {

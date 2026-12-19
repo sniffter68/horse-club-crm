@@ -10,9 +10,11 @@ for (const width of [1440, 390]) test(`resource slot preserves its trainer and t
   const rows: Record<string, unknown>[] = []
   await page.route('**/api/bookings?*', route => route.fulfill({ json: rows, headers: { 'x-total-count': String(rows.length) } }))
   await page.goto('/schedule')
+  if (width < 768) await page.getByRole('button', { name: /^Фильтры/ }).click()
   const grouping = page.getByRole('combobox', { name: 'Группировка расписания' })
   await grouping.focus(); await grouping.press('ArrowDown')
   await page.getByText('По тренерам', { exact: true }).click()
+  if (width < 768) await page.getByRole('button', { name: /^Фильтры/ }).click()
   await page.getByRole('button', { name: 'Забронировать: Мария Волкова, 11:00', exact: true }).click()
   await expect(page.getByText('Быстрая запись · 11:00–12:00', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Расширенные параметры', exact: true }).click()
