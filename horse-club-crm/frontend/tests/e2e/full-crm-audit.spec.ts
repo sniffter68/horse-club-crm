@@ -91,6 +91,11 @@ test('screen /schedule: populated calendar and booking form', async ({ page }, i
   await expect(drawer.getByRole('heading', { name: 'Клиент и услуга' })).toBeVisible()
   await expect(drawer.getByRole('heading', { name: 'Дата и время' })).toBeVisible()
   await expect(drawer.getByRole('heading', { name: 'Тренер, лошадь и место' })).toBeVisible()
+  await settled(page)
+  await expect.poll(async () => {
+    const rect = await drawer.boundingBox()
+    return rect ? rect.x + rect.width - (page.viewportSize()?.width ?? 0) : Infinity
+  }).toBeLessThanOrEqual(1)
   await capture(page, info, 'schedule-booking-form')
 })
 

@@ -196,3 +196,9 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
   .horse-catalog-card__photo { width: 84px !important; height: 84px !important; }
   .profile-header__avatar .ant-avatar { max-width: 68px; max-height: 68px; }
 }
+
+/* More of the working day visible at once; mobile retains larger tap targets. */
+.schedule-calendar .fc-timegrid-slot { height: 30px; }
+.schedule-calendar .schedule-event-content { padding-block: 3px; line-height: 1.15; }
+.schedule-page .ant-select-selection-placeholder { color: var(--crm-text-secondary); }
+@media (max-width: 767px) { .schedule-calendar .fc-timegrid-slot { height: 44px; } }
