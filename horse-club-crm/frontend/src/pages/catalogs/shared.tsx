@@ -1,3 +1,5 @@
+import { ClubHeading } from '../../components/ClubHeading'
+import { clubResourceIcon } from '../../components/ClubIcon'
 import { LiveSearch } from '../../components/LiveSearch'
 import { recordSuggestion } from '../../components/searchText'
 import { isUuid } from '../../uuid'
@@ -73,7 +75,7 @@ export function CatalogList<T extends BaseRecord>({ resource, title, columns, ex
       {toolbar}
       {canManage && <CreateButton resource={resource} icon={<PlusOutlined />}>Создать</CreateButton>}
     </Form>
-  return <List title={<Space size={8}><span>{title}</span>{total !== undefined && <Tag>{total}</Tag>}</Space>} canCreate={false}>
+  return <List title={<Space size={8}><ClubHeading icon={clubResourceIcon(resource)}>{title}</ClubHeading>{total !== undefined && <Tag>{total}</Tag>}</Space>} canCreate={false}>
     {!storageKey && <div className="catalog-table-toolbar">{controls}</div>}
     {tableQuery.error && <Alert type="error" showIcon message="Не удалось загрузить каталог" description={tableQuery.error.message} />}
     {storageKey ? <ConfigurableTable<T> {...tableProps} rowKey="id" storageKey={storageKey} defaultHiddenColumns={defaultHiddenColumns}
@@ -153,3 +155,4 @@ export function NumberField({ name, label, min = 0, max = 1440, precision = 0, r
 export function BooleanField({ name, label }: { name: string; label: string }) {
   return <Form.Item name={name} valuePropName="checked"><Checkbox>{label}</Checkbox></Form.Item>
 }
+

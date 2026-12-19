@@ -1,3 +1,4 @@
+import { ClubHeading } from '../../components/ClubHeading'
 import { useEffect, useState } from 'react'
 import { PeriodClosingButton } from '../cash-desk/PeriodClosingModal'
 import { Alert, Button, Card, Col, Row, Select, Space, Statistic, Typography } from 'antd'
@@ -31,7 +32,7 @@ export function FinancialReportsPage() {
     return () => controller.abort()
   }, [period, page, revision])
   return <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-    <Typography.Title level={2}>Финансовые отчёты</Typography.Title>
+    <Typography.Title level={2}><ClubHeading icon="reports">Финансовые отчёты</ClubHeading></Typography.Title>
     <PeriodClosingButton />
     <Space wrap><Select aria-label="Период отчёта" value={period} onChange={value => setParams({ period: value, page: '1' })}
       options={[{ value: 'today', label: 'Сегодня' }, { value: 'yesterday', label: 'Вчера' }, { value: 'week', label: 'Неделя' }, { value: 'month', label: 'Месяц' }]} />
@@ -51,3 +52,4 @@ export function FinancialReportsPage() {
       onChange: next => setParams({ period, page: String(next) }) }} />
   </Space>
 }
+

@@ -52,3 +52,80 @@ h1, h2, h3 { font-family: var(--crm-font-display); letter-spacing: -0.025em; }
   .trainer-board .board-now-indicator { animation: none; }
 }
 @media (forced-colors: active) { .board-now-indicator { background: Highlight; } .schedule-event-content { border-inline-start-color: CanvasText; } }
+
+
+/* Horse Club UI 2.0 — shared visual layer, using the existing CRM palette. */
+.club-icon--duotone { --hc-icon-ink: #42230f; --hc-icon-accent: #d6a77e; }
+html[data-theme='dark'] .club-icon--duotone,
+.crm-sidebar .club-icon--duotone,
+.mobile-navigation-drawer .club-icon--duotone,
+.entry-drawer .club-icon--duotone { --hc-icon-ink: #f6e8d8; --hc-icon-accent: #b88c69; }
+.club-page-heading { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.club-page-heading > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.club-page-heading__icon, .workspace-kpi-icon {
+  display: inline-grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--crm-beige) 36%, var(--crm-paper));
+}
+html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
+  background: color-mix(in srgb, var(--crm-beige) 10%, var(--crm-paper));
+}
+.crm-sidebar .sidebar-brand__mark { border-radius: 11px; }
+:is(.crm-sidebar, .mobile-navigation-drawer) .ant-menu .club-icon {
+  width: 20px; height: 20px; flex-shrink: 0; line-height: 1;
+}
+:is(.crm-sidebar, .mobile-navigation-drawer) :is(.ant-menu-item, .ant-menu-submenu-title) {
+  border-radius: 9px;
+}
+:is(.crm-sidebar, .mobile-navigation-drawer) .ant-menu :is(.ant-menu-item, .ant-menu-submenu-title):focus-visible {
+  outline: 2px solid var(--crm-beige); outline-offset: -3px;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .ant-menu-item-selected,
+.mobile-navigation-drawer .ant-menu-item-selected { box-shadow: inset 3px 0 var(--crm-beige); }
+.crm-sidebar .ant-menu-inline-collapsed > :is(.ant-menu-item, .ant-menu-submenu) .club-icon { width: 22px; height: 22px; }
+.crm-workspace > .cash-desk-header { border-bottom: 1px solid var(--crm-border); }
+.crm-main .ant-card, .crm-main .ant-table-wrapper .ant-table {
+  border-radius: 14px; border-color: var(--crm-border);
+}
+.crm-main .ant-card:not(.ant-card-hoverable):hover { box-shadow: var(--crm-shadow-card); }
+.crm-main .ant-card-head { min-height: 54px; border-color: var(--crm-hairline); }
+.crm-main .ant-card-head-title { font-weight: 650; }
+.crm-main .ant-page-header-heading-title { font-weight: 700; }
+.crm-main .ant-table-thead > tr > th { font-size: 11px; font-weight: 650; letter-spacing: .025em; }
+.crm-main .catalog-table-toolbar { padding-block: 4px; }
+.crm-main .ant-btn:not(.ant-btn-link):not(.ant-btn-text) { border-radius: 9px; }
+.profile-modal .profile-section { border-radius: 12px; padding: 18px; }
+.entry-drawer .ant-drawer-header, .entry-drawer .ant-drawer-footer { border-color: rgb(255 255 255 / 12%); }
+.entry-drawer .ant-drawer-title { font-weight: 650; }
+.entry-drawer .ant-form-item-label > label { font-weight: 550; }
+.admin-workspace .workspace-toolbar.shift-welcome {
+  background: var(--crm-alabaster); color: var(--crm-ink); padding: 12px 0; border-radius: 0; box-shadow: none;
+}
+.admin-workspace .shift-welcome h2.ant-typography { color: var(--crm-ink); font-size: clamp(24px, 2.3vw, 32px); }
+.admin-workspace .shift-welcome .ant-typography,
+.admin-workspace .shift-welcome .shift-conditions { color: var(--crm-text-secondary); }
+.admin-workspace .shift-welcome .ant-btn { background: var(--crm-paper); color: var(--crm-ink); border-color: var(--crm-border); }
+.admin-workspace .shift-welcome .ant-btn:not(:disabled):hover { background: var(--crm-paper); color: var(--crm-text-accent); border-color: var(--crm-text-accent); }
+.admin-workspace .shift-welcome .ant-btn:focus-visible { outline-color: var(--crm-text-accent); }
+.admin-workspace .workspace-kpi-link { border-radius: 14px; }
+.admin-workspace .workspace-kpi-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.admin-workspace .workspace-kpi-label > span:first-child { overflow-wrap: anywhere; }
+.admin-workspace .workspace-kpi-link .ant-statistic-title { min-height: 52px; }
+.admin-workspace .workspace-kpi-hint { justify-content: space-between; gap: 8px; color: var(--crm-text-accent); }
+.admin-workspace .workspace-lesson__details { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.admin-workspace .workspace-lesson__details > div { color: var(--crm-text-secondary); font-size: 12px; }
+.admin-workspace .workspace-lesson time { min-width: 88px; }
+.admin-workspace .workspace-finance > div + div { border-top: 1px solid var(--crm-hairline); }
+@media (max-width: 575px) {
+  .club-page-heading { gap: 8px; }
+  .club-page-heading__icon { width: 36px; height: 36px; flex-basis: 36px; }
+  .workspace-kpi-icon { width: 32px; height: 32px; flex-basis: 32px; }
+  .workspace-kpi-icon > svg { width: 22px; height: 22px; }
+  .admin-workspace .workspace-kpi-label { align-items: flex-start; font-size: 12px; }
+  .admin-workspace .workspace-kpi-link .ant-statistic-title { min-height: 72px; }
+  .admin-workspace .workspace-kpi-hint { gap: 4px; }
+}
+@media (forced-colors: active) {
+  .club-icon--duotone { --hc-icon-ink: CanvasText; --hc-icon-accent: GrayText; }
+}
+.admin-workspace .workspace-kpi-hint::after { content: '→'; flex: none; }

@@ -1,3 +1,4 @@
+import { ClubHeading } from '../../components/ClubHeading'
 import { paymentMethods } from '../payments/methods'
 import { LiveSearch } from '../../components/LiveSearch'
 import { recordSuggestion } from '../../components/searchText'
@@ -62,7 +63,7 @@ export function MembershipList() {
   }
 
   return <>
-    <RefineList title="Абонементы" headerButtons={<CreateButton disabled={!canSell}>Продать абонемент</CreateButton>}>
+    <RefineList title={<ClubHeading icon="membership">Абонементы</ClubHeading>} headerButtons={<CreateButton disabled={!canSell}>Продать абонемент</CreateButton>}>
       <Form noValidate {...searchFormProps} initialValues={{ state: 'active' }} layout="inline" style={{ marginBottom: 20 }}><Form.Item name="q">
         <LiveSearch loading={tableQuery.isFetching} suggestions={(tableProps.dataSource ?? []).flatMap(row => { const item = recordSuggestion(row); return item ? [item] : [] })} placeholder="Клиент, телефон или услуга" onSearch={() => searchFormProps.form?.submit()} />
       </Form.Item>
@@ -123,3 +124,4 @@ export function MembershipList() {
     </DetailsModal>
   </>
 }
+

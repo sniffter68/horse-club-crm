@@ -1,3 +1,4 @@
+import { ClubHeading } from '../../components/ClubHeading'
 import { LiveSearch } from '../../components/LiveSearch'
 import { matchRange, recordSuggestion } from '../../components/searchText'
 import { useCallback, useEffect, useState } from 'react'
@@ -150,7 +151,7 @@ export function LessonHistoryPage() {
   const option = (id: string, label: string) => ({ value: id, label })
 
   return <>
-    <RefineList title="Журнал занятий" canCreate={false}>
+    <RefineList title={<ClubHeading icon="attendance">Журнал занятий</ClubHeading>} canCreate={false}>
       <Form<FilterValues> noValidate form={form} layout="vertical" onFinish={applyFilters}>
         <Space align="end" wrap size="middle">
           <Form.Item name="q" label="Поиск"><LiveSearch loading={loading} suggestions={[...catalogs.clients, ...catalogs.horses, ...catalogs.trainers, ...catalogs.services].flatMap(row => { const item = recordSuggestion(row); return item && (matchRange(item.text, searchQuery) || matchRange(item.detail ?? '', searchQuery)) ? [item] : [] })} placeholder="Клиент, телефон, услуга, тренер, лошадь" onSearch={() => form.submit()} style={{ width: 300 }} /></Form.Item>
@@ -204,3 +205,4 @@ export function LessonHistoryPage() {
     </Modal>
   </>
 }
+

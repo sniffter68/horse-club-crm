@@ -1,3 +1,4 @@
+import { ClubHeading } from '../../components/ClubHeading'
 import { isAdministrativeRole } from '../../administrativeRole'
 import { useFinancialPeriods } from '../../financialPeriods'
 import { trainerRateLabel } from './trainerRate'
@@ -207,7 +208,7 @@ export function StaffPage() {
   </Space>
   if (roleLoading) return <div className="loading-page"><Spin aria-label="Загрузка прав" /></div>
   return <div className="staff-page">
-    <Typography.Title level={2}>Персонал</Typography.Title>
+    <Typography.Title level={2}><ClubHeading icon="trainer">Персонал</ClubHeading></Typography.Title>
     <Typography.Paragraph type="secondary">График работы, табель и зарплата · время Москвы</Typography.Paragraph>
     <Tabs activeKey={tab} onChange={key => update({ tab: key, page: '1' })} items={[{ key: 'employees', label: 'Сотрудники' }, { key: 'shifts', label: 'График' }, { key: 'payroll', label: 'Зарплата' }]} />
     <Card>
@@ -281,3 +282,4 @@ export function StaffPage() {
     {canPay && payout && <PayoutModal row={payout} from={from} to={to} onClose={() => setPayout(undefined)} onSaved={changed} />}
   </div>
 }
+

@@ -739,3 +739,24 @@ test('drawer inputs remain readable and the Moscow calendar fits a narrow viewpo
   await expect(popup).not.toBeVisible()
   await page.screenshot({ path: 'test-results/dashboard-drawer-mobile.png' })
 })
+
+
+for (const width of [1440, 390]) {
+  for (const mode of ['light', 'dark'] as const) {
+    test(`approved Duotone icons inherit the CRM palette at ${width}px / ${mode}`, async ({ page }) => {
+      await setup(page)
+      await page.addInitScript(value => localStorage.setItem('horsecrm.color_mode', value), mode)
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/dashboard')
+      const icons = page.locator('.workspace-kpi-icon .club-icon--duotone')
+      await expect(icons).toHaveCount(4)
+      await expect(icons.first()).toHaveAttribute('aria-hidden', 'true')
+      await expect(icons.first().locator('path').last()).toHaveCSS('fill', mode === 'dark' ? 'rgb(246, 232, 216)' : 'rgb(66, 35, 15)')
+      if (width === 390) await page.getByRole('button', { name: 'Открыть меню навигации' }).click()
+      const sidebar = page.locator(width === 390 ? '.mobile-navigation-drawer' : '.crm-sidebar')
+      await expect(sidebar.locator('.sidebar-brand__mark .club-icon--duotone')).toBeVisible()
+      await expect(sidebar.locator('.ant-menu .club-icon--duotone').first().locator('path').last()).toHaveCSS('fill', 'rgb(246, 232, 216)')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    })
+  }
+}

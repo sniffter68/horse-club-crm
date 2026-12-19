@@ -1,3 +1,4 @@
+import { ClubHeading } from '../../components/ClubHeading'
 import { currency } from '../cash-desk/shared'
 import { LiveSearch } from '../../components/LiveSearch'
 import { PeriodClosingButton } from '../cash-desk/PeriodClosingModal'
@@ -54,7 +55,7 @@ export function PaymentList() {
 
   return <>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
-    <List title="Платежи" canCreate={false}>
+    <List title={<ClubHeading icon="payments">Платежи</ClubHeading>} canCreate={false}>
       <PeriodClosingButton />
       <Tabs activeKey={cashboxType} onChange={value => setParams(previous => { const next = new URLSearchParams(previous); if (value) next.set('cashboxType', value); else next.delete('cashboxType'); return next })}
         items={[{ key: '', label: 'Все' }, { key: 'MAIN', label: 'Основная касса' }, { key: 'BOARDING', label: 'Касса постоя' }]} />
@@ -102,3 +103,4 @@ export function PaymentList() {
     </DetailsModal>
   </>
 }
+

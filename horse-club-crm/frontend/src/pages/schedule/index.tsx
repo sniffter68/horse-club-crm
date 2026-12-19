@@ -1,3 +1,4 @@
+import { ClubHeading } from '../../components/ClubHeading'
 import { isAdministrativeRole } from '../../administrativeRole'
 import { useFinancialPeriods } from '../../financialPeriods'
 import { clubHoursForDate, clubWeekDays } from './clubHours'
@@ -294,7 +295,7 @@ export function SchedulePage() {
   const selectedHours = schedule ? clubHoursForDate(schedule, workloadDate) : undefined
   return <Space className="schedule-page" direction="vertical" size="middle" style={{ width: '100%' }}>
     {completing && <CompleteLessonModal lesson={completing} onClose={updated => { setDetail(updated); setCompleting(undefined) }} onSaved={updated => { setCompleting(undefined); setDetail(updated); setRevision(v => v + 1) }} />}
-    <Typography.Title level={2}>Расписание занятий</Typography.Title>
+    <Typography.Title level={2}><ClubHeading icon="calendar">Расписание занятий</ClubHeading></Typography.Title>
     <Typography.Text type="secondary">Часовой пояс клуба: {CLUB_TIME_ZONE}</Typography.Text>
     {failure}
     <HorseIssues revision={revision} />
@@ -429,3 +430,4 @@ export function SchedulePage() {
     </Modal>
   </Space>
 }
+

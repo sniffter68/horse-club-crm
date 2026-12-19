@@ -5,24 +5,19 @@ import { useLogout, useMenu, usePermissions, type TreeMenuItem } from '@refinede
 import type { Role } from '../../authStorage'
 import {
   BulbOutlined,
-  CalendarOutlined,
-  CreditCardOutlined,
-  MedicineBoxOutlined,
-  HomeOutlined,
   LogoutOutlined,
   MenuOutlined,
   MoonOutlined,
-  SettingOutlined,
-  TeamOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
 import { Button, Drawer, Grid, Layout, Menu, type MenuProps } from 'antd'
 import { Link } from 'react-router-dom'
 import { useRoleAccess } from '../../access'
+import { ClubIcon, clubResourceIcon } from '../ClubIcon'
 
 function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
   return <Link className={`sidebar-brand${collapsed ? ' sidebar-brand--collapsed' : ''}`} to="/" aria-label="Horse Club OS — главная">
-    <span className="sidebar-brand__mark" aria-hidden="true">🐎</span>
+    <span className="sidebar-brand__mark" aria-hidden="true"><ClubIcon name="horse" width={30} height={30} /></span>
     {!collapsed && <span className="sidebar-brand__text">Horse Club OS</span>}
   </Link>
 }
@@ -30,19 +25,19 @@ function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
 function toMenuItems(resources: TreeMenuItem[]): NonNullable<MenuProps['items']> {
   return resources.map((item) => ({
     key: item.key,
-    icon: item.icon ?? <UnorderedListOutlined />,
+    icon: clubResourceIcon(item.name) ? <ClubIcon name={clubResourceIcon(item.name)!} /> : item.icon ?? <UnorderedListOutlined />,
     label: item.route ? <Link to={item.route}>{item.label}</Link> : item.label,
     ...(item.children.length ? { children: toMenuItems(item.children) } : {}),
   }))
 }
 
 const menuCategories = [
-  { key: 'category-lessons', label: 'Занятия', icon: <CalendarOutlined />, resources: ['lessons', 'lesson-history'] },
-  { key: 'category-clients', label: 'Клиенты и финансы', icon: <CreditCardOutlined />, resources: ['clients', 'memberships', 'pricing-plans', 'payments', 'cash-desk', 'financial-reports'] },
-  { key: 'category-horses', label: 'Лошади и постой', icon: <HomeOutlined />, resources: ['horses', 'stall-map', 'stalls', 'boarding-contracts'] },
-  { key: 'category-vet', label: 'Ветеринария', icon: <MedicineBoxOutlined />, resources: ['vet', 'vet/procedures', 'vet/medications', 'vet-specialists', 'vet-print'] },
-  { key: 'category-club', label: 'Клуб и команда', icon: <TeamOutlined />, resources: ['staff', 'services', 'arenas'] },
-  { key: 'category-admin', label: 'Администрирование', icon: <SettingOutlined />, resources: ['users', 'settings'] },
+  { key: 'category-lessons', label: 'Занятия', icon: <ClubIcon name="riding" />, resources: ['lessons', 'lesson-history'] },
+  { key: 'category-clients', label: 'Клиенты и финансы', icon: <ClubIcon name="clients" />, resources: ['clients', 'memberships', 'pricing-plans', 'payments', 'cash-desk', 'financial-reports'] },
+  { key: 'category-horses', label: 'Лошади и постой', icon: <ClubIcon name="horse" />, resources: ['horses', 'stall-map', 'stalls', 'boarding-contracts'] },
+  { key: 'category-vet', label: 'Ветеринария', icon: <ClubIcon name="veterinary" />, resources: ['vet', 'vet/procedures', 'vet/medications', 'vet-specialists', 'vet-print'] },
+  { key: 'category-club', label: 'Клуб и команда', icon: <ClubIcon name="trainer" />, resources: ['staff', 'services', 'arenas'] },
+  { key: 'category-admin', label: 'Администрирование', icon: <ClubIcon name="settings" />, resources: ['users', 'settings'] },
 ] as const
 
 const categorizedResourceNames = new Set<string>(menuCategories.flatMap(category => [...category.resources]))
@@ -138,7 +133,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
 
   return (
     <Layout.Sider className="crm-sidebar" theme="dark" collapsible collapsed={collapsed} onCollapse={changeCollapsed}
-      collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
+      width={244} collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
       <div className="sidebar-title-row sidebar-title-row--desktop">
         <BrandMark collapsed={collapsed} />
         <Button type="text" shape="circle" icon={darkMode ? <BulbOutlined /> : <MoonOutlined />}
@@ -148,3 +143,4 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
     </Layout.Sider>
   )
 }
+
