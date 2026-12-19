@@ -367,12 +367,26 @@ html[data-theme="dark"] .admin-workspace-v21 .workspace-lesson-status :is(.ant-t
 .admin-workspace-v21 .workspace-attention-details { padding: 10px 16px; border-top: 1px solid var(--crm-border); font-size: 12px; color: var(--crm-text-secondary); overflow-wrap: anywhere; }
 .admin-workspace-v21 .workspace-attention-details summary { cursor: pointer; color: var(--crm-text-accent); }
 .admin-workspace-v21 .workspace-attention-details p { margin: 8px 0 0; }
+.admin-workspace-v21 .workspace-actions-card > .ant-card-body { padding: 0; }
+.admin-workspace-v21 .workspace-actions-toggle { min-height: 60px; padding: 6px 16px; border-radius: 14px; }
+.admin-workspace-v21 .workspace-actions-summary { min-width: 0; }
+.admin-workspace-v21 .workspace-actions-preview { color: var(--crm-text-secondary); }
+@media (min-width: 768px) {
+  .admin-workspace-v21 .workspace-lesson { min-height: 62px; padding-block: 8px; }
+  .admin-workspace-v21 .workspace-lesson-status { gap: 3px; }
+  .admin-workspace-v21 .workspace-lesson-status .ant-tag { padding-block: 1px; }
+}
 @media (max-width: 1100px) {
   .admin-workspace-v21 .admin-workspace-columns, .admin-workspace-v21 .admin-workspace-columns-single { grid-template-columns: minmax(0,1fr); gap: 24px; }
 }
 @media (max-width: 575px) {
-  .admin-workspace-v21 .workspace-welcome-meta { align-items: flex-start; }
-  .admin-workspace-v21 .shift-conditions { justify-content: flex-start; }
+  .admin-workspace-v21 .workspace-toolbar.shift-welcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 6px; min-height: 0; padding: 0; }
+  .admin-workspace-v21 .shift-welcome h2.ant-typography { font-size: clamp(20px, 5.6vw, 24px); }
+  .admin-workspace-v21 .workspace-welcome-meta { display: contents; }
+  .admin-workspace-v21 .workspace-welcome-meta .ant-btn { grid-row: 1; grid-column: 2; padding-inline: 8px; font-size: 11px; }
+  .admin-workspace-v21 .shift-conditions { grid-column: 1 / -1; justify-content: flex-start; gap: 3px 6px; font-size: 12px; line-height: 1.4; }
+  .admin-workspace-v21 .shift-weather { gap: 4px; white-space: normal; }
+  .admin-workspace-v21 .shift-weather svg { width: 16px; height: 16px; }
   .admin-workspace-v21 .workspace-kpis { gap: 8px; }
   .admin-workspace-v21 .workspace-kpi-link .ant-card-body { padding: 10px; }
   .admin-workspace-v21 .workspace-kpi-label { gap: 5px; }
@@ -386,9 +400,39 @@ html[data-theme="dark"] .admin-workspace-v21 .workspace-lesson-status :is(.ant-t
   .admin-workspace-v21 .workspace-schedule-filters { width: 100%; }
   .admin-workspace-v21 .workspace-schedule-filters .ant-select { flex: 1 1 120px; }
   .admin-workspace-v21 .workspace-lesson-head { display: none; }
-  .admin-workspace-v21 .workspace-lesson { grid-template-columns: minmax(0, 1fr) minmax(0,1.3fr); gap: 8px; padding: 12px 16px; }
+  .admin-workspace-v21 .workspace-lesson { grid-template-columns: minmax(0, 1fr) minmax(0,1.3fr); gap: 6px 8px; padding: 9px 16px; }
   .admin-workspace-v21 .workspace-lesson-status { align-items: flex-start; }
 }
+
+/* On the mobile dashboard only, the navigation row stays above the scrollable workspace. */
+.crm-app-layout--mobile-dashboard { flex-direction: column; }
+.crm-app-layout--mobile-dashboard > .crm-workspace { width: 100%; }
+.mobile-dashboard-topbar {
+  display: flex; flex: none; align-items: center; gap: 8px;
+  padding: max(6px, env(safe-area-inset-top, 0px)) 12px 6px;
+  background: var(--crm-alabaster); border-bottom: 1px solid var(--crm-border);
+}
+.mobile-dashboard-topbar .sidebar-brand { margin-inline-end: auto; gap: 6px; color: var(--crm-ink); }
+.mobile-dashboard-topbar .sidebar-brand__mark { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; background: var(--crm-paper); border-color: var(--crm-border); }
+.mobile-dashboard-topbar .sidebar-brand__mark svg { width: 26px; height: 26px; }
+.mobile-dashboard-topbar .sidebar-brand__text { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: visible; }
+.mobile-dashboard-topbar .ant-btn { flex: none; height: 40px; }
+.mobile-dashboard-topbar .mobile-menu-button.ant-btn { position: static; height: 40px; padding-inline: 10px; font-size: 13px; box-shadow: none; }
+.cash-desk-header--mobile-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0; margin-bottom: 12px; min-height: 0; }
+.cash-desk-header--mobile-dashboard:empty { display: none; }
+.cash-desk-header--mobile-dashboard > .ant-btn { width: 100%; min-height: 40px; }
+.cashbox-header-widget--compact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.cashbox-header-tile { position: relative; min-width: 0; display: flex; background: var(--crm-paper); border: 1px solid var(--crm-border); border-radius: 10px; }
+.cashbox-header-widget--compact .cashbox-header-link {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr); align-content: start; gap: 3px 5px;
+  width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; box-shadow: none; font-size: 11px; line-height: 1.3; white-space: normal;
+}
+.cashbox-header-widget--compact .cashbox-header-link:hover { transform: none; box-shadow: none; }
+.cashbox-header-widget--compact .cashbox-header-link > .club-icon { display: block; width: 18px; height: 18px; }
+.cashbox-header-widget--compact .cashbox-header-link > strong { grid-column: 1 / -1; font-size: 16px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+.cashbox-header-widget--compact .cashbox-header-link > span:nth-of-type(2) { grid-column: 1 / -1; min-height: 24px; align-content: center; color: var(--crm-text-secondary); }
+.cashbox-header-tile--channels .cashbox-header-link > span:nth-of-type(2) { padding-inline-end: 65px; overflow-wrap: anywhere; }
+.cashbox-header-channels.ant-btn { position: absolute; bottom: 7px; inset-inline-end: 5px; height: 24px; padding: 0 3px; font-size: 11px; }
 
 /* Expanded navigation: preserve complete labels at all supported widths. */
 :is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .sidebar-brand__text {

@@ -1,7 +1,7 @@
 import { PermissionsProvider, ModuleGuard } from './permissions'
 import { CashDeskPage } from './pages/cash-desk'
 import { StaffPage } from './pages/staff'
-import { CashDeskProvider, CashDeskButton } from './pages/cash-desk/CashDeskPaymentModal'
+import { CashDeskProvider } from './pages/cash-desk/CashDeskPaymentModal'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { SettingsPage } from './pages/settings'
 import { PermissionGate } from './components/PermissionGate'
@@ -50,8 +50,6 @@ import { authProvider } from './authProvider'
 import { dataProvider } from './dataProvider'
 import { LoginPage } from './pages/login'
 import { AppLayout } from './components/layout/AppLayout'
-import { LeadNotifications } from './components/LeadNotifications'
-import { CashboxHeaderWidget } from './components/CashboxHeaderWidget'
 import { AdminDashboardPage } from './pages/workspace/AdminDashboard'
 import { LeadsPage } from './pages/dashboard/LeadsPage'
 import { TrainerBoardPage } from './pages/workspace/TrainerBoard'
@@ -190,7 +188,7 @@ export default function App() {
             options={{ syncWithLocation: true, disableTelemetry: true }}>
             <Routes>
               <Route element={<Authenticated key="private" fallback={<CatchAllNavigate to="/login" />} loading={<LoadingPage />}>
-                <PermissionsProvider><CashDeskProvider><AppLayout darkMode={darkMode} onToggleTheme={toggleTheme} header={<div className="cash-desk-header"><CashboxHeaderWidget /><LeadNotifications /><CashDeskButton /></div>}><ModuleGuard><Outlet /></ModuleGuard></AppLayout></CashDeskProvider></PermissionsProvider>
+                <PermissionsProvider><CashDeskProvider><AppLayout darkMode={darkMode} onToggleTheme={toggleTheme}><ModuleGuard><Outlet /></ModuleGuard></AppLayout></CashDeskProvider></PermissionsProvider>
               </Authenticated>}>
                 <Route index element={<DashboardRoute />} />
                 <Route path="dashboard" element={<DashboardRoute />} />

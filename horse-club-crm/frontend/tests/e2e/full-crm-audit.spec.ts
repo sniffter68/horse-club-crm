@@ -62,10 +62,13 @@ async function geometry(page: Page) {
     const rect = el.getBoundingClientRect()
     return { x: rect.x, width: rect.width, height: rect.height, scrollHeight: el.scrollHeight, scrollTop: el.scrollTop }
   })
-  const header = page.locator('.cashbox-header-widget')
+  const mobileTopbar = page.locator('.mobile-dashboard-topbar')
+  const dashboardMobile = await mobileTopbar.count() > 0
+  const header = dashboardMobile ? mobileTopbar : page.locator('.cashbox-header-widget')
   await expect(header).toBeVisible()
   const before = await measure(), headerBefore = await header.boundingBox()
   expect(headerBefore).not.toBeNull()
+  const cashboxesBefore = dashboardMobile ? await page.locator('.cashbox-header-widget').boundingBox() : null
   for (const fraction of [0.5, 1, 0]) {
     await main.evaluate((el, fraction) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * fraction }, fraction)
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
@@ -77,6 +80,10 @@ async function geometry(page: Page) {
     expect(Math.abs(current.scrollHeight - before.scrollHeight)).toBeLessThanOrEqual(1)
     expect(Math.abs((bounds?.x ?? Infinity) - (headerBefore?.x ?? 0))).toBeLessThanOrEqual(1)
     expect(Math.abs((bounds?.y ?? Infinity) - (headerBefore?.y ?? 0))).toBeLessThanOrEqual(1)
+    if (dashboardMobile && cashboxesBefore) {
+      const cashboxes = await page.locator('.cashbox-header-widget').boundingBox()
+      expect(Math.abs((cashboxes?.y ?? Infinity) - (cashboxesBefore.y - current.scrollTop))).toBeLessThanOrEqual(1)
+    }
     if (fraction === 1) expect(Math.abs(current.scrollTop - Math.max(0, current.scrollHeight - current.height))).toBeLessThanOrEqual(1)
     const obscured = await main.locator('button:visible, a:visible, input:visible').evaluateAll(elements => elements.flatMap(el => {
       // rc-table renders an aria-hidden zero-height header to measure columns.
@@ -100,7 +107,7 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
     await page.route('**/api/workspace/admin-summary', route => route.fulfill({ json: {
       date: '2026-11-26', generatedAt: '2026-11-26T06:00:00Z', timeZone: 'Europe/Moscow',
       kpi: { lessonsToday: 6, activeRiders: 6, awaitingConfirmation: 6, newLeads: 0 },
-      today: lessons, week: lessons, unconfirmed: lessons, leadRequests: [], actions: [],
+      today: lessons, week: lessons, unconfirmed: lessons, leadRequests: [], actions: [{ id: uuid(96), action: 'LESSON_CREATED', actorName: employee.fullName, createdAt: '2026-11-26T05:30:00Z' }],
       finance: { accrued: '3000', paid: '1500', debt: '1500', mainBalance: 10000, boardingBalance: 3000, recognizedMembershipRevenue: '500' },
     } }))
   }
@@ -112,6 +119,48 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
   if (path === '/dashboard') {
     await expect(page.locator('.workspace-finance').first()).toContainText('Задолженность')
     await expect(page.locator('.workspace-lesson')).toHaveCount(6)
+    const headerLinks = page.locator('.cashbox-header-link')
+    await expect(headerLinks.first().locator('strong')).toHaveText(/10\s000,00/)
+    await expect(headerLinks.last().locator('strong')).toHaveText(/3\s000,00/)
+    if (page.viewportSize()?.width === 1440) {
+      const lessonHeights = await page.locator('.workspace-lesson').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+      expect(Math.min(...lessonHeights)).toBeGreaterThanOrEqual(60)
+      expect(Math.max(...lessonHeights)).toBeLessThanOrEqual(64)
+      const journalHeight = (await page.locator('.workspace-actions-card').boundingBox())!.height
+      expect(journalHeight).toBeGreaterThanOrEqual(56)
+      expect(journalHeight).toBeLessThanOrEqual(64)
+    }
+    if (page.viewportSize()?.width === 390) {
+      for (const width of [320, 360, 430, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        await settled(page)
+        const topbar = page.locator('.mobile-dashboard-topbar')
+        await expect(topbar.getByRole('link', { name: 'Horse Club OS — главная' })).toBeVisible()
+        await expect(topbar.getByRole('button', { name: 'Уведомления о заявках' })).toBeVisible()
+        await expect(topbar.getByRole('button', { name: 'Открыть меню навигации' })).toBeVisible()
+        const layout = await page.evaluate(() => {
+          const main = document.querySelector('.crm-main')!
+          const header = document.querySelector('.cash-desk-header--mobile-dashboard')!
+          const [mainCash, boardingCash] = Array.from(header.querySelectorAll('.cashbox-header-tile')).map(node => node.getBoundingClientRect())
+          const payment = header.querySelector(':scope > button')!.getBoundingClientRect()
+          const headerRect = header.getBoundingClientRect()
+          const topbar = document.querySelector('.mobile-dashboard-topbar')!
+          const top = topbar.getBoundingClientRect()
+          return {
+            noOverflow: document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth + 1 && topbar.scrollWidth <= topbar.clientWidth + 1,
+            sideBySide: Math.abs(mainCash.top - boardingCash.top) <= 1 && mainCash.right <= boardingCash.left,
+            rows: top.bottom <= mainCash.top && Math.max(mainCash.bottom, boardingCash.bottom) <= payment.top,
+            paymentFullWidth: Math.abs(payment.width - headerRect.width) <= 1,
+          }
+        })
+        expect(layout, `Dashboard layout at ${width}px`).toEqual({ noOverflow: true, sideBySide: true, rows: true, paymentFullWidth: true })
+        if (width !== 390) await capture(page, info, `dashboard-width-${width}`)
+      }
+      await page.getByRole('button', { name: 'По каналам', exact: true }).click()
+      await expect(page.getByTestId('header-cash')).toContainText(/8\s000,00/)
+      await expect(page.getByTestId('header-bank')).toContainText(/1\s000,00/)
+      await page.getByRole('button', { name: 'По каналам', exact: true }).click()
+    }
     await expect(page.locator('.workspace-lesson').first()).toContainText(client.name)
     await expect(page.locator('.workspace-lesson-horse').first()).toContainText(horse.name)
     const cards = page.locator('.workspace-kpi-link')
@@ -171,6 +220,9 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
     await page.locator('.workspace-finance-card').evaluate(node => node.scrollIntoView({ block: 'start' }))
     await settled(page)
     await capture(page, info, 'dashboard-finance')
+    await page.locator('.workspace-actions-card').evaluate(node => node.scrollIntoView({ block: 'start' }))
+    await settled(page)
+    await capture(page, info, 'dashboard-journal')
     await page.locator('.crm-main').evaluate(node => { node.scrollTop = 0 })
     if (mobile) await page.getByRole('button', { name: 'Открыть меню навигации' }).click()
     const sidebar = page.locator(mobile ? '.mobile-navigation-drawer' : '.crm-sidebar')

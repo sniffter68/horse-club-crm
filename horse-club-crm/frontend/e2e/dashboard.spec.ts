@@ -176,7 +176,9 @@ async function setup(page: Page, role = 'ADMIN') {
     kpi: { lessonsToday: state.lessons, activeRiders: 3, awaitingConfirmation: 0, newLeads: 0 },
     finance: { accrued: '3000', paid: String(state.cash), debt: '2000', mainBalance: state.cash, boardingBalance: 2000, recognizedMembershipRevenue: '500' },
   }) }))
-  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { mainBalance: state.cash, boardingBalance: 2000, mainOperationsCount: 0, boardingOperationsCount: 0 } }))
+  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { mainBalance: state.cash, boardingBalance: 2000, mainOperationsCount: 0, boardingOperationsCount: 0,
+    monthlyActivity: { main: { net: String(state.cash), operationsCount: 0 }, boarding: { net: '2000.00', operationsCount: 0 } },
+  } }))
   for (const [resource, rows] of Object.entries({ clients: [client], horses: [{ id: '00000002-1111-4111-8111-111111111111', name: 'Валдай', status: 'active', healthStatus: 'HEALTHY', minRestMinutes: 15, maxDailyMinutes: 240 }], trainers: [{ id: '00000003-1111-4111-8111-111111111111', name: 'Мария Волкова', isActive: true }], arenas: [{ id: '00000005-1111-4111-8111-111111111111', name: 'Манеж', isActive: true }], services: [{ id: '00000004-1111-4111-8111-111111111111', name: 'Выездка', title: 'Выездка', durationMinutes: 60, price: '500' }] })) {
     await page.route(`**/api/${resource}?*`, route => route.fulfill({ json: rows, headers: { 'x-total-count': String(rows.length) } }))
   }
