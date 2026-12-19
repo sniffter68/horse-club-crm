@@ -321,7 +321,7 @@ html[data-theme="dark"] .ant-btn-link:not(:disabled), html[data-theme="dark"] .c
 .admin-workspace-v21 .workspace-panel-heading small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; color: var(--crm-text-secondary); }
 .admin-workspace-v21 .workspace-schedule-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 12px 16px; }
 .admin-workspace-v21 .workspace-schedule-filters { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.admin-workspace-v21 .workspace-schedule-filters .ant-select { width: 140px; min-width: 0; max-width: 100%; }
+.admin-workspace-v21 .workspace-schedule-filters .ant-select { width: 152px; min-width: 0; max-width: 100%; }
 .admin-workspace-v21 .workspace-lesson-head, .admin-workspace-v21 .workspace-lesson { display: grid; grid-template-columns: minmax(88px, .75fr) minmax(0, 1.7fr) minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 10px; padding: 12px 16px; }
 .admin-workspace-v21 .workspace-lesson-head { background: var(--crm-alabaster); color: var(--crm-text-secondary); font-size: 12px; font-weight: 600; }
 .admin-workspace-v21 .workspace-lesson { margin: 0; border: 0; border-bottom: 1px solid var(--crm-hairline); border-radius: 0; font-size: 13px; overflow-wrap: anywhere; }
@@ -342,6 +342,20 @@ html[data-theme="dark"] .ant-btn-link:not(:disabled), html[data-theme="dark"] .c
 .admin-workspace-v21 .workspace-finance-secondary dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .admin-workspace-v21 :is(.workspace-finance, .workspace-finance-secondary) dt { color: var(--crm-text-secondary); }
 .admin-workspace-v21 .workspace-debt-value dd { color: var(--crm-danger); }
+html[data-theme="dark"] .admin-workspace-v21 .workspace-debt-value dd { color: color-mix(in srgb, var(--crm-danger) 45%, var(--crm-ink)); }
+.admin-workspace-v21 .workspace-lesson-status .ant-tag-warning { --workspace-status-color: var(--crm-warning); }
+.admin-workspace-v21 .workspace-lesson-status .ant-tag-error { --workspace-status-color: var(--crm-danger); }
+.admin-workspace-v21 .workspace-lesson-status .ant-tag-success { --workspace-status-color: var(--crm-success); }
+.admin-workspace-v21 .workspace-lesson-status :is(.ant-tag-warning, .ant-tag-error, .ant-tag-success) {
+  color: var(--workspace-status-color);
+  background: color-mix(in srgb, var(--workspace-status-color) 7%, var(--crm-paper));
+  border-color: color-mix(in srgb, var(--workspace-status-color) 25%, var(--crm-paper));
+}
+html[data-theme="dark"] .admin-workspace-v21 .workspace-lesson-status :is(.ant-tag-warning, .ant-tag-error, .ant-tag-success) {
+  color: color-mix(in srgb, var(--workspace-status-color) 45%, var(--crm-ink));
+  background: color-mix(in srgb, var(--workspace-status-color) 18%, var(--crm-paper));
+  border-color: color-mix(in srgb, var(--workspace-status-color) 55%, var(--crm-paper));
+}
 .admin-workspace-v21 .workspace-finance-secondary { border-top: 1px solid var(--crm-border); font-size: 12px; padding-top: 4px; }
 .admin-workspace-v21 .workspace-attention-row { display: grid; grid-template-columns: 36px minmax(0,1fr) auto; gap: 10px; padding: 12px 16px; align-items: center; color: var(--crm-ink); }
 .admin-workspace-v21 .workspace-attention-row + .workspace-attention-row { border-top: 1px solid var(--crm-hairline); }

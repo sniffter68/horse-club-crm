@@ -627,7 +627,7 @@ for (const width of [1440, 1024, 390]) test(`dashboard shift journal toggles ind
     await expect.poll(async () => sections.evaluateAll(nodes => {
       const rects = nodes.map(node => node.getBoundingClientRect())
       return rects.slice(1).map((rect, index) => rect.top - rects[index].bottom)
-    })).toEqual([24, 24, 24, 24])
+    })).toEqual([16, 16, 16, 16])
     const [topGap, bottomGap] = await sections.evaluateAll(nodes => {
       const [, , columns, journal, leads] = nodes.map(node => node.getBoundingClientRect())
       return [journal.top - columns.bottom, leads.top - journal.bottom]

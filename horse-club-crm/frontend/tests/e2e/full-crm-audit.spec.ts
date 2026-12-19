@@ -119,6 +119,31 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
     const heights = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
     expect(Math.max(...heights), 'Compact KPI cards must not expand vertically').toBeLessThanOrEqual(142)
+    const filterLabels = page.locator('.workspace-schedule-filters .ant-select-selection-item')
+    await expect(filterLabels).toHaveCount(2)
+    expect(await filterLabels.evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)), 'Default dashboard filters must be fully readable').toEqual([])
+    const statusContrast = await page.locator('.workspace-lesson-status .ant-tag-warning, .workspace-debt-value dd').evaluateAll(nodes => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 1
+      const context = canvas.getContext('2d')!
+      const luminance = (color: string) => {
+        context.fillStyle = color
+        context.fillRect(0, 0, 1, 1)
+        const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3).map(value => {
+          const channel = value / 255
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      return nodes.map(node => {
+        const foreground = luminance(getComputedStyle(node).color)
+        const surface = node.matches('.ant-tag') ? node : node.closest('.workspace-finance-card')!
+        const background = luminance(getComputedStyle(surface).backgroundColor)
+        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)
+      })
+    })
+    expect(statusContrast).toHaveLength(7)
+    expect(Math.min(...statusContrast), 'Dashboard warning and debt text contrast').toBeGreaterThanOrEqual(4.5)
     await capture(page, info, 'dashboard-before-filter')
     const trainerFilter = page.locator('.workspace-schedule-filters .ant-select').filter({ has: page.getByRole('combobox', { name: 'Фильтр по тренерам' }) })
     await trainerFilter.click()
@@ -138,6 +163,15 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
   await capture(page, info, path.slice(1))
   if (path === '/dashboard') {
     const mobile = page.viewportSize()?.width === 390
+    if (mobile) {
+      await page.locator('.workspace-schedule-card').evaluate(node => node.scrollIntoView({ block: 'start' }))
+      await settled(page)
+      await capture(page, info, 'dashboard-schedule')
+    }
+    await page.locator('.workspace-finance-card').evaluate(node => node.scrollIntoView({ block: 'start' }))
+    await settled(page)
+    await capture(page, info, 'dashboard-finance')
+    await page.locator('.crm-main').evaluate(node => { node.scrollTop = 0 })
     if (mobile) await page.getByRole('button', { name: 'Открыть меню навигации' }).click()
     const sidebar = page.locator(mobile ? '.mobile-navigation-drawer' : '.crm-sidebar')
     await expect(sidebar.locator('.sidebar-brand__text')).toHaveText('Horse Club OS')
