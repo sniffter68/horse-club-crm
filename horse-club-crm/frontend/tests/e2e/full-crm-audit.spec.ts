@@ -114,6 +114,11 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
     await expect(page.locator('.workspace-lesson')).toHaveCount(6)
     await expect(page.locator('.workspace-lesson').first()).toContainText(client.name)
     await expect(page.locator('.workspace-lesson-horse').first()).toContainText(horse.name)
+    const cards = page.locator('.workspace-kpi-link')
+    await expect(cards).toHaveCount(4)
+    const heights = await cards.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+    expect(Math.max(...heights), 'Compact KPI cards must not expand vertically').toBeLessThanOrEqual(142)
     await capture(page, info, 'dashboard-before-filter')
     const trainerFilter = page.locator('.workspace-schedule-filters .ant-select').filter({ has: page.getByRole('combobox', { name: 'Фильтр по тренерам' }) })
     await trainerFilter.click()
@@ -131,6 +136,38 @@ for (const [path, title] of screens) test(`screen ${path}: geometry, scroll and 
   }
   await geometry(page)
   await capture(page, info, path.slice(1))
+  if (path === '/dashboard') {
+    const mobile = page.viewportSize()?.width === 390
+    if (mobile) await page.getByRole('button', { name: 'Открыть меню навигации' }).click()
+    const sidebar = page.locator(mobile ? '.mobile-navigation-drawer' : '.crm-sidebar')
+    await expect(sidebar.locator('.sidebar-brand__text')).toHaveText('Horse Club OS')
+    const checkLabels = async () => {
+      const clipped = await sidebar.locator('.sidebar-brand__text, .ant-menu-title-content:visible').evaluateAll(nodes => nodes.flatMap(node => {
+        const el = node as HTMLElement
+        const rect = el.getBoundingClientRect()
+        if (!rect.width || !rect.height) return []
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const textRects = Array.from(range.getClientRects())
+        return el.scrollWidth > el.clientWidth + 1 || textRects.some(r => r.right > rect.right + 1 || r.left < rect.left - 1) ? [el.textContent] : []
+      }))
+      expect(clipped, 'Navigation labels must be fully readable').toEqual([])
+    }
+    await checkLabels()
+    for (const name of ['Занятия', 'Клиенты и финансы', 'Лошади и постой', 'Ветеринария', 'Клуб и команда', 'Администрирование']) {
+      const group = sidebar.locator('.ant-menu-submenu-title').filter({ has: page.getByText(name, { exact: true }) })
+      await expect(group).toBeVisible()
+      if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
+      await expect(group).toHaveAttribute('aria-expanded', 'true')
+      await settled(page)
+      await checkLabels()
+      if (name === 'Клиенты и финансы') {
+        await expect(sidebar.getByText('Финансовые отчёты', { exact: true })).toBeVisible()
+        await capture(page, info, 'dashboard-navigation')
+      }
+      await group.click()
+    }
+  }
 })
 
 test('screen /schedule: populated calendar and booking form', async ({ page }, info) => {
