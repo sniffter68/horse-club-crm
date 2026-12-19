@@ -137,6 +137,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
     footer={<Space><Button disabled={busy} onClick={close}>Отмена</Button><Button type="primary" loading={busy} disabled={trainerBusy || Boolean(lessonId && lesson?.id !== lessonId) || (!locked && !methods.options.some(option => option.value === method)) || optionsLoading || !isUuid(clientId) || !choices.some(row => row.value === choice) || amount <= 0 || (method === 'CASH' && change < 0)} onClick={() => form.submit()}>Провести платёж</Button></Space>}>
     {error && <Alert role="alert" type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
     <Form form={form} layout="vertical" noValidate initialValues={{ clientId: initialClientId }} onFinish={pay} disabled={busy || locked} scrollToFirstError>
+      <h3 className="booking-section-title">Клиент и назначение</h3>
       <Form.Item name="clientId" label="Клиент" rules={[{ required: true, message: 'Выберите клиента' }]}>
         <ClientSelectWithCreate selectedClientName={clientId === initialClientId ? initialClientName : undefined} disabled={oneOffPrice != null} onChange={value => {
           const selected = choices.find(row => row.value === form.getFieldValue('choice'))
@@ -148,6 +149,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
         <Select aria-label="Услуга / занятие / абонемент" showSearch optionFilterProp="label" loading={optionsLoading} disabled={oneOffPrice != null || !clientId || optionsLoading || busy || locked} options={choices} placeholder="Выберите основание платежа" onChange={value => form.setFieldValue('amount', choices.find(row => row.value === value)?.price)} />
       </Form.Item>
       {lessonId && lesson?.id === lessonId && <LessonTrainerField lesson={lesson} disabled={busy || locked} onSaved={updated => { setLesson(updated); onLessonSaved?.(updated) }} onBusyChange={setTrainerBusy} />}
+      <h3 className="booking-section-title">Полученная оплата</h3>
       <Form.Item name="amount" label="Сумма чека, ₽" rules={[{ required: true, type: 'number', min: 0.01, message: 'Введите сумму больше нуля' }]}><InputNumber aria-label="Сумма чека, ₽" min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>
       {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
       <Form.Item name="method" label="Способ оплаты" rules={[{ required: true }]}><Select aria-label="Способ оплаты" loading={methods.loading} options={methods.options} /></Form.Item>

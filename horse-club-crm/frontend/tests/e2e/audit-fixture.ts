@@ -57,6 +57,7 @@ export async function installAudit(page: Page, theme: string, role: 'ADMIN' | 'T
       state.unexpected.push(`${method} ${path}`)
       return route.fulfill({ status: 501, json: { message: `Unmocked mutation: ${path}` } })
     }
+    if (path === 'settings/payment-methods') return reply({ enableCash: true, enableCardTransfer: true, enableTerminal: false, enableBankAccount: true, terminalAcquiringPercent: 0 })
     if (path === 'demo/status') return reply({ isDemo: false })
     if (path === 'finance/closed-periods') return reply([])
     if (path === 'settings/stall-risk') return reply({ stallRiskAdjacent: true, stallRiskOpposite: false })
@@ -68,7 +69,7 @@ export async function installAudit(page: Page, theme: string, role: 'ADMIN' | 'T
     if (path === 'vet/summary') return reply({ restrictedHorses: [], overdue: [], next14Days: [], next30Days: [], thisMonth: [] })
     if (path === 'workspace/admin-summary') return reply({ date: '2026-11-26', generatedAt: '2026-11-26T06:00:00Z', timeZone: 'Europe/Moscow', kpi: { lessonsToday: 0, activeRiders: state.clients.length, awaitingConfirmation: 0, newLeads: 0 }, today: [], week: [], unconfirmed: [], leadRequests: [], finance: null, actions: [] })
     if (path === 'workspace/trainer-board') return reply({ date: '2026-11-26', timeZone: 'Europe/Moscow', trainerId: trainer.id, trainers: [trainer], lessons: [], horses: [], openTime: '09:00', closeTime: '21:00' })
-    if (path === 'finance/summary') return reply({ totalRevenue: '10000', totalCash: '7000', totalCard: '3000', totalMemberships: '1500', totalExpenses: '0', operations: [], operationsCount: 0, balanceCash: '7000', balanceCard: '3000', balanceTotal: '10000' })
+    if (path === 'finance/summary') return reply({ totalRevenue: '10000', totalCash: '7000', totalCard: '3000', totalMemberships: '1500', totalExpenses: '0', totalBankAccount: '0', totalExpensesCash: '0', totalExpensesCard: '0', netTotal: '10000', operations: [], operationsCount: 0, balanceCash: '7000', balanceCard: '3000', balanceTotal: '10000', cashboxes: { mainBalance: String(state.main), boardingBalance: String(state.boarding) }, monthlyActivity: { main: { net: '10000', operationsCount: 0 }, boarding: { net: '3000', operationsCount: 0 }, revenue: { main: '10000', boarding: '3000' } } })
     if (path === 'finance/monthly-closing/status') return reply({ closed: false })
     if (path === 'finance/journal' || path === 'finance/expenses' || path === 'boarding/expenses' || path === 'vet/records' || path === 'vet/events' || path.startsWith('staff/')) return reply({ data: [], total: 0 })
     if (path === 'staff') return reply({ data: [employee], total: 1 })

@@ -132,6 +132,54 @@ test('screen /clients: profile identity and sections', async ({ page }, info) =>
   await capture(page, info, 'client-profile')
 })
 
+test('screen /memberships: balance, profile and sale form', async ({ page }, info) => {
+  const membership = { id: uuid(6), client, totalLessons: 8, remainedLessons: 4, validUntil: '2027-01-10', isActive: true, totalPrice: 12000, pricePerLesson: 1500, recognizedRevenue: 6000, pricingPlan: { id: uuid(7), name: '8 занятий', price: 12000 }, members: [], payments: [], operations: [], bookings: [] }
+  await page.route('**/api/memberships?*', route => route.fulfill({ json: [membership], headers: { 'x-total-count': '1' } }))
+  await page.route(`**/api/memberships/${membership.id}`, route => route.fulfill({ json: membership }))
+  await page.goto('/memberships')
+  await expect(page.locator('.membership-remaining').first()).toContainText('4 / 8')
+  await capture(page, info, 'memberships-populated')
+  await page.getByRole('button', { name: client.name, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка абонемента', exact: true })
+  await expect(profile.locator('.finance-detail-summary')).toContainText('4 / 8')
+  await expect(profile.getByRole('heading', { name: 'Занятия и списания' })).toBeVisible()
+  await capture(page, info, 'membership-profile')
+  await page.goto('/memberships/new')
+  const drawer = page.getByRole('dialog', { name: 'Продажа абонемента', exact: true })
+  await expect(drawer.getByRole('heading', { name: 'Тариф и занятия' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Оплата и срок действия' })).toBeVisible()
+  await capture(page, info, 'membership-sale')
+})
+
+test('screen /payments: populated journal and payment drawer', async ({ page }, info) => {
+  const payment = { id: uuid(40), client, clientId: client.id, amount: 1500, method: 'CASH', status: 'PAID', description: 'Аудит оплаты', paidAt: '2026-11-26T06:00:00Z', createdAt: '2026-11-26T06:00:00Z', updatedAt: '2026-11-26T06:00:00Z', booking: null, boardingContract: null, membership: null }
+  await page.route('**/api/payments?*', route => route.fulfill({ json: [payment], headers: { 'x-total-count': '1' } }))
+  await page.route(`**/api/payments/${payment.id}`, route => route.fulfill({ json: payment }))
+  await page.goto('/payments')
+  await expect(page.locator('.payment-journal-table .finance-amount').first()).toBeVisible()
+  await capture(page, info, 'payments-populated')
+  await page.getByRole('button', { name: client.name, exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Карточка начисления', exact: true })
+  await expect(profile.locator('.finance-detail-summary')).toContainText('Сумма начисления')
+  await capture(page, info, 'payment-profile')
+  await page.goto('/payments')
+  await page.getByRole('button', { name: 'Принять платёж', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: 'Принять оплату / Касса', exact: true })
+  await expect(drawer.getByRole('heading', { name: 'Клиент и назначение' })).toBeVisible()
+  await expect(drawer.getByRole('heading', { name: 'Полученная оплата' })).toBeVisible()
+  await expect(drawer.getByRole('button', { name: 'Провести платёж' })).toBeDisabled()
+  await capture(page, info, 'payment-drawer')
+})
+
+test('screen /cash-desk: real summary fields and journal', async ({ page }, info) => {
+  await page.goto('/cash-desk')
+  await expect(page.getByTestId('cash-metric-card')).toHaveCount(5)
+  await expect(page.locator('.cash-overview-cards')).toContainText('Касса клуба')
+  await expect(page.locator('#cash-journal')).toContainText('Кассовая книга')
+  await settled(page)
+  await capture(page, info, 'cash-desk')
+})
+
 async function choose(page: Page, container: Locator, label: string, text: string) {
   const select = container.getByRole('combobox', { name: label, exact: true })
   await select.focus(); await select.press('ArrowDown')
