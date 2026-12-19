@@ -194,7 +194,7 @@ export function LessonHistoryPage() {
         <ProfileSection title="Данные занятия" icon="calendar"><Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
           { key: 'time', label: 'Дата и время', children: <span className="data-mono">{dateTime(selected.startTime)} — {dateTime(selected.endTime)}</span> },
           { key: 'trainer', label: 'Тренер', children: selected.trainer?.name ?? 'Без тренера' },
-          { key: 'arena', label: 'Манеж', span: 2, children: selected.arena?.name || '—' },
+          { key: 'arena', label: 'Манеж', span: 'filled', children: selected.arena?.name || '—' },
         ]} /></ProfileSection>
         <ProfileSection title="Участники" icon="clients">
           <List dataSource={selected.bookings} locale={{ emptyText: 'Участников нет' }} renderItem={booking => <List.Item>

@@ -118,7 +118,7 @@ export function PaymentList({ debtOnly = false }: { debtOnly?: boolean } = {}) {
         { key: 'status', label: 'Статус', children: <PaymentBadge status={payment.status} /> },
         { key: 'createdAt', label: 'Начислено', children: dateTime(payment.createdAt) },
         { key: 'paidAt', label: 'Оплачено', children: dateTime(payment.paidAt) },
-        { key: 'description', label: 'Комментарий', span: 2, children: payment.description || '—' },
+        { key: 'description', label: 'Комментарий', span: 'filled', children: payment.description || '—' },
       ]} /></ProfileSection></Space>}
     </DetailsModal>
   </>
