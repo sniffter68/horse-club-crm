@@ -11,7 +11,7 @@ import {
   UnorderedListOutlined,
 } from '@ant-design/icons'
 import { Button, Drawer, Grid, Layout, Menu, type MenuProps } from 'antd'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useRoleAccess } from '../../access'
 import { ClubIcon, clubResourceIcon } from '../ClubIcon'
 
@@ -42,13 +42,13 @@ const menuCategories = [
 
 const categorizedResourceNames = new Set<string>(menuCategories.flatMap(category => [...category.resources]))
 
-function toCategorizedMenuItems(resources: TreeMenuItem[]): NonNullable<MenuProps['items']> {
+function toCategorizedMenuItems(resources: TreeMenuItem[], showTrainerCatalog: boolean): NonNullable<MenuProps['items']> {
   const result: NonNullable<MenuProps['items']> = []
 
   for (const category of menuCategories) {
     const categoryResources = resources.filter(item => category.resources.some(resourceName => resourceName === item.name))
     if (categoryResources.length) {
-      result.push({ key: category.key, icon: category.icon, label: category.label, children: toMenuItems(categoryResources) })
+      result.push({ key: category.key, icon: category.icon, label: category.label, children: [...(category.key === 'category-club' && showTrainerCatalog && categoryResources.some(item => item.name === 'staff') ? [{ key: 'trainer-catalog', icon: <ClubIcon name="trainer" />, label: <Link to="/staff?role=TRAINER">Тренеры</Link> }] : []), ...toMenuItems(categoryResources)] })
     }
   }
 
@@ -66,6 +66,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
   const [mobileOpen, setMobileOpen] = useState(false)
   const screens = Grid.useBreakpoint()
   const { menuItems, selectedKey, defaultOpenKeys } = useMenu()
+  const location = useLocation()
   const { mutate: logout, isPending } = useLogout()
   const { data: role } = usePermissions<Role>({})
   const { permissions } = useRoleAccess()
@@ -86,9 +87,13 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
   )
   const dashboardItems = visibleMenuItems.filter(item => item.name === 'dashboard')
   const uncategorizedItems = visibleMenuItems.filter(item => item.name !== 'dashboard' && !categorizedResourceNames.has(item.name))
+  const showTrainerCatalog = isAdministrativeRole(role) || role === 'MANAGER'
+  const locationParams = new URLSearchParams(location.search)
+  const trainerSelected = showTrainerCatalog && location.pathname === '/staff' && (!locationParams.get('tab') || locationParams.get('tab') === 'employees') && locationParams.get('role') === 'TRAINER' && !locationParams.get('group') && visibleMenuItems.some(item => item.name === 'staff')
+  const activeKey = trainerSelected ? 'trainer-catalog' : selectedKey
   const items: MenuProps['items'] = [
     ...toMenuItems(dashboardItems),
-    ...toCategorizedMenuItems(visibleMenuItems),
+    ...toCategorizedMenuItems(visibleMenuItems, showTrainerCatalog),
     ...toMenuItems(uncategorizedItems),
     { key: 'logout', icon: <LogoutOutlined />, label: 'Выход', disabled: isPending, onClick: () => logout() },
   ]
@@ -125,7 +130,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
         onClose={() => setMobileOpen(false)}
         styles={{ body: { padding: 0 } }}
       >
-        <Menu theme="dark" mode="inline" items={items} selectedKeys={[selectedKey]} defaultOpenKeys={initialOpenKeys}
+        <Menu theme="dark" mode="inline" items={items} selectedKeys={[activeKey]} defaultOpenKeys={initialOpenKeys}
           onClick={() => setMobileOpen(false)} />
       </Drawer>
     </>
@@ -139,7 +144,7 @@ export function Sidebar({ darkMode, onToggleTheme }: { darkMode: boolean; onTogg
         <Button type="text" shape="circle" icon={darkMode ? <BulbOutlined /> : <MoonOutlined />}
           aria-label={darkMode ? 'Включить светлую тему' : 'Включить тёмную тему'} onClick={onToggleTheme} />
       </div>
-      <Menu className="no-scrollbar" theme="dark" mode="inline" items={items} selectedKeys={[selectedKey]} defaultOpenKeys={initialOpenKeys} style={{ flex: 1, overflowY: 'auto' }} />
+      <Menu className="no-scrollbar" theme="dark" mode="inline" items={items} selectedKeys={[activeKey]} defaultOpenKeys={initialOpenKeys} style={{ flex: 1, overflowY: 'auto' }} />
     </Layout.Sider>
   )
 }
