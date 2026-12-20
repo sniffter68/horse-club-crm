@@ -107,7 +107,7 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
           <ClientSelectWithCreate disabled={Boolean(initialClientId)} placeholder="Выберите клиента" />
         </Form.Item>
         <Form.Item name="serviceId" label="Услуга" rules={[{ required: true, message: 'Выберите услугу' }, { validator: (_, value) => !value || isUuid(value) ? Promise.resolve() : Promise.reject(new Error('Выберите услугу из списка')) }]}>
-          <Select aria-label="Услуга" showSearch allowClear optionFilterProp="label" loading={services.query.isLoading} placeholder="Выберите услугу"
+          <Select aria-label="Услуга" disabled={Boolean(initialServiceId)} showSearch allowClear optionFilterProp="label" loading={services.query.isLoading} placeholder="Выберите услугу"
             notFoundContent={services.query.isLoading ? 'Загрузка…' : 'Нет услуг для продажи абонемента'} options={rows.map(row => ({ value: row.id, label: `${row.title || row.name} · ${money(row.price)}` }))} />
         </Form.Item>
         {services.query.isError && <Alert type="error" showIcon message="Не удалось загрузить услуги" action={<Button onClick={() => void services.query.refetch()}>Повторить</Button>} />}

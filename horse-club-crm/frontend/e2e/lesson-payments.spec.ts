@@ -184,6 +184,7 @@ test('lesson completion can settle an unpaid lesson with a membership', async ({
   })
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
   await page.getByRole('button', { name: 'Отметить присутствие' }).click()
   const complete = page.getByRole('dialog', { name: 'Занятие состоялось' })
   await complete.getByRole('radio', { name: 'Списать с абонемента' }).check()
@@ -229,12 +230,18 @@ for (const sell of [false, true]) test(`completed unpaid lesson uses ${sell ? 'n
   const state = await setup(page, 0)
   await page.clock.setFixedTime(new Date('2026-10-21T08:00:00Z'))
   state.lesson!.status = 'COMPLETED'
-  state.lesson!.service = { ...service, allowMembership: true }
+  state.lesson!.service = { ...service, allowMembership: !sell }
   const membership = { id: id(40), title: '4 тренировки', type: 'fixed_lessons', isActive: true, serviceId: service.id, totalLessons: 4, remainedLessons: 4, validFrom: '2026-10-21T07:00:00Z', validUntil: '2099-01-01' }
   await page.route(`**/api/clients/${id(1)}`, route => route.fulfill({ json: { ...client, memberships: sell ? [] : [membership] } }))
   await page.route('**/api/services?*', route => route.fulfill({ json: [{ ...service, allowMembership: true }], headers: { 'x-total-count': '1' } }))
   await page.route('**/api/pricing-plans?*', route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
   let sold = 0, attempts = 0
+  await page.route(`**/api/services/${service.id}`, async route => {
+    expect(route.request().postDataJSON()).toEqual({ allowMembership: true })
+    state.lesson!.service = { ...service, allowMembership: true }
+    await route.fulfill({ json: state.lesson!.service })
+  })
+  await page.route(`**/api/lessons/${id(4)}`, route => route.fulfill({ json: state.lesson }))
   await page.route('**/api/memberships', async route => {
     sold++
     expect(route.request().postDataJSON()).toMatchObject({ clientId: client.id, serviceId: service.id, totalLessons: 4 })
@@ -257,6 +264,10 @@ for (const sell of [false, true]) test(`completed unpaid lesson uses ${sell ? 'n
     await sale.getByRole('spinbutton', { name: 'Итоговая стоимость к оплате (₽)' }).fill('6000')
     await sale.getByRole('button', { name: 'Создать абонемент', exact: true }).click()
     await expect(sale).not.toBeVisible()
+    expect(attempts).toBe(0)
+    await expect(detail.getByRole('combobox', { name: 'Абонемент для оплаты', exact: true })).toBeVisible()
+    await expect(detail).toContainText('4 тренировки')
+    await detail.getByRole('button', { name: 'Списать занятие', exact: true }).click()
   } else {
     await choose(page, detail, 'Оплата занятия', 'Списать с абонемента')
     await expect(detail).toContainText('Отложенная оплата: абонемент оформлен после даты занятия')
@@ -326,6 +337,8 @@ for (const width of [1440, 390]) test(`lesson detail stays compact with payment 
   await expect(detail.getByRole('alert')).toHaveCount(0)
   await expect(detail.getByRole('button', { name: 'Принять оплату в кассу' })).toHaveCount(0)
   await expect(detail.getByRole('button', { name: 'Перенести занятие' })).not.toBeVisible()
+  await expect(detail.getByRole('button', { name: 'Оплата', exact: true })).toBeVisible()
+  await expect(detail.getByRole('button', { name: 'Отметить присутствие' })).not.toBeVisible()
   const bounds = await detail.boundingBox()
   expect(bounds!.height).toBeLessThan(780)
   await detail.screenshot({ path: `test-results/lesson-detail-compact-${width}.png`, animations: 'disabled' })
@@ -352,6 +365,7 @@ test('completion lets the operator replace an exhausted membership with a newly 
   } }))
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
   await page.getByRole('button', { name: 'Отметить присутствие' }).click()
   const complete = page.getByRole('dialog', { name: 'Занятие состоялось' })
   await expect(complete).toContainText('привязанный абонемент недоступен для списания')
@@ -412,6 +426,7 @@ for (const width of [1440, 390]) test(`trainer settlement replacement and paymen
   await expect(detail.getByText('Начисление получит: Ольга.', { exact: false })).toBeVisible()
   await expect(detail.getByText('не входит в специализацию', { exact: false })).toBeVisible()
   await detail.screenshot({ path: `test-results/trainer-replacement-${width}.png`, animations: 'disabled' })
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
   await detail.getByRole('button', { name: 'Отметить присутствие' }).click()
   const completion = page.getByRole('dialog', { name: 'Занятие состоялось', exact: true })
   await expect(completion.getByRole('combobox', { name: 'Тренер', exact: true })).toBeEnabled()
@@ -545,6 +560,13 @@ async function setup(page: Page, prepaid?: number, group = false, trainerPartici
 }
 
 async function choose(page: Page, form: Locator, label: string, text: string) {
+  if (label === 'Оплата занятия') {
+    if (await form.getByRole('button', { name: 'Оплата', exact: true }).getAttribute('aria-expanded') === 'false') {
+      await form.getByRole('button', { name: 'Оплата', exact: true }).click()
+    }
+    if (text === 'Принять оплату в кассу') text = 'Разовое занятие'
+    if (text === 'Продать абонемент и привязать') text = 'Занятие по абонементу'
+  }
   const select = form.getByRole('combobox', { name: new RegExp(`${label}$`) })
   await select.locator('xpath=ancestor::div[contains(@class,"ant-select-selector")]').click()
   await page.locator('.ant-select-dropdown:visible').getByText(text, { exact: false }).click()
@@ -606,6 +628,7 @@ for (const { width, trainerParticipation } of [
     expect(moves).toBe(1)
     await page.locator('.fc-event').first().click()
   }
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
   await page.getByRole('button', { name: 'Отметить присутствие' }).click()
   const completion = page.getByRole('dialog', { name: 'Занятие состоялось' })
   await expect(completion).toContainText('7 000 ₽')
@@ -637,6 +660,7 @@ for (const width of [1440, 390]) test(`cash prepayment and card completion appea
   expect(state.receipts).toHaveLength(1)
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
   await page.getByRole('button', { name: 'Отметить присутствие' }).click()
   const completion = page.getByRole('dialog', { name: 'Занятие состоялось' })
   await expect(completion).toContainText('1 000 ₽')
@@ -655,6 +679,7 @@ for (const width of [1440, 390]) test(`cash prepayment and card completion appea
 test('completion retains payment choice on error and fully prepaid lessons need no collection', async ({ page }) => {
   const state = await setup(page, 500)
   await page.goto('/schedule'); await page.locator('.fc-event').first().click()
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
   await page.getByRole('button', { name: 'Отметить присутствие' }).click()
   const dialog = page.getByRole('dialog', { name: 'Занятие состоялось' })
   await dialog.getByText('Перевод на карту владельца', { exact: true }).click()
@@ -666,6 +691,7 @@ test('completion retains payment choice on error and fully prepaid lessons need 
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
   state.lesson!.prepaymentAmount = 1500; state.lesson!.paymentStatus = 'PAID'
   await page.reload(); await page.locator('.fc-event').first().click()
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
   await page.getByRole('button', { name: 'Отметить присутствие' }).click()
   await expect(dialog).toContainText('Занятие полностью предоплачено')
   await expect(dialog.getByRole('radio')).toHaveCount(0)
@@ -705,6 +731,7 @@ for (const width of [1440, 1024, 768]) test(`calendar cards show rider horse and
   await expect(detail).toContainText(service.title)
   await expect(detail).toContainText(longName)
   await expect(detail).toContainText('Предоплата')
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
   await expect(detail.getByRole('button', { name: 'Отметить присутствие' })).toBeVisible()
 })
 

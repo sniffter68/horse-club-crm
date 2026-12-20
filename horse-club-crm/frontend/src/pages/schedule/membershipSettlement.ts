@@ -4,9 +4,13 @@ import { isMembershipActive } from '../memberships/activity'
 import type { ClientWithMemberships, Lesson } from './types'
 
 export function canPayLessonWithMembership(lesson: Lesson): boolean {
+  return Boolean(lesson.service.allowMembership) && canConvertLessonToMembership(lesson)
+}
+
+export function canConvertLessonToMembership(lesson: Lesson): boolean {
   const booking = lesson.bookings[0]
   return lesson.status !== 'CANCELLED' && lesson.paymentStatus === 'UNPAID'
-    && lesson.bookings.length === 1 && Boolean(lesson.service.allowMembership) && lesson.pricePerPerson == null
+    && lesson.bookings.length === 1 && lesson.pricePerPerson == null
     && !booking.membership && !booking.membershipId && !booking.isPaid
     && Number(lesson.prepaymentAmount ?? 0) === 0 && Number(lesson.finalPaymentAmount ?? 0) === 0
     && Number(booking.prepaymentAmount ?? 0) === 0 && Number(booking.finalPaymentAmount ?? 0) === 0

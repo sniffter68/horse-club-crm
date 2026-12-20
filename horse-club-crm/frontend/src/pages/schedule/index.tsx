@@ -406,7 +406,6 @@ export function SchedulePage() {
         </div>
         <LessonGroupBadge lesson={detail} /><LessonGroupSummary lesson={detail} /><LessonPaymentBadge lesson={detail} />
         <LessonTrainerField compact lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
-        <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
         <Descriptions title="Участники и место" column={1} items={[
           { key: 'arena', label: 'Манеж', children: detail.arena?.name || 'Не указан' },
           { key: 'clients', label: 'Участники', children: detail.bookings.length ? <Space direction="vertical" size={4}>{detail.bookings.map(booking => <Space key={booking.id} wrap>
@@ -420,11 +419,12 @@ export function SchedulePage() {
             {booking.membership && <Tag color="green">Абонемент: {booking.membership.remainedLessons} / {booking.membership.totalLessons}</Tag>}
           </Space>)}</Space> : 'Нет участников' },
         ]} />
+        <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
         {canManage && <div className="lesson-detail-actions">
-          <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'COMPLETED'} onClick={() => { setCompleting(detail); setDetail(undefined) }}>Отметить присутствие</Button>
           <details key={detail.id} className="lesson-detail-secondary">
             <summary>Другие действия</summary>
             <Space wrap>
+              <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'COMPLETED'} onClick={() => { setCompleting(detail); setDetail(undefined) }}>Отметить присутствие</Button>
               <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready || detail.status !== 'SCHEDULED'} onClick={() => openReschedule(detail)}>Перенести занятие</Button>
               <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'NO_SHOW'} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>
               <ServiceCancellationAction resource="lessons" id={detail.id} label="Отменить занятие" disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED'} onChanged={() => setDetail(undefined)} />
