@@ -124,3 +124,18 @@ test('HTTP RBAC and validation: trainers read only, managers cannot delete, auth
     await request(server).post('/api/payroll/calculations/invalid/reopen').expect(400);
   } finally { await app.close(); }
 });
+
+test('staff create and edit accept stored images, preserve external URLs and support clearing', async () => {
+  for (const Dto of [dto.StaffProfileDto, dto.UpdateStaffProfileDto]) {
+    const base = { fullName: 'Анна Иванова', role: 'TRAINER' };
+    for (const imageUrl of ['/uploads/65ecf169-6c22-4e89-8baf-ddc3399da7ad.png', 'https://example.com/photo.webp', null]) {
+      const row = plainToInstance(Dto, { ...base, imageUrl });
+      assert.deepEqual(await validate(row), []);
+      assert.equal(row.imageUrl, imageUrl);
+    }
+    for (const imageUrl of ['/uploads/../private.png', '/uploads/photo.svg', 'javascript:alert(1)', 'data:image/png;base64,abc', 'ftp://example.com/photo.png']) {
+      const errors = await validate(plainToInstance(Dto, { ...base, imageUrl }));
+      assert.ok(errors.some(error => error.property === 'imageUrl'), imageUrl);
+    }
+  }
+});

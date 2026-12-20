@@ -14,7 +14,7 @@ function imagePreviewUrl(value: string): string {
   return getMediaUrl(value) ?? ''
 }
 
-export function ImageUploadField() {
+export function ImageUploadField({ initialValue, linkLabel = 'Ссылка на фото' }: { initialValue?: string | null; linkLabel?: string } = {}) {
   const form = Form.useFormInstance()
   const value = Form.useWatch('imageUrl', form) as string | null | undefined
   const [busy, setBusy] = useState(false)
@@ -44,7 +44,7 @@ export function ImageUploadField() {
       data.append('file', optimized)
       const response = await httpClient.post<{ url: string }>(`${API_URL}/upload/image`, data, { signal: controller.signal })
       if (controller.signal.aborted) return
-      form.setFieldValue('imageUrl', response.data.url)
+      form.setFields([{ name: 'imageUrl', value: response.data.url, touched: true }])
       setStatus(`Фото «${file.name}» загружено. Сохраните карточку.`)
     } catch (failure) {
       if (!controller.signal.aborted) setError(toHttpError(failure).message)
@@ -59,21 +59,7 @@ export function ImageUploadField() {
   const preview = imagePreviewUrl(value || '')
   const brokenPreview = !!preview && failedPreview === preview
   return <>
-    <Form.Item name="imageUrl" label="Ссылка на фото" normalize={(input: string) => input.trim() || null}
-      rules={[
-        { type: 'url', transform: (input: string) => uploadedPath.test(input) ? 'https://uploaded.example/photo.jpg' : input,
-          message: 'Введите полную ссылку на фото (https://...)' },
-        { validator: async (_, input: unknown) => {
-          if (request.current) throw new Error('Дождитесь загрузки фото')
-          if (input && (typeof input !== 'string' || (!uploadedPath.test(input) && !externalUrl.test(input)))) {
-            throw new Error('Введите ссылку http:// или https:// либо загрузите фото')
-          }
-        } },
-        { max: 2048, message: 'Не более 2048 символов' },
-      ]}>
-      <Input aria-label="Ссылка на фото" disabled={busy} maxLength={2048} placeholder="https://... или загрузите фото" />
-    </Form.Item>
-    <Space direction="vertical" style={{ width: '100%', marginBottom: 24 }}>
+    <Space direction="vertical" style={{ width: '100%', marginBottom: 12 }}>
       <Space wrap>
         <input ref={picker} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Выбрать фото"
           disabled={busy} onChange={event => {
@@ -83,6 +69,7 @@ export function ImageUploadField() {
           }} />
         <Button aria-label="Загрузить фото" icon={<UploadOutlined />} loading={busy} disabled={busy} onClick={() => picker.current?.click()}>Загрузить фото</Button>
         {busy && <Button onClick={() => { request.current?.abort(); setStatus('Загрузка отменена') }}>Отменить загрузку</Button>}
+        {!!value && !busy && <Button onClick={() => { form.setFields([{ name: 'imageUrl', value: null, touched: true }]); setStatus('Фото убрано. Сохраните карточку.'); setError('') }}>Убрать фото</Button>}
         <Typography.Text type="secondary">JPG, PNG, WebP · до 5 МБ</Typography.Text>
       </Space>
       <div aria-live="polite" style={{ minHeight: 22 }}>
@@ -94,5 +81,19 @@ export function ImageUploadField() {
           : <Typography.Text type="secondary">{brokenPreview ? 'Не удалось показать фото. Проверьте ссылку.' : 'Фото не выбрано'}</Typography.Text>}
       </div>
     </Space>
+    <Form.Item name="imageUrl" label={linkLabel} initialValue={initialValue} normalize={(input: string | null | undefined) => input?.trim() || null}
+      rules={[
+        { type: 'url', transform: (input: string) => uploadedPath.test(input) ? 'https://uploaded.example/photo.jpg' : input,
+          message: 'Введите полную ссылку на фото (https://...)' },
+        { validator: async (_, input: unknown) => {
+          if (request.current) throw new Error('Дождитесь загрузки фото')
+          if (input && (typeof input !== 'string' || (!uploadedPath.test(input) && !externalUrl.test(input)))) {
+            throw new Error('Введите ссылку http:// или https:// либо загрузите фото')
+          }
+        } },
+        { max: 2048, message: 'Не более 2048 символов' },
+      ]}>
+      <Input aria-label={linkLabel} disabled={busy} maxLength={2048} placeholder="https://... или загрузите фото" />
+    </Form.Item>
   </>
 }
