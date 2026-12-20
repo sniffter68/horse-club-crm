@@ -15,6 +15,7 @@ import { money, paymentStatus, postLessonReceipt } from './lesson-finance';
 import { isSerializationFailure } from '../common/serialization-failure';
 import { BookingRulesService } from '../bookings/booking-rules.service';
 import { randomUUID } from 'node:crypto';
+import { queueStaffTrainingCancellation, queueStaffTrainingChange, staffLessonTraining, telegramStaffChatId } from '../settings/staff-chat-notifications';
 import { queueTrainingConfirmation } from '../vk-bot/vk-training-notifications';
 import { defaultModuleAccess } from '../settings/module-access.service';
 import { RoleAccessService } from '../auth/role-access.service';
@@ -342,6 +343,7 @@ export class LessonsService {
         ...(options?.horseId ? { horseId: options.horseId } : {}),
         ...(+lesson.startTime !== +start ? { clientConfirmed: false, clientCancellationRequested: false } : {}) } });
       const updated = await tx.lesson.update({ where: { id: lessonId }, data: { startTime: start, endTime: end, ...(trainerId ? { trainerId } : {}), ...(arenaId ? { arenaId } : {}) }, ...lessonDetails });
+      if (telegramStaffChatId()) await queueStaffTrainingChange(tx, `lesson:${lessonId}:change:${eventId}`, staffLessonTraining(lesson), staffLessonTraining(updated));
       if (trainerId && trainerId !== lesson.trainerId || arenaId && arenaId !== lesson.arenaId || lesson.startTime.getTime() !== start.getTime() || lesson.endTime.getTime() !== end.getTime()) {
         await this.notifyLessonChange(tx, updated, 'reschedule', eventId, lesson.startTime, lesson.trainerId);
         if (actor) await tx.cashAuditLog.create({ data: { requestId: eventId, action: 'LESSON_RESCHEDULED', actorId: actor.id, actorName: actor.email,
@@ -619,8 +621,8 @@ export class LessonsService {
     });
   }
 
-  async deleteLesson(lessonId: string, actor: AuthUser, dto?: CancelServiceDto) {
-    await this.updateLessonStatus(lessonId, LessonStatus.CANCELLED, {}, actor, dto);
+  async deleteLesson(lessonId: string, actor: AuthUser, dto?: CancelServiceDto, deletedFromSchedule = true) {
+    await this.updateLessonStatus(lessonId, LessonStatus.CANCELLED, {}, actor, dto, undefined, undefined, false, deletedFromSchedule);
     return { success: true, message: 'Занятие успешно удалено' };
   }
 
@@ -707,6 +709,7 @@ export class LessonsService {
     telegramSender?: string,
     trainerUpdate?: TrainerStatusDto,
     scheduledCancellation = false,
+    deletedFromSchedule = false,
   ): Promise<LessonDetails> {
     if (trainerUpdate && (trainerUpdate.status !== newStatus || !['COMPLETED', 'NO_SHOW'].includes(newStatus))) {
       throw new BadRequestException('Тренеру доступны только отметки проведения и неявки');
@@ -926,7 +929,10 @@ export class LessonsService {
           ...(newStatus === 'CANCELLED' ? { cancelledAt: new Date(), deletedAt: new Date(), bookings: { updateMany: { where: {}, data: { status: 'cancelled_club', cancellationReason: cancellation?.reason ?? 'Отмена занятия' } } } } : {}) },
         ...lessonDetails,
       });
-      if (newStatus === LessonStatus.CANCELLED) await this.notifyLessonChange(tx, updated, 'cancel', lessonId);
+      if (newStatus === LessonStatus.CANCELLED) {
+        if (telegramStaffChatId()) await queueStaffTrainingCancellation(tx, `lesson:${lessonId}:cancelled`, staffLessonTraining(updated), deletedFromSchedule);
+        await this.notifyLessonChange(tx, updated, 'cancel', lessonId);
+      }
       if (newStatus === LessonStatus.COMPLETED) await this.notifyLessonChange(tx, updated, 'complete', lessonId);
       if (actor && newStatus !== 'CANCELLED') await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: `LESSON_${newStatus}`, actorId: actor.id, actorName: actor.email, details: { lessonId, status: newStatus } } });
       return updated;

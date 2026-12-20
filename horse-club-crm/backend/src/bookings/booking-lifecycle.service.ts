@@ -7,6 +7,7 @@ import { isSerializationFailure } from '../common/serialization-failure';
 import { BookingValidationError } from './booking-validation.error';
 import type { CancelBookingDto } from './dto/cancel-booking.dto';
 import { randomUUID } from 'node:crypto';
+import { queueStaffTrainingCancellation, readStaffBooking } from '../settings/staff-chat-notifications';
 import { bookingNotificationTime, queueBookingChange } from './booking-notifications';
 
 export const cancellationStatus = (start: Date, now: Date): BookingStatus =>
@@ -126,6 +127,10 @@ export class BookingLifecycleService {
   }
   private async notifyOutcome(tx: Prisma.TransactionClient, booking: { id: string; clientId: string; trainerId: string | null; startTime: Date },
     event: 'cancel' | 'complete') {
+    if (event === 'cancel') {
+      const training = await readStaffBooking(tx, booking.id);
+      if (training) await queueStaffTrainingCancellation(tx, `booking:${booking.id}:cancelled`, training);
+    }
     const client = await tx.client.findUnique({ where: { id: booking.clientId }, select: { id: true, name: true, vkUserId: true, telegramUserId: true } });
     const message = `${event === 'cancel' ? 'Запись отменена' : 'Занятие состоялось'}: ${bookingNotificationTime(booking.startTime)}`;
     await queueBookingChange(tx, { event, reference: booking.id, trainerId: booking.trainerId, clients: client ? [client] : [], message,

@@ -14,6 +14,8 @@ import { isSerializationFailure } from '../common/serialization-failure';
 import { BookingRulesService } from './booking-rules.service';
 import { BookingValidationError } from './booking-validation.error';
 import type { CreateBookingDto } from './dto/create-booking.dto';
+import { randomUUID } from 'node:crypto';
+import { queueStaffTrainingChange, readStaffBooking } from '../settings/staff-chat-notifications';
 import { queueTrainingConfirmation } from '../vk-bot/vk-training-notifications';
 import { bookingNotificationTime, queueBookingChange } from './booking-notifications';
 import type { AuthUser } from '../auth/auth.types';
@@ -140,9 +142,14 @@ export class BookingsService {
           }
           const oldHorseId = previous?.horseId ?? null;
           await this.rules.validate(tx, await this.replacementInput(tx, id, horseId, actor));
+          const before = oldHorseId !== horseId ? await readStaffBooking(tx, id) : undefined;
           const updated = await tx.booking.update({ where: { id }, data: { horseId, horseChangeReason: reason?.trim() || null } });
           await tx.bookingHorseChange.create({ data: { bookingId: id, actorUserId: actor.id,
             oldHorseId, newHorseId: horseId, reason: reason?.trim() || null } });
+          if (before) {
+            const after = await readStaffBooking(tx, id);
+            if (after) await queueStaffTrainingChange(tx, `booking:${id}:change:${randomUUID()}`, before, after);
+          }
           return updated;
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5000, timeout: 10000 });
       } catch (error: unknown) {
@@ -212,6 +219,8 @@ export class BookingsService {
             serviceType: dto.serviceType, costAmount: new Prisma.Decimal(dto.costAmount), status: 'scheduled' as const,
           };
           const include = { trainer: true, client: true, horse: true } as const;
+          const before = current && (+current.startTime !== +start || +current.endTime !== +end || current.trainerId !== dto.trainerId || current.horseId !== dto.horseId || current.arenaId !== dto.arenaId)
+            ? await readStaffBooking(tx, current.id) : undefined;
           const created = id && current ? await tx.booking.update({ where: { id }, data, include }) : await tx.booking.create({ data, include });
           if (!current) {
             await queueTrainingConfirmation(tx, `booking:${created.id}:created`, {
@@ -223,6 +232,10 @@ export class BookingsService {
             await queueBookingChange(tx, { event: 'reschedule', reference: `booking:${created.id}:${created.updatedAt.toISOString()}`,
               trainerId: created.trainerId, previousTrainerId: current.trainerId, clients: [created.client], message,
               staffMessage: `${message}\nКлиент: ${created.client.name}` });
+          }
+          if (before) {
+            const after = await readStaffBooking(tx, created.id);
+            if (after) await queueStaffTrainingChange(tx, `booking:${created.id}:change:${randomUUID()}`, before, after);
           }
           // Keep the API response unchanged; included profiles contain BigInt VK IDs.
           const { trainer: _trainer, client: _client, horse: _horse, ...booking } = created;
