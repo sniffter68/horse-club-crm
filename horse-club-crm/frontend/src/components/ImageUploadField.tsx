@@ -73,7 +73,7 @@ export function ImageUploadField({ initialValue, linkLabel = 'Ссылка на 
         <Typography.Text type="secondary">JPG, PNG, WebP · до 5 МБ</Typography.Text>
       </Space>
       <div aria-live="polite" style={{ minHeight: 22 }}>
-        {error ? <Typography.Text type="danger" role="alert">{error}</Typography.Text> : busy ? 'Загрузка фото…' : status}
+        {error ? <Typography.Text type="danger" role="alert" data-testid="image-upload-error">{error}</Typography.Text> : busy ? 'Загрузка фото…' : status}
       </div>
       <div style={{ height: 180, maxWidth: 320, width: '100%' }}>
         {preview && !brokenPreview ? <Image src={preview} alt="Предпросмотр фото" width="100%" height={180}
