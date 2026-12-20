@@ -14,7 +14,7 @@ function imagePreviewUrl(value: string): string {
   return getMediaUrl(value) ?? ''
 }
 
-export function ImageUploadField() {
+export function ImageUploadField({ initialValue, linkLabel = 'Ссылка на фото' }: { initialValue?: string | null; linkLabel?: string } = {}) {
   const form = Form.useFormInstance()
   const value = Form.useWatch('imageUrl', form) as string | null | undefined
   const [busy, setBusy] = useState(false)
@@ -44,7 +44,7 @@ export function ImageUploadField() {
       data.append('file', optimized)
       const response = await httpClient.post<{ url: string }>(`${API_URL}/upload/image`, data, { signal: controller.signal })
       if (controller.signal.aborted) return
-      form.setFieldValue('imageUrl', response.data.url)
+      form.setFields([{ name: 'imageUrl', value: response.data.url, touched: true }])
       setStatus(`Фото «${file.name}» загружено. Сохраните карточку.`)
     } catch (failure) {
       if (!controller.signal.aborted) setError(toHttpError(failure).message)
@@ -59,7 +59,29 @@ export function ImageUploadField() {
   const preview = imagePreviewUrl(value || '')
   const brokenPreview = !!preview && failedPreview === preview
   return <>
-    <Form.Item name="imageUrl" label="Ссылка на фото" normalize={(input: string) => input.trim() || null}
+    <Space direction="vertical" style={{ width: '100%', marginBottom: 12 }}>
+      <Space wrap>
+        <input ref={picker} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Выбрать фото"
+          disabled={busy} onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (file) void upload(file)
+          }} />
+        <Button aria-label="Загрузить фото" icon={<UploadOutlined />} loading={busy} disabled={busy} onClick={() => picker.current?.click()}>Загрузить фото</Button>
+        {busy && <Button onClick={() => { request.current?.abort(); setStatus('Загрузка отменена') }}>Отменить загрузку</Button>}
+        {!!value && !busy && <Button onClick={() => { form.setFields([{ name: 'imageUrl', value: null, touched: true }]); setStatus('Фото убрано. Сохраните карточку.'); setError('') }}>Убрать фото</Button>}
+        <Typography.Text type="secondary">JPG, PNG, WebP · до 5 МБ</Typography.Text>
+      </Space>
+      <div aria-live="polite" style={{ minHeight: 22 }}>
+        {error ? <Typography.Text type="danger" role="alert" data-testid="image-upload-error">{error}</Typography.Text> : busy ? 'Загрузка фото…' : status}
+      </div>
+      <div style={{ height: 180, maxWidth: 320, width: '100%' }}>
+        {preview && !brokenPreview ? <Image src={preview} alt="Предпросмотр фото" width="100%" height={180}
+          preview={false} style={{ objectFit: 'contain' }} onError={() => setFailedPreview(preview)} />
+          : <Typography.Text type="secondary">{brokenPreview ? 'Не удалось показать фото. Проверьте ссылку.' : 'Фото не выбрано'}</Typography.Text>}
+      </div>
+    </Space>
+    <Form.Item name="imageUrl" label={linkLabel} initialValue={initialValue} normalize={(input: string | null | undefined) => input?.trim() || null}
       rules={[
         { type: 'url', transform: (input: string) => uploadedPath.test(input) ? 'https://uploaded.example/photo.jpg' : input,
           message: 'Введите полную ссылку на фото (https://...)' },
@@ -71,28 +93,7 @@ export function ImageUploadField() {
         } },
         { max: 2048, message: 'Не более 2048 символов' },
       ]}>
-      <Input aria-label="Ссылка на фото" disabled={busy} maxLength={2048} placeholder="https://... или загрузите фото" />
+      <Input aria-label={linkLabel} disabled={busy} maxLength={2048} placeholder="https://... или загрузите фото" />
     </Form.Item>
-    <Space direction="vertical" style={{ width: '100%', marginBottom: 24 }}>
-      <Space wrap>
-        <input ref={picker} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Выбрать фото"
-          disabled={busy} onChange={event => {
-            const file = event.currentTarget.files?.[0]
-            event.currentTarget.value = ''
-            if (file) void upload(file)
-          }} />
-        <Button aria-label="Загрузить фото" icon={<UploadOutlined />} loading={busy} disabled={busy} onClick={() => picker.current?.click()}>Загрузить фото</Button>
-        {busy && <Button onClick={() => { request.current?.abort(); setStatus('Загрузка отменена') }}>Отменить загрузку</Button>}
-        <Typography.Text type="secondary">JPG, PNG, WebP · до 5 МБ</Typography.Text>
-      </Space>
-      <div aria-live="polite" style={{ minHeight: 22 }}>
-        {error ? <Typography.Text type="danger" role="alert">{error}</Typography.Text> : busy ? 'Загрузка фото…' : status}
-      </div>
-      <div style={{ height: 180, maxWidth: 320, width: '100%' }}>
-        {preview && !brokenPreview ? <Image src={preview} alt="Предпросмотр фото" width="100%" height={180}
-          preview={false} style={{ objectFit: 'contain' }} onError={() => setFailedPreview(preview)} />
-          : <Typography.Text type="secondary">{brokenPreview ? 'Не удалось показать фото. Проверьте ссылку.' : 'Фото не выбрано'}</Typography.Text>}
-      </div>
-    </Space>
   </>
 }

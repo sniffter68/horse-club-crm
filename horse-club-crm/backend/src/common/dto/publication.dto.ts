@@ -2,6 +2,13 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsInt, IsOptional, IsString, isURL, Max, MaxLength, Min, ValidateBy } from 'class-validator';
 
+export function isPublicationImageUrl(value: unknown): boolean {
+  return typeof value === 'string' && (
+    /^\/uploads\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/.test(value)
+    || isURL(value, { protocols: ['http', 'https'], require_protocol: true })
+  );
+}
+
 export class PublicationDto {
   @ApiPropertyOptional({ default: true })
   @IsOptional() @IsBoolean()
@@ -10,10 +17,7 @@ export class PublicationDto {
   @ApiPropertyOptional({ nullable: true })
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() || null : value)
   @IsOptional() @ValidateBy({ name: 'imageUrl', validator: {
-    validate: (value: unknown) => typeof value === 'string' && (
-      /^\/uploads\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/.test(value)
-      || isURL(value, { protocols: ['http', 'https'], require_protocol: true })
-    ),
+    validate: isPublicationImageUrl,
     defaultMessage: () => 'imageUrl must be an HTTP(S) URL or an uploaded image path',
   } }) @MaxLength(2048)
   imageUrl?: string | null;

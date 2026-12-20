@@ -25,6 +25,12 @@ export default defineConfig({
   },
   projects: [
     {
+      name: 'catalog-photo-upload',
+      testDir: './e2e',
+      testMatch: ['**/unified-staff.spec.ts', '**/public-content.spec.ts'],
+      grep: /unified trainer form|existing trainer shows|horses: upload preview|services: upload preview|phone photos/,
+    },
+    {
       name: 'dashboard-ui',
       testDir: './e2e',
       testMatch: '**/dashboard.spec.ts',

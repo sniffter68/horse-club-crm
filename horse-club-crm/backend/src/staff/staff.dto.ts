@@ -1,8 +1,9 @@
 import { Transform, Type } from 'class-transformer';
 import { TrainerPayScheme, Role, WorkShiftStatus, ExpensePaymentMethod } from '@prisma/client';
 import { PartialType } from '@nestjs/swagger';
+import { isPublicationImageUrl } from '../common/dto/publication.dto';
 import { PreserveInput } from '../auth/decorators/preserve-input.decorator';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsDateString, IsEmail, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateBy, ValidateIf, ValidateNested } from 'class-validator';
 
 const empty = ({ value }: { value: unknown }) => value === '' ? undefined : value;
 const emptyNumber = ({ value, obj, key }: { value: unknown; obj: Record<string, unknown>; key: string }) => obj[key] === '' ? undefined : value;
@@ -13,7 +14,10 @@ export class StaffProfileDto {
   @PreserveInput() @IsOptional() @IsBoolean() hasCrmAccess?: boolean;
   @PreserveInput() @IsOptional() @IsBoolean() isPublic?: boolean;
   @IsOptional() @IsString() @MaxLength(2000) description?: string | null;
-  @IsOptional() @IsString() @MaxLength(2000) @IsUrl({ protocols: ['http', 'https'], require_protocol: true }) imageUrl?: string | null;
+  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() || null : value)
+  @IsOptional() @ValidateBy({ name: 'imageUrl', validator: {
+    validate: isPublicationImageUrl, defaultMessage: () => 'Загрузите фото или укажите ссылку HTTP(S)',
+  } }) @MaxLength(2048) imageUrl?: string | null;
   @Transform(empty) @IsOptional() @IsEnum(TrainerPayScheme) payScheme?: TrainerPayScheme;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) commissionPercent?: number;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999.99) fixedPay?: number;

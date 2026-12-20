@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getMediaUrl } from '../../apiUrl'
 import { Alert, Avatar, Button, Card, Drawer, Empty, Spin, Tag, Typography } from 'antd'
 import { DateTime } from 'luxon'
 import { ClubIcon } from '../../components/ClubIcon'
@@ -19,7 +20,7 @@ const directions = (person: Staff) => person.user?.trainer
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
 
 function TrainerAvatar({ person, size = 56 }: { person: Staff; size?: number }) {
-  return <Avatar size={size} className="trainer-avatar" src={person.user?.trainer?.imageUrl || undefined}>{initials(person.fullName)}</Avatar>
+  return <Avatar size={size} className="trainer-avatar" src={getMediaUrl(person.user?.trainer?.imageUrl)}>{initials(person.fullName)}</Avatar>
 }
 
 function StaffStatus({ person }: { person: Staff }) {

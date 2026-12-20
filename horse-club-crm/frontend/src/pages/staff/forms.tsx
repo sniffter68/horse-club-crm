@@ -16,6 +16,8 @@ import { currency } from '../cash-desk/shared'
 import { paidPeriodFor, shiftStatuses, type PaidPeriod, type Payroll, type Shift, type ShiftStatus, type Staff } from './types'
 import { TelegramProfileLink } from '../../components/TelegramProfileLink'
 import { VkProfileField, VkProfileLink } from '../../components/VkProfileLink'
+import { ImageUploadField } from '../../components/ImageUploadField'
+import { CatalogFormActivity } from '../catalogs/CatalogFormActivity'
 import { PhoneField } from '../../components/PhoneField'
 import { phonePayload } from '../../components/formatPhone'
 import { useList, usePermissions } from '@refinedev/core'
@@ -37,6 +39,7 @@ const moneyProps = { min: 0, max: 9999999999.99, precision: 2, style: { width: '
 
 export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { staff?: Staff; onClose: () => void; onSaved: () => void; onTelegramChanged?: () => void }) {
   const [form] = Form.useForm<ProfileValues>()
+  const [photoBusy, setPhotoBusy] = useState(false)
   const { data: role } = usePermissions<Role>({})
   const access = Form.useWatch('createCrmAccess', form)
   const linkedUser = Form.useWatch('userId', form)
@@ -52,7 +55,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
     void httpClient.get(`${API_URL}/staff/candidates`, { signal: controller.signal }).then(res => setCandidates(res.data)).catch(cause => { if (!controller.signal.aborted) setError(toHttpError(cause).message) })
     return () => controller.abort()
   }, [staff])
-  return <StableEntryModal variant="drawer" title={staff ? `Редактирование сотрудника: ${staff.fullName}` : 'Добавить сотрудника'} form={form} submitLabel="Сохранить" resources={['staff', 'trainers', 'schedule', 'dashboard-stats']} onClose={onClose} onSaved={onSaved} successMessage="Данные сотрудника обновлены"
+  return <StableEntryModal variant="drawer" title={staff ? `Редактирование сотрудника: ${staff.fullName}` : 'Добавить сотрудника'} form={form} submitLabel="Сохранить" submitDisabled={photoBusy} resources={['staff', 'trainers', 'schedule', 'dashboard-stats']} onClose={onClose} onSaved={onSaved} successMessage="Данные сотрудника обновлены"
     save={values => {
       if ((staff && !isUuid(staff.id)) || (values.userId && !isUuid(values.userId)) || (values.trainerId && !isUuid(values.trainerId))) throw new Error('Некорректный идентификатор сотрудника')
       const payload = { ...values, vkId: values.vkId?.trim() || null, phone: phonePayload(values.phone) }
@@ -77,7 +80,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
       return staff ? httpClient.patch(`${API_URL}/staff/${staff.id}`, payload) : httpClient.post(`${API_URL}/staff`, payload)
     }}>
     {error && <Alert type="error" message={error} />}
-    {!staff && <Form.Item name="userId" label="Существующая учетная запись (необязательно)"><Select allowClear aria-label="Учетная запись" showSearch optionFilterProp="label" options={candidates.map(user => ({ value: user.id, label: user.email }))} onChange={id => {
+    {!staff && <Form.Item name="userId" label="Существующая учетная запись (необязательно)"><Select disabled={photoBusy} allowClear aria-label="Учетная запись" showSearch optionFilterProp="label" options={candidates.map(user => ({ value: user.id, label: user.email }))} onChange={id => {
       const selected = candidates.find(user => user.id === id)
       form.setFieldsValue({ vkId: selected?.vkId || '', createCrmAccess: selected?.crmAccess ?? false, email: selected?.email.endsWith('@staff.invalid') ? undefined : selected?.email, temporaryPassword: undefined })
       form.setFieldValue('role', selected?.role ?? 'OTHER')
@@ -89,7 +92,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
     }} /></Form.Item>}
     <section aria-label="Основное"><Typography.Title level={5}>Основное</Typography.Title>
     <Form.Item name="fullName" label="ФИО" initialValue={staff?.fullName} rules={required}><Input aria-label="ФИО" maxLength={150} /></Form.Item>
-    <Form.Item name="role" label="Роль" initialValue={staff?.user?.role ?? 'OTHER'} rules={required}><Select aria-label="Роль" disabled={ownerProfile} options={Object.entries(staffRoles).filter(([value]) => value === 'OWNER' ? ownerProfile : isAdministrativeRole(role) || value !== 'ADMIN').map(([value, label]) => ({ value, label }))} /></Form.Item>
+    <Form.Item name="role" label="Роль" initialValue={staff?.user?.role ?? 'OTHER'} rules={required}><Select aria-label="Роль" disabled={ownerProfile || photoBusy} options={Object.entries(staffRoles).filter(([value]) => value === 'OWNER' ? ownerProfile : isAdministrativeRole(role) || value !== 'ADMIN').map(([value, label]) => ({ value, label }))} /></Form.Item>
     <PhoneField initialValue={staff?.phone} />
     <Form.Item name="roleTitle" label="Должность" initialValue={staff?.roleTitle}><Input aria-label="Должность" maxLength={150} /></Form.Item>
     <Form.Item name="scheduleColor" label="Цвет в расписании" initialValue={staff?.scheduleColor} rules={[{ pattern: /^#[0-9a-fA-F]{6}$/, message: 'Укажите цвет в формате #724C39' }]}><Input aria-label="Цвет в расписании" maxLength={7} placeholder="#724C39" /></Form.Item>
@@ -104,7 +107,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
     {staff && <TelegramProfileLink id={staff.userId} name={staff.fullName} kind="user" role={isAdministrativeRole(staff.user?.role) ? 'admin' : staff.user?.role === 'TRAINER' ? 'trainer' : 'staff'} telegramUserId={staff.user?.telegramUserId} telegramUsername={staff.user?.telegramUsername} onChanged={onTelegramChanged} />}
     <VkProfileField initialValue={staff?.user?.vkId} />
     </section>
-    {staffRole === 'TRAINER' && !staff?.user?.trainerId && trainers?.data.some(trainer => !trainer.user) && <Form.Item name="trainerId" label="Существующая карточка тренера" extra="Выберите тренера из расписания, чтобы сохранить занятия и начисления."><Select aria-label="Существующая карточка тренера" virtual={false} allowClear showSearch optionFilterProp="label" onChange={id => {
+    {staffRole === 'TRAINER' && !staff?.user?.trainerId && trainers?.data.some(trainer => !trainer.user) && <Form.Item name="trainerId" label="Существующая карточка тренера" extra="Выберите тренера из расписания, чтобы сохранить занятия и начисления."><Select disabled={photoBusy} aria-label="Существующая карточка тренера" virtual={false} allowClear showSearch optionFilterProp="label" onChange={id => {
       const trainer = trainers?.data.find(row => row.id === id)
       if (trainer) form.setFieldsValue({ fullName: trainer.fullName || trainer.name, phone: trainer.phone ?? undefined,
         vkId: trainer.vkId ?? undefined, isPublic: trainer.isPublic, imageUrl: trainer.imageUrl, description: trainer.description,
@@ -118,7 +121,10 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
       </Form.Item>)}
       <Form.Item name="isPublic" valuePropName="checked" initialValue={staff?.user?.trainer?.isPublic ?? false}><ToggleSettingRow title="Показывать на сайте и в записи ВК" description="Профиль доступен клиентам для выбора тренера." /></Form.Item>
       <Form.Item name="description" label="Короткое описание" initialValue={staff?.user?.trainer?.description}><Input.TextArea aria-label="Короткое описание" rows={3} maxLength={2000} style={{ resize: 'none' }} /></Form.Item>
-      <Form.Item name="imageUrl" label="Фото (ссылка)" initialValue={staff?.user?.trainer?.imageUrl} rules={[{ type: 'url', message: 'Укажите ссылку на фото: https://…' }]}><Input aria-label="Фото (ссылка)" placeholder="https://…" maxLength={2000} /></Form.Item>
+      <Typography.Paragraph type="secondary">Загружайте фото для сайта; файл доступен по публичной ссылке.</Typography.Paragraph>
+      <CatalogFormActivity.Provider value={setPhotoBusy}>
+        <ImageUploadField initialValue={staff?.user?.trainer?.imageUrl} linkLabel="Фото (ссылка)" />
+      </CatalogFormActivity.Provider>
     </section>}
     {staffRole === 'TRAINER' && <section className="staff-trainer-disclosure" aria-label="Ставка и зарплата">
       <Typography.Title level={5}>Ставка и зарплата</Typography.Title>
