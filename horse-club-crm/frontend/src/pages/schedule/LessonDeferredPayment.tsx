@@ -65,23 +65,17 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
     finally { pending.current = false; setBusy(false) }
   }
   return <Space direction="vertical" style={{ width: '100%' }}>
-    <Alert type="warning" showIcon message="Занятие не оплачено" description="Примите оплату или спишите занятие с абонемента." />
     {error && <Alert role="alert" type="error" showIcon message={error} />}
-    <Select aria-label="Режим оплаты занятия" style={{ width: '100%' }} value={cashOpen ? 'ONE_OFF' : choosing ? 'MEMBERSHIP' : 'FUTURE'} disabled={busy || disabled}
+    <Select aria-label="Оплата занятия" placeholder="Выберите способ оплаты" style={{ width: '100%' }} value={choosing ? 'MEMBERSHIP' : undefined} disabled={busy || disabled}
       options={[
-        { value: 'FUTURE', label: 'В счет будущего абонемента / оплатить позже' },
-        { value: 'ONE_OFF', label: 'Разовое занятие', disabled: !access.canWrite('CASHBOX') },
-        { value: 'MEMBERSHIP', label: 'Списание с активного абонемента', disabled: !eligible || frozen },
+        ...(access.canWrite('CASHBOX') ? [{ value: 'ONE_OFF', label: 'Принять оплату в кассу' }] : []),
+        ...(eligible ? [{ value: 'MEMBERSHIP', label: 'Списать с абонемента', disabled: frozen }] : []),
+        ...(eligible && canSell ? [{ value: 'SALE', label: 'Продать абонемент и привязать', disabled: frozen }] : []),
       ]} onChange={value => {
         if (value === 'ONE_OFF') { setChoosing(false); setCashOpen(true) }
         else if (value === 'MEMBERSHIP') void chooseMembership()
-        else setChoosing(false)
+        else if (value === 'SALE') { setChoosing(false); setSaleOpen(true) }
       }} />
-    <Space wrap>
-      {access.canWrite('CASHBOX') && <Button disabled={busy || disabled} onClick={() => setCashOpen(true)}>Принять оплату в кассу</Button>}
-      {eligible && <Button title={financial.reason(lesson.startTime)} loading={busy} disabled={disabled || frozen} onClick={() => void chooseMembership()}>Списать с абонемента</Button>}
-      {eligible && canSell && <Button title={financial.reason(lesson.startTime)} disabled={busy || disabled || frozen} onClick={() => setSaleOpen(true)}>Продать абонемент и привязать</Button>}
-    </Space>
     {choosing && <Space direction="vertical" style={{ width: '100%' }}>
       {!busy && !memberships.length && !error && <Typography.Text type="secondary">У клиента нет активных абонементов с доступными занятиями.</Typography.Text>}
       <Select aria-label="Абонемент для оплаты" style={{ width: '100%' }} loading={busy} disabled={busy || disabled} value={selected} placeholder="Выберите абонемент"

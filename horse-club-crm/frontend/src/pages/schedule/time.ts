@@ -14,3 +14,9 @@ export function toInstant(value: string): string {
 export function formatTime(value: string): string {
   return DateTime.fromISO(value, { zone: CLUB_TIME_ZONE }).setLocale('ru').toFormat('dd LLL yyyy, HH:mm')
 }
+
+export function formatLessonInterval(startTime: string, endTime: string): string {
+  const start = DateTime.fromISO(startTime, { zone: CLUB_TIME_ZONE }).setLocale('ru')
+  const end = DateTime.fromISO(endTime, { zone: CLUB_TIME_ZONE }).setLocale('ru')
+  return `${start.toFormat('d LLL yyyy, HH:mm')}–${end.toFormat(start.hasSame(end, 'day') ? 'HH:mm' : 'd LLL yyyy, HH:mm')}`
+}

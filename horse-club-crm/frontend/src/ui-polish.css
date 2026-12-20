@@ -155,6 +155,19 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
 .schedule-calendar .resource-booking--cancelled { background: color-mix(in srgb, var(--crm-warning) 18%, var(--crm-paper)); }
 .schedule-detail-summary { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 14px; border-radius: 10px; background: var(--crm-alabaster); }
 .schedule-detail-summary > strong { font-size: 24px; font-weight: 700; line-height: 1.25; }
+.lesson-detail-content { display: flex; flex-direction: column; gap: 12px; }
+.lesson-detail-content > .ant-tag { align-self: flex-start; margin-inline-end: 0; }
+.lesson-detail-content .schedule-detail-summary { gap: 6px; padding: 12px; }
+.lesson-detail-content .schedule-detail-summary > strong { font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.lesson-detail-content .ant-typography { margin-bottom: 0; }
+.lesson-detail-content .ant-descriptions-header { margin-bottom: 8px; }
+.lesson-detail-content .ant-descriptions-row > th,
+.lesson-detail-content .ant-descriptions-row > td { padding-bottom: 8px; }
+.lesson-detail-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.lesson-detail-secondary { flex: 1 1 160px; }
+.lesson-detail-secondary > summary { cursor: pointer; min-height: 44px; padding: 10px 12px; border: 1px solid var(--crm-border); border-radius: 8px; }
+.lesson-detail-secondary[open] > summary { margin-bottom: 8px; }
+.lesson-detail-secondary > summary:focus-visible { outline: 2px solid var(--crm-saddle); outline-offset: 2px; }
 .schedule-detail-modal .ant-descriptions { border: 1px solid var(--crm-border); padding: 12px; border-radius: 10px; }
 .booking-section-title { margin: 20px 0 10px; padding-top: 12px; border-top: 1px solid currentColor; border-top-color: color-mix(in srgb, currentColor 18%, transparent); font-size: 14px; font-weight: 650; }
 @media (min-width: 1440px) { .schedule-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .85fr); } .schedule-filters .horse-workload-date { grid-column: span 2; } }

@@ -38,7 +38,7 @@ import { useOnError } from '@refinedev/core'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { useCatalogPermissions } from '../catalogs/permissions'
 import type { Arena, Client, Horse, Service, Trainer } from '../catalogs/types'
-import { CLUB_TIME_ZONE, formatTime, toInstant, toLocalInput } from './time'
+import { CLUB_TIME_ZONE, formatLessonInterval, formatTime, toInstant, toLocalInput } from './time'
 import { statuses, type BookingValues, type ClubSchedule, type Lesson, type Status } from './types'
 import { HorseWorkloadBadge, HorseWorkloadList } from './workload'
 import { useHorseWorkloads } from './useHorseWorkloads'
@@ -398,17 +398,16 @@ export function SchedulePage() {
     </EntryOverlay>
     <Modal className="schedule-detail-modal" title="Карточка занятия" open={Boolean(detail)} keyboard={!saving} maskClosable={!saving} closable={!saving} onCancel={() => { if (!saving && !trainerBusy) setDetail(undefined) }} footer={null}>
       {failure}
-      {detail && <Space direction="vertical" style={{ width: '100%' }}>
+      {detail && <div className="lesson-detail-content">
         <div className="schedule-detail-summary">
           <Tag className={`crm-tag crm-tag--${statuses[detail.status].badge}`} bordered={false}>{statuses[detail.status].label}</Tag>
-          <strong>{formatTime(detail.startTime)} — {formatTime(detail.endTime)}</strong>
+          <strong>{formatLessonInterval(detail.startTime, detail.endTime)}</strong>
           <Typography.Text type="secondary">{detail.service.title || detail.service.name}</Typography.Text>
         </div>
         <LessonGroupBadge lesson={detail} /><LessonGroupSummary lesson={detail} /><LessonPaymentBadge lesson={detail} />
-        <LessonTrainerField lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
+        <LessonTrainerField compact lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
         <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
         <Descriptions title="Участники и место" column={1} items={[
-          { key: 'trainer', label: 'Тренер', children: detail.trainer?.fullName || detail.trainer?.name || 'Без тренера' },
           { key: 'arena', label: 'Манеж', children: detail.arena?.name || 'Не указан' },
           { key: 'clients', label: 'Участники', children: detail.bookings.length ? <Space direction="vertical" size={4}>{detail.bookings.map(booking => <Space key={booking.id} wrap>
             <span>{personName(booking.client)}</span>
@@ -421,14 +420,19 @@ export function SchedulePage() {
             {booking.membership && <Tag color="green">Абонемент: {booking.membership.remainedLessons} / {booking.membership.totalLessons}</Tag>}
           </Space>)}</Space> : 'Нет участников' },
         ]} />
-        {canManage && <Space wrap>
-          <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready || detail.status !== 'SCHEDULED'} onClick={() => openReschedule(detail)}>Перенести занятие</Button>
+        {canManage && <div className="lesson-detail-actions">
           <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'COMPLETED'} onClick={() => { setCompleting(detail); setDetail(undefined) }}>Отметить присутствие</Button>
-          <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'NO_SHOW'} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>
-          <ServiceCancellationAction resource="lessons" id={detail.id} label="Отменить занятие" disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED'} onChanged={() => setDetail(undefined)} />
-          <DeleteLessonAction key={detail.id} lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }} onDeleted={() => setDetail(undefined)} />
-        </Space>}
-      </Space>}
+          <details key={detail.id} className="lesson-detail-secondary">
+            <summary>Другие действия</summary>
+            <Space wrap>
+              <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready || detail.status !== 'SCHEDULED'} onClick={() => openReschedule(detail)}>Перенести занятие</Button>
+              <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'NO_SHOW'} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>
+              <ServiceCancellationAction resource="lessons" id={detail.id} label="Отменить занятие" disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED'} onChanged={() => setDetail(undefined)} />
+              <DeleteLessonAction key={detail.id} lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }} onDeleted={() => setDetail(undefined)} />
+            </Space>
+          </details>
+        </div>}
+      </div>}
     </Modal>
     <Modal title={`Нагрузка лошадей · ${workloadDate.split('-').reverse().join('.')}`} open={workloadOpen} onCancel={() => setWorkloadOpen(false)} footer={null} width={600} destroyOnHidden>
       <HorseWorkloadList key={workloadDate} rows={triadAvailability.data?.horseWorkloads ?? dayWorkloads.byDate[workloadDate] ?? []} loading={dayWorkloads.loading || triadAvailability.loading}

@@ -13,8 +13,8 @@ import type { Lesson } from './types'
 import { isLessonTrainerLocked } from './trainerLock'
 import { catalog } from '../catalogs/loadCatalog'
 
-export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyChange }: {
-  lesson: Lesson; disabled?: boolean; onSaved: (lesson: Lesson) => void; onBusyChange?: (busy: boolean) => void
+export function LessonTrainerField({ lesson, disabled = false, compact = false, onSaved, onBusyChange }: {
+  lesson: Lesson; disabled?: boolean; compact?: boolean; onSaved: (lesson: Lesson) => void; onBusyChange?: (busy: boolean) => void
 }) {
   const financial = useFinancialPeriods()
   const modules = usePermissions()
@@ -58,7 +58,7 @@ export function LessonTrainerField({ lesson, disabled = false, onSaved, onBusyCh
       options={[trainer, ...trainers.filter(row => row.id !== trainer.id && row.isActive !== false)]
         .map(trainer => ({ value: trainer.id, label: trainer.fullName || trainer.name }))} />
       : <Typography.Paragraph>{trainer.fullName || trainer.name}</Typography.Paragraph>}
-    <Typography.Paragraph type="secondary" role="status">{locked ? 'Тренер зафиксирован после оплаты' : `Начисление получит: ${trainer.fullName || trainer.name}. Замена сохраняется сразу.`}</Typography.Paragraph>
+    <Typography.Paragraph type="secondary" role="status">{locked ? 'Тренер зафиксирован после оплаты' : compact ? 'Замена сохраняется сразу' : `Начисление получит: ${trainer.fullName || trainer.name}. Замена сохраняется сразу.`}</Typography.Paragraph>
     {warning && <Alert type="warning" showIcon message={warning} />}
     {error && <Alert type="error" showIcon role="alert" message={error}
       action={!trainers.length && editable ? <Button onClick={() => setCatalogRevision(value => value + 1)}>Повторить загрузку тренеров</Button> : undefined} />}
