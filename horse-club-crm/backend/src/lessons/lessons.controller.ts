@@ -100,7 +100,7 @@ export class LessonsController {
   @Post(':id/cancel')
   @Roles(Role.ADMIN, Role.MANAGER)
   cancel(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: CancelServiceDto, @CurrentUser() actor: AuthUser) {
-    return this.lessonsService.deleteLesson(id, actor, dto);
+    return this.lessonsService.deleteLesson(id, actor, dto, false);
   }
 
   @Delete(':id')

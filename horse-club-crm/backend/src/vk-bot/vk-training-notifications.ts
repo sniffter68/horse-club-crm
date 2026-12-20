@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { queueStaffChatBooking, telegramStaffChatId } from '../settings/staff-chat-notifications';
+import { queueStaffChatBooking, staffTrainingTime, telegramStaffChatId } from '../settings/staff-chat-notifications';
 import { queueClubNotification, queueClubTrainer, readNotificationSettings } from '../settings/club-notifications';
 
 interface VkPerson {
@@ -43,7 +43,7 @@ export async function queueTrainingConfirmation(tx: Prisma.TransactionClient, ke
     ).join('\n') : '• Всадники пока не назначены';
     const details = [
       '🟢 Новое занятие',
-      `📅 ${when}`,
+      `📅 ${staffTrainingTime(training.startTime, training.endTime)}`,
       `🏇 Тренер: ${short(personName(training.trainer))}`,
       `📋 Услуга: ${short(training.trainingType)}`,
       ...(training.arena?.name ? [`📍 Площадка: ${short(training.arena.name)}`] : []),
