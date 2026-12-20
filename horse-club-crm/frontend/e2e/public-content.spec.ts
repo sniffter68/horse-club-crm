@@ -67,7 +67,7 @@ for (const resource of ['horses', 'trainers', 'services']) {
     await expect(page.getByText('Выберите непустой файл размером до 5 МБ')).toBeVisible()
     const file = { name: 'photo.png', mimeType: 'image/png', buffer: png }
     await picker.setInputFiles(file)
-    await expect(page.getByText('Неверное изображение', { exact: true })).toBeVisible()
+    await expect(page.locator('#root').getByRole('alert').filter({ hasText: 'Неверное изображение' })).toBeVisible()
     await expect(page.getByLabel('Ссылка на фото', { exact: true })).toHaveValue(uploadedPhoto)
     failUpload = false
     await picker.setInputFiles(file)
