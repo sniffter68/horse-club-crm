@@ -148,8 +148,10 @@ for (const width of [1440, 390]) test(`cash desk can switch an unpaid individual
   if (width === 390) await page.getByRole('button', { name: 'Пред', exact: true }).click()
   await page.locator('.fc-event').first().click()
   const detail = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
+  const lessonLoaded = page.waitForResponse(response => response.url().endsWith(`/api/lessons/${id(4)}`) && response.request().method() === 'GET')
   await detail.getByRole('button', { name: 'Принять оплату в кассу' }).click()
   const cash = page.getByRole('dialog', { name: 'Принять оплату / Касса' })
+  await lessonLoaded
   await expect(cash.getByRole('spinbutton', { name: 'Сумма чека, ₽' })).toHaveValue('1500.00')
   await choose(page, cash, 'Способ оплаты', 'Абонемент')
   await expect(cash.getByRole('spinbutton', { name: 'Сумма чека, ₽' })).toHaveCount(0)
