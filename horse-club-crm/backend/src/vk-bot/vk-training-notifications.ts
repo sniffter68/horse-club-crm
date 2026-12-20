@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { queueStaffChatBooking, telegramStaffChatId } from '../settings/staff-chat-notifications';
 import { queueClubNotification, queueClubTrainer, readNotificationSettings } from '../settings/club-notifications';
 
 interface VkPerson {
@@ -17,6 +18,7 @@ interface TrainingNotification {
   endTime: Date;
   trainer?: (VkPerson & { vkId?: bigint | null }) | null;
   trainingType: string;
+  arena?: { name: string } | null;
   notes?: string | null;
   participants: { client?: VkPerson | null; horse?: { name: string } | null }[];
 }
@@ -26,12 +28,32 @@ const personName = (person?: VkPerson | null) => person?.name?.trim() || person?
 const horseName = (horse?: { name: string } | null) => horse?.name?.trim() || 'не назначена';
 
 export async function queueTrainingConfirmation(tx: Prisma.TransactionClient, key: string, training: TrainingNotification): Promise<void> {
-  if (!training.trainer?.id && !training.participants.some(row => row.client?.vkUserId || row.client?.telegramUserId)) return;
+  const hasPrivateRecipient = training.trainer?.id || training.participants.some(row => row.client?.vkUserId || row.client?.telegramUserId);
+  if (!hasPrivateRecipient && !telegramStaffChatId()) return;
   const zone = process.env.CLUB_TIME_ZONE || 'Europe/Moscow';
   const format = (date: Date) => new Intl.DateTimeFormat('ru-RU', {
     dateStyle: 'short', timeStyle: 'short', timeZone: zone,
   }).format(date);
   const when = `${format(training.startTime)} — ${format(training.endTime)} (${zone})`;
+  if (telegramStaffChatId()) {
+    // Shared staff group: no phone numbers, private notes, payment or membership details.
+    const short = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const participants = training.participants.length ? training.participants.map(row =>
+      `• ${short(personName(row.client))} — ${short(horseName(row.horse))}`
+    ).join('\n') : '• Всадники пока не назначены';
+    const details = [
+      '🟢 Новое занятие',
+      `📅 ${when}`,
+      `🏇 Тренер: ${short(personName(training.trainer))}`,
+      `📋 Услуга: ${short(training.trainingType)}`,
+      ...(training.arena?.name ? [`📍 Площадка: ${short(training.arena.name)}`] : []),
+      'Всадники и лошади:',
+      participants,
+    ].join('\n');
+    const bounded = details.length > 3700 ? details.slice(0, 3700) + '\n…' : details;
+    await queueStaffChatBooking(tx, key, bounded + '\n\nРасписание: https://crm.horseclub68.ru/schedule');
+  }
+  if (!hasPrivateRecipient) return;
   const settings = await readNotificationSettings(tx);
   if (training.trainer?.id) {
     const participants = training.participants.length ? training.participants.map(row =>
