@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Empty, List, Progress, Segmented, Space, Spin, Statistic, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Empty, List, Progress, Segmented, Select, Spin, Statistic, Tag, Typography } from 'antd'
 import { DateTime } from 'luxon'
-import { Activity, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { PendingLeads } from '../dashboard/PendingLeads'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePermissions } from '../../modulePermissions'
@@ -10,8 +10,6 @@ import { useWorkspace } from './useWorkspace'
 import type { AdminSummary } from './types'
 import './workspace.css'
 import { ClubIcon } from '../../components/ClubIcon'
-import { EquestrianMotif } from '../../components/EquestrianMotif'
-import { lessonAccent } from '../../components/lessonAccent'
 import { ShiftConditions } from './ShiftConditions'
 
 const rub = (value: number | string) => Number(value).toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 })
@@ -40,41 +38,55 @@ export function AdminDashboardPage() {
   const finance = data.finance
   const latestAction = data.actions.reduce<AdminSummary['actions'][number] | undefined>((latest, row) => !latest || Date.parse(row.createdAt) > Date.parse(latest.createdAt) ? row : latest, undefined)
   const percent = finance && Number(finance.accrued) > 0 ? Math.min(100, Math.round(Number(finance.paid) / Number(finance.accrued) * 100)) : 0
-  return <section className="admin-workspace gap-6" aria-label="Рабочее место администратора">
-    <header className="workspace-toolbar shift-welcome"><EquestrianMotif /><div><Typography.Title level={2}>Хорошей смены!</Typography.Title><ShiftConditions /></div><Button onClick={refresh}>Обновить сводку</Button></header>
+  return <section className="admin-workspace admin-workspace-v21 gap-6" aria-label="Рабочее место администратора">
+    <header className="workspace-toolbar shift-welcome"><Typography.Title level={2}>Хорошей смены!</Typography.Title><div className="workspace-welcome-meta"><ShiftConditions /><Button onClick={refresh}>Обновить сводку</Button></div></header>
     <div className="workspace-kpis">{([
-      ['Занятий сегодня', data.kpi.lessonsToday, '/schedule', 'Открыть расписание'],
-      ['Активных всадников', data.kpi.activeRiders, '/clients', 'Открыть клиентов'],
-      ['Ожидают подтверждения', data.kpi.awaitingConfirmation, '/schedule', 'Проверить записи'],
-      ['Новые заявки', data.kpi.newLeads, '/leads', 'Открыть заявки'],
-    ] as const).map(([title, value, to, hint], index) => <Link key={title} to={to} className="crm-card-link workspace-kpi-link" aria-label={`${title} — ${hint}`}>
-      <Card><Statistic className="tabular-nums" title={<span className="club-icon-label"><ClubIcon name={index === 0 ? 'calendar' : index === 1 ? 'users' : 'bell'} />{title}</span>} value={value} /><span className="workspace-kpi-hint">{hint}</span></Card>
+      ['Занятий сегодня', data.kpi.lessonsToday, '/schedule', 'Открыть расписание', 'calendar'],
+      ['Активных всадников', data.kpi.activeRiders, '/clients', 'Открыть клиентов', 'clients'],
+      ['Ожидают подтверждения', data.kpi.awaitingConfirmation, '/schedule', 'Проверить записи', 'attendance'],
+      ['Новые заявки', data.kpi.newLeads, '/leads', 'Открыть заявки', 'notifications'],
+    ] as const).map(([title, value, to, hint, icon]) => <Link key={title} to={to} className="crm-card-link workspace-kpi-link" aria-label={`${title} — ${hint}`}>
+      <Card><Statistic className="tabular-nums" title={<span className={`workspace-kpi-label${icon === 'attendance' ? ' workspace-kpi-label--confirmation' : ''}`}><span>{icon === 'attendance' ? <><span>Ожидают</span>{' '}<span className="workspace-kpi-confirmation-word">подтверждения</span></> : title}</span><span className="workspace-kpi-icon"><ClubIcon name={icon} width={26} height={26} /></span></span>} value={value} /><span className="workspace-kpi-hint">{hint}</span></Card>
     </Link>)}</div>
-    <div className={`admin-workspace-columns${finance ? '' : ' admin-workspace-columns-single'}`}><Card className="workspace-main-card workspace-schedule-card" title={<span className="club-icon-label"><ClubIcon name="calendar" />Сегодня и неделя</span>} extra={permissions.canWrite('SCHEDULE') && <Button type="primary" onClick={() => setBooking(true)}>+ Создать запись</Button>}>
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-        <Segmented options={['Сегодня', 'Неделя']} value={period} onChange={setPeriod} />
-        <Space wrap aria-label="Фильтр по тренерам"><Button aria-pressed={!trainer} type={!trainer ? 'primary' : 'default'} onClick={() => setTrainer(undefined)}>Все тренеры</Button>{trainers.map(row => <Button key={row.id} aria-pressed={trainer === row.id} onClick={() => setTrainer(trainer === row.id ? undefined : row.id)}>{row.name}</Button>)}</Space>
-        <Space wrap aria-label="Фильтр по площадкам"><Button aria-pressed={!arena} onClick={() => setArena(undefined)}>Все площадки</Button>{arenas.map(row => <Button key={row.id} aria-pressed={arena === row.id} onClick={() => setArena(arena === row.id ? undefined : row.id)}>{row.name}</Button>)}</Space>
-      </Space>
-      {!lessons.length && <Empty description="Нет занятий с выбранными фильтрами" />}
-      {lessons.map(lesson => <article className="workspace-lesson" key={lesson.id} style={lesson.trainer ? lessonAccent(lesson.trainer.id) : undefined}>
-        <time dateTime={lesson.startTime}>{localTime(lesson.startTime)}–{DateTime.fromISO(lesson.endTime, { zone: 'Europe/Moscow' }).toFormat('HH:mm')}</time>
-        <div><strong>{lesson.bookings.map(row => row.client?.name).filter(Boolean).join(', ') || 'Всадник не назначен'}</strong><div>{lesson.trainer?.name ?? 'Без тренера'} · {lesson.bookings.map(row => row.horse?.name).filter(Boolean).join(', ') || 'Без лошади'} · {lesson.arena?.name || 'Без площадки'}</div></div>
-        <Tag color={lesson.status === 'COMPLETED' ? 'success' : 'default'}>{statusNames[lesson.status]}</Tag>
-        <Tag color={lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'success' : 'warning'}>{lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'Подтверждено' : 'Ждём подтверждения'}</Tag>
-      </article>)}
-      <Typography.Title level={5}>Без подтверждения в ближайшие 24 часа</Typography.Title>
-      {data.unconfirmed.length ? data.unconfirmed.map(row => <p key={row.id}>{localTime(row.startTime)} · {row.trainer?.name ?? 'Без тренера'} · {row.bookings.filter(b => !b.clientConfirmed).map(b => b.client?.name).join(', ')}</p>) : <Typography.Text type="secondary">Все ближайшие занятия подтверждены</Typography.Text>}
-    </Card>
-      {finance && <Card className="workspace-main-card workspace-finance-card" title={<span className="club-icon-label"><ClubIcon name="wallet" />Финансы за месяц</span>}><Typography.Text>Собрано оплат</Typography.Text><Progress className="monthly-payment-progress" percent={percent} />
-        <dl className="workspace-finance">{([
-          ['Начислено', finance.accrued], ['Оплачено', finance.paid], ['Задолженность', finance.debt], ['Основная касса', finance.mainBalance], ['Касса постоя', finance.boardingBalance], ['Признанная выручка по абонементам', finance.recognizedMembershipRevenue],
-        ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rub(value)}</dd></div>)}</dl>
-      </Card>}
+    <div className={`admin-workspace-columns${finance ? '' : ' admin-workspace-columns-single'}`}>
+      <Card className="workspace-main-card workspace-schedule-card" title={<div className="workspace-panel-heading"><ClubIcon name="calendar" width={24} height={24} /><div><span>Сегодня и неделя</span><small>{DateTime.fromISO(data.date, { zone: 'Europe/Moscow' }).setLocale('ru').toFormat('d MMMM')} · {lessons.length} занятий по фильтру</small></div></div>} extra={permissions.canWrite('SCHEDULE') && <Button type="primary" className="workspace-create-booking" onClick={() => setBooking(true)}>+ Создать запись</Button>}>
+        <div className="workspace-schedule-controls">
+          <Segmented options={['Сегодня', 'Неделя']} value={period} onChange={setPeriod} />
+          <div className="workspace-schedule-filters">
+            <Select virtual={false} aria-label="Фильтр по тренерам" value={trainer ?? ''} options={[{ value: '', label: 'Все тренеры' }, ...trainers.map(row => ({ value: row.id, label: row.name }))]} onChange={value => setTrainer(value || undefined)} />
+            <Select virtual={false} aria-label="Фильтр по площадкам" value={arena ?? ''} options={[{ value: '', label: 'Все площадки' }, ...arenas.map(row => ({ value: row.id, label: row.name }))]} onChange={value => setArena(value || undefined)} />
+          </div>
+        </div>
+        {lessons.length ? <div className="workspace-lesson-list">
+          <div className="workspace-lesson-head" aria-hidden="true"><span>Время</span><span>Всадник / тренер</span><span>Лошадь</span><span>Статус</span></div>
+          {lessons.map(lesson => <article className="workspace-lesson" key={lesson.id}>
+            <time dateTime={lesson.startTime}>{period === 'Неделя' && <small>{DateTime.fromISO(lesson.startTime, { zone: 'Europe/Moscow' }).toFormat('dd.MM')}</small>}{DateTime.fromISO(lesson.startTime, { zone: 'Europe/Moscow' }).toFormat('HH:mm')}–{DateTime.fromISO(lesson.endTime, { zone: 'Europe/Moscow' }).toFormat('HH:mm')}</time>
+            <div className="workspace-lesson__details"><strong>{lesson.bookings.map(row => row.client?.name).filter(Boolean).join(', ') || 'Всадник не назначен'}</strong><div>{lesson.trainer?.name ?? 'Без тренера'}{lesson.arena?.name ? ` · ${lesson.arena.name}` : ''}</div></div>
+            <div className="workspace-lesson-horse"><ClubIcon name="horse" /><span>{lesson.bookings.map(row => row.horse?.name).filter(Boolean).join(', ') || 'Без лошади'}</span></div>
+            <div className="workspace-lesson-status"><Tag color={lesson.status === 'COMPLETED' ? 'success' : lesson.status === 'CANCELLED' || lesson.status === 'NO_SHOW' ? 'error' : 'default'}>{statusNames[lesson.status]}</Tag>{lesson.status === 'SCHEDULED' && <Tag color={lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'success' : 'warning'}>{lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'Подтверждено' : 'Ждём подтверждения'}</Tag>}</div>
+          </article>)}
+        </div> : <Empty description="Нет занятий с выбранными фильтрами" />}
+        <div className="workspace-panel-footer"><Link to="/schedule">Открыть расписание <span aria-hidden="true">→</span></Link></div>
+      </Card>
+      <div className="workspace-side">
+        {finance && <Card className="workspace-main-card workspace-finance-card" title={<div className="workspace-panel-heading"><ClubIcon name="wallet" width={24} height={24} /><div><span>Финансы за месяц</span><small>{DateTime.fromISO(data.date, { zone: 'Europe/Moscow' }).setLocale('ru').toFormat('LLLL yyyy')}</small></div></div>}>
+          <div className="workspace-finance-body">
+            <div className="workspace-finance-progress"><span>Собрано оплат</span><strong>{percent}%</strong></div><Progress className="monthly-payment-progress" percent={percent} showInfo={false} aria-label="Собрано оплат" />
+            <dl className="workspace-finance">{([['Начислено', finance.accrued], ['Оплачено', finance.paid], ['Задолженность', finance.debt]] as const).map(([label, value]) => <div key={label} className={label === 'Задолженность' ? 'workspace-debt-value' : undefined}><dt>{label}</dt><dd>{rub(value)}</dd></div>)}</dl>
+            <dl className="workspace-finance-secondary">{([['Основная касса', finance.mainBalance], ['Касса постоя', finance.boardingBalance], ['Признанная выручка по абонементам', finance.recognizedMembershipRevenue]] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{rub(value)}</dd></div>)}</dl>
+          </div>
+          {permissions.canRead('CASHBOX') && <div className="workspace-panel-footer"><Link to="/finance">Открыть финансы <span aria-hidden="true">→</span></Link></div>}
+        </Card>}
+        <Card className="workspace-main-card workspace-attention-card" title={<div className="workspace-panel-heading"><ClubIcon name="tasks" width={24} height={24} /><span>Требуют внимания</span></div>}>
+          <Link className="workspace-attention-row" to="/schedule"><span className="workspace-attention-icon"><ClubIcon name="attendance" width={24} height={24} /></span><span><strong>Подтвердить записи</strong><small>Ближайшие 24 часа</small></span><b>{data.kpi.awaitingConfirmation}</b></Link>
+          <Link className="workspace-attention-row" to="/leads"><span className="workspace-attention-icon"><ClubIcon name="notifications" width={24} height={24} /></span><span><strong>Новые заявки</strong><small>{data.kpi.newLeads ? 'Ожидают обработки' : 'Нет новых обращений'}</small></span><b>{data.kpi.newLeads}</b></Link>
+          {data.unconfirmed.length > 0 && <details className="workspace-attention-details"><summary>Без подтверждения в ближайшие 24 часа</summary>{data.unconfirmed.map(row => <p key={row.id}>{localTime(row.startTime)} · {row.trainer?.name ?? 'Без тренера'} · {row.bookings.filter(b => !b.clientConfirmed).map(b => b.client?.name).join(', ')}</p>)}</details>}
+        </Card>
+      </div>
     </div>
     <Card className="workspace-actions-card">
       <h3 className="workspace-actions-heading"><button type="button" id="shift-actions-toggle" className="workspace-actions-toggle" aria-expanded={actionsExpanded} aria-controls="shift-actions-list" onClick={() => setActionsExpanded(expanded => !expanded)}>
-        <span className="workspace-actions-summary"><span className="club-icon-label"><Activity size={18} strokeWidth={1.75} aria-hidden="true" />Журнал действий смены<Tag className="tabular-nums">{data.actions.length}</Tag></span>
+        <span className="workspace-actions-summary"><span className="club-icon-label"><ClubIcon name="tasks" />Журнал действий смены<Tag className="tabular-nums">{data.actions.length}</Tag></span>
           {latestAction && <span className="workspace-actions-preview">{actionNames[latestAction.action] || latestAction.action} · {localTime(latestAction.createdAt)} · {latestAction.actorName}</span>}
         </span>
         <span className="workspace-actions-indicator">{actionsExpanded ? 'Свернуть' : 'Развернуть'}<ChevronDown size={18} strokeWidth={1.75} aria-hidden="true" style={{ transform: actionsExpanded ? 'rotate(180deg)' : undefined }} /></span>
@@ -87,3 +99,4 @@ export function AdminDashboardPage() {
     {booking && <QuickBookingModal onClose={() => setBooking(false)} onSaved={() => { setBooking(false); refresh() }} />}
   </section>
 }
+

@@ -15,7 +15,7 @@ import type { TableColumnsType } from 'antd'
 import { TelegramProfileLink } from '../../components/TelegramProfileLink'
 import { VkProfileLink } from '../../components/VkProfileLink'
 import { useInvalidate, useOne, type HttpError } from '@refinedev/core'
-import { Alert, App, Button, Descriptions, Empty, List, Modal, Popover, Progress, Skeleton, Space, Tag, Typography } from 'antd'
+import { Alert, App, Avatar, Button, Descriptions, Empty, List, Modal, Popover, Progress, Skeleton, Space, Tag, Typography } from 'antd'
 import { OneTimeBadge } from '../../components/ClientSelectWithCreate'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { isUuid } from '../../uuid'
@@ -55,6 +55,8 @@ type ClientDetails = Client & {
   bookings: Array<RelationBooking & { horse: { id: string; name: string } | null }>
   payments: Array<RelationPayment & { bookingId: string | null; boardingContractId: string | null; membershipId: string | null }>
 }
+
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join('') || '—'
 
 const dateFormatter = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeZone: 'Europe/Moscow' })
 
@@ -113,9 +115,9 @@ export function ClientList() {
       title: 'Клиент',
       width: 220, fixed: 'left', align: 'left',
       sorter: true,
-      render: (_: unknown, row) => <Button className="client-name" type="link" style={{ padding: 0 }} onClick={() => setSelectedClientId(row.id)}>
+      render: (_: unknown, row) => <div className="client-identity-cell"><Avatar className="client-initials" size={32}>{initials([row.firstName, row.lastName].filter(Boolean).join(' ') || row.name || '')}</Avatar><Button className="client-name" type="link" style={{ padding: 0 }} onClick={() => setSelectedClientId(row.id)}>
         {[row.firstName, row.lastName].filter(Boolean).join(' ') || row.name || 'Без имени'}
-      </Button>,
+      </Button></div>,
     },
     { key: 'phone', dataIndex: 'phone', title: 'Телефон', width: 150, fixed: 'left', align: 'left', sorter: true, render: (value: string | null) => <span className="data-mono">{value || '—'}</span> },
     { key: 'clientType', title: 'Тип', width: 120, align: 'center', render: (_: unknown, row) => row.deletedAt ? <Tag>В архиве</Tag> : row.clientType === 'ONE_TIME' ? <OneTimeBadge /> : 'Постоянный' },
@@ -136,6 +138,7 @@ export function ClientList() {
       extraActions={row => <><ArchiveAction resource="clients" id={row.id} archived={Boolean(row.deletedAt)} /><Button size="small" onClick={() => setLedgerClient(row)}>История баланса</Button>{!row.deletedAt && row.clientType === 'ONE_TIME' && <ConvertClient client={row} />}</>} columns={visibleColumns} toolbar={<ClientColumnSettings settings={columnSettings} canManage={canManage} />} />
     <Modal title={client && !query.isLoading ? <ProfileHeader title="Карточка клиента"
       name={[client.firstName, client.lastName].filter(Boolean).join(' ') || client.name || 'Без имени'}
+      avatar={<Avatar className="client-initials" size={60}>{initials([client.firstName, client.lastName].filter(Boolean).join(' ') || client.name || '')}</Avatar>}
       badges={<>{client.isRider && <Tag className="crm-tag crm-tag--accent">Всадник</Tag>}{client.isPayer && <Tag className="crm-tag crm-tag--success">Плательщик</Tag>}{client.deletedAt && <Tag>В архиве</Tag>}</>}
       actions={<>
         <CatalogEditAction resource="clients" id={client.id}><ClientForm action="edit" /></CatalogEditAction>
@@ -155,7 +158,7 @@ export function ClientList() {
             status: new Date(active.validUntil).getTime() - now <= 7 * 86_400_000 ? 'EXPIRING' : 'ACTIVE' } : null
         })()} />}
         {!client.deletedAt && client.clientType === 'ONE_TIME' && <Space><OneTimeBadge />{canManage && <ConvertClient client={client} />}</Space>}
-        <ProfileSection title="Контакты и соцсети"><ProfileFields items={[
+        <div className="profile-section-grid"><ProfileSection title="Контакты и соцсети" icon="clients"><ProfileFields items={[
           { label: 'Телефон', value: client.phone ? <a className="data-mono" href={`tel:${client.phone}`}>{client.phone}</a> : 'Не указан' },
           { label: 'Email', value: client.email ? <a href={`mailto:${client.email}`}>{client.email}</a> : 'Не указан' },
           { label: 'Telegram', value: <TelegramProfileLink id={client.id} name={client.name || client.firstName} kind="client" telegramUserId={client.telegramUserId} telegramUsername={client.telegramUsername} readOnly={!canManage || Boolean(client.deletedAt)} /> },
@@ -166,18 +169,17 @@ export function ClientList() {
             return Number.isFinite(years) && years >= 0 ? `${years} ${new Intl.PluralRules('ru').select(years) === 'one' ? 'год' : new Intl.PluralRules('ru').select(years) === 'few' ? 'года' : 'лет'}` : '—'
           })() : 'Не указан' },
         ]} /></ProfileSection>
-        <ProfileSection title="Обучение и предпочтения"><ProfileFields items={[
+        <ProfileSection title="Обучение и предпочтения" icon="riding"><ProfileFields items={[
           { label: 'Тренер по умолчанию', value: client.preferredTrainer?.name || 'Не назначен' },
           { label: 'Лошадь по умолчанию', value: client.preferredHorse?.name || 'Не назначена' },
           { label: 'Уровень опыта', value: client.riderLevel || 'Не указан' },
         ]} /></ProfileSection>
-        <ProfileSection title="Заметки и особенности"><ProfileFields items={[
+        </div><ProfileSection title="Заметки и особенности" icon="tasks"><ProfileFields items={[
           ...(client.medicalNotes !== undefined ? [{ label: 'Медицинские противопоказания и заметки', value: client.medicalNotes || 'Не указаны' }] : []),
           { label: 'Общие комментарии', value: client.preferences || 'Нет комментариев' },
         ]} /></ProfileSection>
 
-        <div>
-          <Typography.Title level={5}>Абонементы</Typography.Title>
+        <ProfileSection title="Абонементы" icon="membership">
           <MembershipVisibility key={client.id} memberships={client.memberships}>{visible =>
             <List<ClientMembership> dataSource={visible} renderItem={membership => <List.Item>
               <div style={{ width: '100%' }}>
@@ -222,18 +224,16 @@ export function ClientList() {
                 ]} />
               </div>
             </List.Item>} />}</MembershipVisibility>
-        </div>
-        <div>
-          <Typography.Title level={5}>Постой</Typography.Title>
+        </ProfileSection>
+        <ProfileSection title="Постой" icon="stable">
           {client.boardingContracts.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Договоров постоя нет" /> :
             <List dataSource={client.boardingContracts} renderItem={contract => <List.Item>
               <Space wrap><Tag color={contract.status === 'ACTIVE' ? 'green' : 'default'}>{contract.status}</Tag>
                 <strong>{contract.horse.name}</strong><span>Денник: {contract.stall?.name || contract.stall?.number || 'не назначен'}</span>
                 <span>{money(contract.monthlyRate)} / мес.</span><span>с {dateOnly(contract.startsAt)}</span></Space>
             </List.Item>} />}
-        </div>
-        <div>
-          <Typography.Title level={5}>Последние занятия</Typography.Title>
+        </ProfileSection>
+        <ProfileSection title="Последние занятия" icon="calendar">
           {client.bookings.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Занятий нет" /> :
             <List dataSource={client.bookings} renderItem={booking => <List.Item>
               <Space wrap><span className="data-mono">{dateTime(booking.lesson.startTime)}</span>
@@ -241,16 +241,15 @@ export function ClientList() {
                 <span>{booking.horse?.name || 'Без лошади'}</span><Tag>{booking.attendanceStatus}</Tag>
                 {booking.membership && <Tag className="crm-tag crm-tag--accent">По абонементу</Tag>}</Space>
             </List.Item>} />}
-        </div>
-        <div>
-          <Typography.Title level={5}>Начисления и оплаты</Typography.Title>
+        </ProfileSection>
+        <ProfileSection title="Начисления и оплаты" icon="payments">
           {client.payments.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Начислений нет" /> :
             <List dataSource={client.payments} renderItem={payment => <List.Item>
               <Space wrap><Tag color={payment.status === 'PAID' ? 'green' : payment.status === 'PENDING' ? 'gold' : 'default'}>{payment.status}</Tag>
                 <strong>{money(payment.amount)}</strong><span>{payment.description || 'Начисление'}</span>
                 <span className="data-mono">{dateTime(payment.paidAt || payment.createdAt)}</span></Space>
             </List.Item>} />}
-        </div>
+        </ProfileSection>
       </Space>}
     </Modal>
     <Modal title={`История баланса${ledgerClient ? ` · ${[ledgerClient.firstName, ledgerClient.lastName].filter(Boolean).join(' ') || ledgerClient.name}` : ''}`}
@@ -259,3 +258,4 @@ export function ClientList() {
     </Modal>
   </>
 }
+

@@ -55,6 +55,29 @@ test('cashbox filter validates enum, empty value, numeric pagination and partiti
   }
 });
 
+test('unpaid payment filter validates status and filters server count and page', async () => {
+  assert.equal((await validate(plainToInstance(PaymentQueryDto, { status: 'UNKNOWN' }))).length, 1);
+  assert.equal(plainToInstance(PaymentQueryDto, { status: '' }).status, undefined);
+  const query = plainToInstance(PaymentQueryDto, { status: 'PENDING', cashboxType: 'MAIN', _start: '20', _end: '40', q: 'Анна' });
+  assert.equal((await validate(query)).length, 0);
+  const calls = [];
+  const service = new PaymentsService({ payment: {
+    count: async options => { calls.push(options); return 23; },
+    findMany: async options => { calls.push(options); return []; },
+  }, $transaction: work => Promise.all(work) });
+  const result = await service.findAll(query);
+  assert.equal(result.total, 23);
+  assert.equal(calls.length, 2);
+  for (const { where } of calls) {
+    assert.equal(where.status, 'PENDING');
+    assert.equal(where.archivedAt, null);
+    assert.equal(where.boardingContractId, null);
+    assert.ok(where.OR.length);
+  }
+  assert.equal(calls[1].skip, 20);
+  assert.equal(calls[1].take, 20);
+});
+
 test('stall and pony require numbers, service requires name, null name persists and service cannot receive horse', async () => {
   let current = { id: 's', type: 'STALL', number: '7', name: null, status: 'AVAILABLE', horseId: null };
   const prisma = { stall: {

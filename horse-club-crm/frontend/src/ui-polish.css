@@ -52,3 +52,428 @@ h1, h2, h3 { font-family: var(--crm-font-display); letter-spacing: -0.025em; }
   .trainer-board .board-now-indicator { animation: none; }
 }
 @media (forced-colors: active) { .board-now-indicator { background: Highlight; } .schedule-event-content { border-inline-start-color: CanvasText; } }
+
+
+/* Horse Club UI 2.0 — shared visual layer, using the existing CRM palette. */
+.club-icon--duotone { --hc-icon-ink: #42230f; --hc-icon-accent: #d6a77e; }
+html[data-theme='dark'] .club-icon--duotone,
+.crm-sidebar .club-icon--duotone,
+.mobile-navigation-drawer .club-icon--duotone { --hc-icon-ink: #f6e8d8; --hc-icon-accent: #b88c69; }
+.club-page-heading { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; vertical-align: middle; }
+.club-page-heading > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.club-page-heading__icon, .workspace-kpi-icon {
+  display: inline-grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--crm-beige) 36%, var(--crm-paper));
+}
+html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
+  background: color-mix(in srgb, var(--crm-beige) 10%, var(--crm-paper));
+}
+.crm-sidebar .sidebar-brand__mark { border-radius: 11px; }
+:is(.crm-sidebar, .mobile-navigation-drawer) .ant-menu .club-icon {
+  width: 20px; height: 20px; flex-shrink: 0; line-height: 1;
+}
+:is(.crm-sidebar, .mobile-navigation-drawer) :is(.ant-menu-item, .ant-menu-submenu-title) {
+  border-radius: 9px;
+}
+:is(.crm-sidebar, .mobile-navigation-drawer) .ant-menu :is(.ant-menu-item, .ant-menu-submenu-title):focus-visible {
+  outline: 2px solid var(--crm-beige); outline-offset: -3px;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .ant-menu-item-selected,
+.mobile-navigation-drawer .ant-menu-item-selected { box-shadow: inset 3px 0 var(--crm-beige); }
+.crm-sidebar .ant-menu-inline-collapsed > :is(.ant-menu-item, .ant-menu-submenu) .club-icon { width: 22px; height: 22px; }
+.crm-workspace > .cash-desk-header { border-bottom: 1px solid var(--crm-border); }
+.crm-main .ant-card, .crm-main .ant-table-wrapper .ant-table {
+  border-radius: 14px; border-color: var(--crm-border);
+}
+.crm-main .ant-card:not(.ant-card-hoverable):hover { box-shadow: var(--crm-shadow-card); }
+.crm-main .ant-card-head { min-height: 54px; border-color: var(--crm-hairline); }
+.crm-main .ant-card-head-title { font-weight: 650; }
+.crm-main .ant-page-header-heading-title { font-weight: 700; }
+.crm-main .ant-table-thead > tr > th { font-size: 11px; font-weight: 650; letter-spacing: .025em; }
+.crm-main .catalog-table-toolbar { padding-block: 4px; }
+.crm-main .ant-btn:not(.ant-btn-link):not(.ant-btn-text) { border-radius: 9px; }
+.profile-modal .profile-section { border-radius: 12px; padding: 18px; }
+.entry-drawer .ant-drawer-header, .entry-drawer .ant-drawer-footer { border-color: var(--crm-border); }
+.entry-drawer .ant-drawer-title { font-weight: 650; }
+.entry-drawer .ant-form-item-label > label { font-weight: 550; }
+.admin-workspace .workspace-toolbar.shift-welcome {
+  background: var(--crm-alabaster); color: var(--crm-ink); padding: 12px 0; border-radius: 0; box-shadow: none;
+}
+.admin-workspace .shift-welcome h2.ant-typography { color: var(--crm-ink); font-size: clamp(24px, 2.3vw, 32px); }
+.admin-workspace .shift-welcome .ant-typography,
+.admin-workspace .shift-welcome .shift-conditions { color: var(--crm-text-secondary); }
+.admin-workspace .shift-welcome .ant-btn { background: var(--crm-paper); color: var(--crm-ink); border-color: var(--crm-border); }
+.admin-workspace .shift-welcome .ant-btn:not(:disabled):hover { background: var(--crm-paper); color: var(--crm-text-accent); border-color: var(--crm-text-accent); }
+.admin-workspace .shift-welcome .ant-btn:focus-visible { outline-color: var(--crm-text-accent); }
+.admin-workspace .workspace-kpi-link { border-radius: 14px; }
+.admin-workspace .workspace-kpi-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.admin-workspace .workspace-kpi-label > span:first-child { overflow-wrap: anywhere; }
+.admin-workspace .workspace-kpi-link .ant-statistic-title { min-height: 52px; }
+.admin-workspace .workspace-kpi-hint { justify-content: space-between; gap: 8px; color: var(--crm-text-accent); }
+.admin-workspace .workspace-lesson__details { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.admin-workspace .workspace-lesson__details > div { color: var(--crm-text-secondary); font-size: 12px; }
+.admin-workspace .workspace-lesson time { min-width: 88px; }
+.admin-workspace .workspace-finance > div + div { border-top: 1px solid var(--crm-hairline); }
+@media (max-width: 575px) {
+  .club-page-heading { gap: 8px; }
+  .club-page-heading__icon { width: 36px; height: 36px; flex-basis: 36px; }
+  .workspace-kpi-icon { width: 32px; height: 32px; flex-basis: 32px; }
+  .workspace-kpi-icon > svg { width: 22px; height: 22px; }
+  .admin-workspace .workspace-kpi-label { align-items: flex-start; font-size: 12px; }
+  .admin-workspace .workspace-kpi-link .ant-statistic-title { min-height: 72px; }
+  .admin-workspace .workspace-kpi-hint { gap: 4px; }
+}
+@media (forced-colors: active) {
+  .club-icon--duotone { --hc-icon-ink: CanvasText; --hc-icon-accent: GrayText; }
+}
+.admin-workspace .workspace-kpi-hint::after { content: '→'; flex: none; }
+
+/* Schedule 2.0: existing calendar / resource views and booking workflow. */
+.schedule-page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.schedule-page-heading h2.ant-typography { margin: 0 0 4px; font-weight: 700; }
+.schedule-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; }
+.schedule-filters .ant-btn { width: 100%; }
+.schedule-filters .horse-workload-date { min-width: 0; }
+.schedule-filters .horse-workload-date .ant-input { width: auto; min-width: 0; flex: 1; }
+.schedule-status-legend .crm-tag { background: transparent; color: var(--crm-text-secondary); margin-inline-end: 0; padding-inline: 3px; }
+.schedule-status-legend .crm-tag::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-inline-end: 6px; background: var(--crm-saddle); }
+.schedule-status-legend .crm-tag--success::before { background: var(--crm-success); }
+.schedule-status-legend .crm-tag--warning::before { background: var(--crm-warning); }
+.schedule-status-legend .crm-tag--danger::before { background: var(--crm-danger); }
+.schedule-calendar { --fc-border-color: var(--crm-border); --fc-page-bg-color: var(--crm-paper); --fc-neutral-bg-color: var(--crm-alabaster); --fc-today-bg-color: color-mix(in srgb, var(--crm-saddle) 8%, var(--crm-paper)); }
+.schedule-calendar .fc-toolbar-title { font-weight: 650; font-size: clamp(16px, 2vw, 23px); }
+.schedule-calendar .fc .fc-button-primary { background: var(--crm-paper); border-color: var(--crm-border); color: var(--crm-ink); border-radius: 7px; }
+.schedule-calendar .fc .fc-button-primary:not(:disabled):is(:hover, .fc-button-active) { background: var(--crm-alabaster); border-color: var(--crm-text-secondary); color: var(--crm-ink); }
+.schedule-calendar .fc .fc-col-header-cell { background: var(--crm-alabaster); padding-block: 8px; font-size: 13px; }
+.schedule-calendar .fc .fc-col-header-cell-cushion { color: var(--crm-ink); }
+.schedule-calendar .fc-timegrid-slot-label { font-size: 12px; }
+.schedule-calendar .fc-event { border-radius: 5px; }
+.schedule-calendar .schedule-event-content { font-size: 12px; padding: 5px 6px; border-inline-start-width: 3px; }
+.schedule-calendar .resource-booking { background: color-mix(in srgb, var(--crm-saddle) 18%, var(--crm-paper)); color: var(--crm-ink); }
+.schedule-calendar .resource-booking--completed { background: color-mix(in srgb, var(--crm-success) 18%, var(--crm-paper)); }
+.schedule-calendar .resource-booking--cancelled { background: color-mix(in srgb, var(--crm-warning) 18%, var(--crm-paper)); }
+.schedule-detail-summary { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 14px; border-radius: 10px; background: var(--crm-alabaster); }
+.schedule-detail-summary > strong { font-size: 24px; font-weight: 700; line-height: 1.25; }
+.schedule-detail-modal .ant-descriptions { border: 1px solid var(--crm-border); padding: 12px; border-radius: 10px; }
+.booking-section-title { margin: 20px 0 10px; padding-top: 12px; border-top: 1px solid currentColor; border-top-color: color-mix(in srgb, currentColor 18%, transparent); font-size: 14px; font-weight: 650; }
+@media (min-width: 1440px) { .schedule-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .85fr); } .schedule-filters .horse-workload-date { grid-column: span 2; } }
+@media (max-width: 767px) {
+  .schedule-page-heading > .ant-btn { width: 100%; }
+  .schedule-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .schedule-filters > :is(.ant-select, .horse-workload-date) { grid-column: 1 / -1; }
+}
+
+/* Clients and horses: genuine catalog records, photo/initial identity and compact profiles. */
+.catalog-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap: 14px; align-items: stretch; }
+.catalog-card-grid > div { min-width: 0; }
+.catalog-card-grid .horse-catalog-card { height: 100%; }
+.horse-catalog-card .ant-card-body { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 14px; }
+.horse-catalog-card__identity { display: flex; align-items: flex-start; gap: 13px; min-width: 0; }
+.horse-catalog-card__photo, .horse-profile-photo { flex-shrink: 0; border-radius: 12px; background: var(--crm-alabaster); color: var(--crm-text-accent); }
+.horse-catalog-card__meta { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+.horse-catalog-card__meta > .ant-btn { color: var(--crm-ink); font-size: 19px; font-weight: 700; white-space: normal; max-width: 100%; }
+.horse-catalog-card__meta > .ant-btn:hover { color: var(--crm-text-accent); }
+.horse-catalog-card__meta .ant-tag { max-width: 100%; white-space: normal; }
+.horse-catalog-card__facts { display: grid; gap: 7px; margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--crm-hairline); font-size: 13px; }
+.horse-catalog-card__facts > div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.horse-catalog-card__facts dt { color: var(--crm-text-secondary); }
+.horse-catalog-card__facts dd { margin: 0; font-weight: 600; text-align: end; }
+.horse-catalog-card__actions { display: flex; justify-content: flex-end; }
+.catalog-cards-pagination { margin-top: 18px; justify-content: flex-end; flex-wrap: wrap; }
+.client-identity-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.client-initials { flex-shrink: 0; color: var(--crm-text-accent); background: color-mix(in srgb, var(--crm-saddle) 13%, var(--crm-paper)); font-weight: 650; }
+.client-identity-cell .client-name { min-width: 0; }
+.profile-header__identity { display: flex; align-items: center; gap: 14px; }
+.profile-header__text { min-width: 0; }
+.profile-header__avatar { flex: 0 0 auto; }
+.profile-section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.profile-section h3 { display: flex; align-items: center; gap: 8px; }
+.profile-modal .profile-section { background: var(--crm-paper); }
+@media (max-width: 767px) {
+  .profile-section-grid { grid-template-columns: minmax(0, 1fr); }
+  .horse-catalog-card__photo { width: 84px !important; height: 84px !important; }
+  .profile-header__avatar .ant-avatar { max-width: 68px; max-height: 68px; }
+}
+
+/* More of the working day visible at once; mobile retains larger tap targets. */
+.schedule-calendar .fc-timegrid-slot { height: 30px; }
+.schedule-calendar .schedule-event-content { padding-block: 3px; line-height: 1.15; }
+.schedule-page .ant-select-selection-placeholder { color: var(--crm-text-secondary); }
+@media (max-width: 767px) { .schedule-calendar .fc-timegrid-slot { height: 44px; } }
+
+/* Membership and payment views share the approved Duotone financial identity. */
+.membership-list-toolbar .ant-form-item:first-child { flex-basis: 260px; }
+.membership-list-info { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.membership-list-info [role="status"] { display: inline-flex; gap: 6px; align-items: center; }
+.membership-remaining { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 145px; line-height: 1.3; }
+.membership-remaining strong { font-weight: 650; font-variant-numeric: tabular-nums; }
+.membership-remaining .ant-progress { margin: 0; line-height: 1; }
+.membership-remaining--large { max-width: 100%; }
+.membership-remaining--large strong { font-size: 26px; }
+.finance-amount { font-weight: 650; font-variant-numeric: tabular-nums; }
+.finance-profile-icon { color: var(--crm-text-accent); background: var(--crm-alabaster); }
+.finance-detail-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.finance-detail-summary--payment { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.finance-detail-summary > div { display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--crm-border); border-radius: 12px; background: var(--crm-alabaster); overflow-wrap: anywhere; }
+.finance-detail-summary > div > span { color: var(--crm-text-secondary); font-size: 13px; }
+.finance-detail-value { font-size: clamp(20px, 2.4vw, 26px); line-height: 1.25; font-variant-numeric: tabular-nums; }
+.payment-journal-toolbar { display: flex; justify-content: flex-end; flex-wrap: wrap; }
+.payment-journal-tabs .ant-tabs-nav { margin-block: 0 12px; }
+.payment-journal-table .ant-space { flex-wrap: wrap; }
+.cash-metric-label { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; min-width: 0; }
+.cash-metric-label > span { min-width: 0; overflow-wrap: anywhere; }
+.cash-metric-card .ant-statistic-content { font-weight: 650; font-variant-numeric: tabular-nums; }
+.cash-desk-modal .cash-desk-change { border-radius: 10px; border-color: color-mix(in srgb, currentColor 20%, transparent); }
+@media (max-width: 767px) {
+  .finance-detail-summary, .finance-detail-summary--payment { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .finance-detail-summary > div { padding: 12px; }
+}
+
+/* Outstanding accruals and attendance journal: real server-filtered counts. */
+.debt-list-summary, .lesson-history-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 430px; margin-bottom: 16px; padding: 14px 18px; border: 1px solid var(--crm-border); border-radius: 12px; background: var(--crm-alabaster); }
+.debt-list-summary strong, .lesson-history-summary strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.lesson-history-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 16px; }
+.lesson-history-filters .ant-form-item { margin-bottom: 0; min-width: 0; }
+.lesson-history-filter-actions .ant-space { flex-wrap: wrap; }
+.attendance-journal-participants, .attendance-confirmation__participants { display: grid; gap: 8px; }
+.attendance-journal-participants > div, .attendance-confirmation__participants > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.attendance-confirmation { display: grid; gap: 14px; }
+.attendance-confirmation__participants { margin-top: 12px; }
+.attendance-confirmation .ant-typography:last-child { margin-bottom: 0; }
+
+/* Trainer catalog and read-only working-day profile. */
+.trainer-catalog-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; padding: 14px; border: 1px solid var(--crm-border); background: var(--crm-alabaster); border-radius: 12px; }
+.trainer-catalog-summary > strong { font-size: 24px; }
+.trainer-catalog-summary > .ant-typography { margin-inline-start: auto; }
+.trainer-catalog-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+.trainer-catalog-card { min-width: 0; height: 100%; }
+.trainer-catalog-card .ant-card-body { display: grid; gap: 15px; padding: 16px; }
+.trainer-avatar { flex-shrink: 0; background: var(--crm-alabaster); color: var(--crm-text-accent); font-weight: 700; }
+.trainer-card-identity { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.trainer-card-identity > div { flex: 1; min-width: 140px; display: grid; gap: 5px; }
+.trainer-name.ant-btn { display: block; text-align: left; height: auto; padding: 0; font-size: 19px; font-weight: 700; white-space: normal; color: var(--crm-ink); }
+.trainer-card-identity > .ant-tag { margin: 0; }
+.trainer-card-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-block: 12px; border-block: 1px solid var(--crm-hairline); }
+.trainer-card-facts > div, .trainer-card-foot > div { display: grid; align-content: start; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.trainer-card-facts > div > span { color: var(--crm-text-secondary); }
+.trainer-card-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.trainer-card-foot .ant-btn { padding: 0; }
+.trainer-profile-stack { display: grid; gap: 12px; }
+.trainer-profile-drawer, .trainer-profile-drawer .ant-drawer-content { background: var(--crm-paper); color: var(--crm-ink); }
+.trainer-profile-drawer .ant-drawer-title, .trainer-profile-drawer .ant-drawer-close { color: var(--crm-ink); }
+.trainer-day-metrics { display: flex; flex-wrap: wrap; gap: 18px; padding: 8px 0 16px; }
+.trainer-day-metrics strong { font-size: 25px; }
+.trainer-lessons, .trainer-week { display: grid; gap: 8px; }
+.trainer-lessons > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--crm-border); padding: 12px; border-radius: 10px; }
+.trainer-lessons > div > div { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.trainer-lessons small { color: var(--crm-text-secondary); }
+.trainer-week > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; border-bottom: 1px solid var(--crm-hairline); }
+.trainer-week-today { background: var(--crm-alabaster); border-radius: 8px; }
+@media (max-width: 767px) { .trainer-lessons > div { grid-template-columns: minmax(0, 1fr); } .trainer-catalog-summary > .ant-typography { margin-inline-start: 0; } }
+
+/* Responsive audit: keep the actual records visible without sacrificing any fields. */
+.mobile-filter-panel { min-width: 0; width: 100%; }
+.mobile-filter-panel__toggle.ant-btn { display: none; }
+html[data-theme="dark"] .ant-btn-default:not(:disabled):is(:hover, :focus-visible) { color: var(--crm-text-accent); }
+html[data-theme="dark"] .ant-btn-dangerous:not(.ant-btn-primary):not(:disabled) { color: #e4a5a2; border-color: #a96763; }
+html[data-theme="dark"] .ant-btn-link:not(:disabled), html[data-theme="dark"] .crm-card-link:hover { color: var(--crm-text-accent); }
+/* Use the active theme in business drawers; the navigation drawer stays dark. */
+.entry-drawer, .trainer-profile-drawer { background: var(--crm-paper); color: var(--crm-ink); }
+@media (max-width: 767px) {
+  .mobile-filter-panel__toggle.ant-btn { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
+  .mobile-filter-panel__toggle > span:nth-child(2) { flex: 1; text-align: start; }
+  .mobile-filter-panel[data-expanded="false"] > .mobile-filter-panel__body { display: none; }
+  .mobile-filter-panel[data-expanded="true"] > .mobile-filter-panel__body { margin-top: 10px; }
+  .mobile-filter-panel[data-expanded="true"] .mobile-filter-panel__chevron { transform: rotate(180deg); }
+  .staff-toolbar .mobile-filter-panel__body .ant-space { gap: 6px !important; }
+  .staff-toolbar .mobile-filter-panel__body .ant-select { width: 100%; }
+  .schedule-page-heading h2.ant-typography { font-size: 24px; }
+  .schedule-filters .ant-btn { height: auto; min-height: 40px; white-space: normal; }
+}
+
+/* Dashboard 2.1: scoped visual acceptance against the approved screen. */
+.admin-workspace-v21.admin-workspace.gap-6 { gap: 16px; }
+.admin-workspace-v21 .workspace-kpis { gap: 12px; }
+.admin-workspace-v21 .workspace-toolbar.shift-welcome { padding: 0 0 2px; min-height: 52px; overflow: visible; gap: 12px; }
+.admin-workspace-v21 .workspace-toolbar.shift-welcome h2 { margin: 0; }
+.admin-workspace-v21 .workspace-welcome-meta { display: flex; align-items: flex-end; flex-direction: column; gap: 6px; }
+.admin-workspace-v21 .shift-conditions { justify-content: flex-end; }
+.admin-workspace-v21 .workspace-welcome-meta .ant-btn { min-height: 32px; height: auto; font-size: 12px; }
+.admin-workspace-v21 .workspace-kpi-link .ant-card, .admin-workspace-v21 .workspace-main-card, .admin-workspace-v21 .workspace-actions-card { border: 1px solid var(--crm-border); border-radius: 14px; box-shadow: none; background: var(--crm-paper); }
+.admin-workspace-v21 .workspace-kpi-link:hover .ant-card { border-color: var(--crm-text-accent); }
+.admin-workspace-v21 .workspace-kpi-link .ant-card-body { padding: 12px 14px; }
+.admin-workspace-v21 .workspace-kpi-label { align-items: flex-start; line-height: 1.3; }
+.admin-workspace-v21 .workspace-kpi-icon { width: 32px; height: 32px; flex-basis: 32px; }
+.admin-workspace-v21 .workspace-kpi-icon > svg { width: 22px; height: 22px; }
+.admin-workspace-v21 .workspace-kpi-link .ant-statistic-title { min-height: 34px; margin-bottom: 3px; color: var(--crm-text-secondary); }
+.admin-workspace-v21 .workspace-kpi-link .ant-statistic-content { font-size: 34px; line-height: 1.12; }
+.admin-workspace-v21 .workspace-kpi-hint { min-height: 24px; padding-top: 3px; line-height: 16px; }
+.admin-workspace-v21 .admin-workspace-columns { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 16px; }
+.admin-workspace-v21 .admin-workspace-columns-single { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
+.admin-workspace-v21 .workspace-side { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.admin-workspace-v21 .workspace-main-card > .ant-card-head { min-height: 64px; padding: 12px 16px; border-bottom-color: var(--crm-border); }
+.admin-workspace-v21 .workspace-main-card > .ant-card-head .ant-card-head-wrapper { gap: 10px; }
+.admin-workspace-v21 .workspace-main-card > .ant-card-head .ant-card-head-title { white-space: normal; overflow: visible; }
+html[data-theme="dark"] .admin-workspace-v21 .workspace-create-booking.ant-btn-primary {
+  background: var(--crm-beige); border-color: var(--crm-beige); color: var(--crm-chocolate);
+}
+html[data-theme="dark"] .admin-workspace-v21 .workspace-create-booking.ant-btn-primary:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--crm-ink); border-color: var(--crm-ink); color: var(--crm-chocolate);
+}
+html[data-theme="dark"] .admin-workspace-v21 .workspace-create-booking.ant-btn-primary:not(:disabled):active {
+  background: color-mix(in srgb, var(--crm-beige) 85%, var(--crm-saddle)); color: var(--crm-chocolate);
+}
+.admin-workspace-v21 .workspace-main-card > .ant-card-body { padding: 0; min-width: 0; }
+.admin-workspace-v21 .workspace-panel-heading { display: flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.25; font-weight: 650; }
+.admin-workspace-v21 .workspace-panel-heading > svg { flex: 0 0 24px; }
+.admin-workspace-v21 .workspace-panel-heading small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; color: var(--crm-text-secondary); }
+.admin-workspace-v21 .workspace-schedule-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 12px 16px; }
+.admin-workspace-v21 .workspace-schedule-filters { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.admin-workspace-v21 .workspace-schedule-filters .ant-select { width: 152px; min-width: 0; max-width: 100%; }
+.admin-workspace-v21 .workspace-lesson-head, .admin-workspace-v21 .workspace-lesson { display: grid; grid-template-columns: minmax(88px, .75fr) minmax(0, 1.7fr) minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 10px; padding: 12px 16px; }
+.admin-workspace-v21 .workspace-lesson-head { background: var(--crm-alabaster); color: var(--crm-text-secondary); font-size: 12px; font-weight: 600; }
+.admin-workspace-v21 .workspace-lesson { margin: 0; border: 0; border-bottom: 1px solid var(--crm-hairline); border-radius: 0; font-size: 13px; overflow-wrap: anywhere; }
+.admin-workspace-v21 .workspace-lesson time { min-width: 0; font-size: 13px; white-space: nowrap; }
+.admin-workspace-v21 .workspace-lesson time small { display: block; font-size: 11px; color: var(--crm-text-secondary); font-weight: 400; }
+.admin-workspace-v21 .workspace-lesson__details strong { display: block; font-weight: 600; }
+.admin-workspace-v21 .workspace-lesson-horse { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.admin-workspace-v21 .workspace-lesson-horse svg { flex: 0 0 17px; width: 17px; height: 17px; }
+.admin-workspace-v21 .workspace-lesson-status { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.admin-workspace-v21 .workspace-lesson-status .ant-tag { white-space: normal; max-width: 100%; margin: 0; line-height: 1.4; padding-block: 3px; }
+.admin-workspace-v21 .workspace-panel-footer { display: flex; justify-content: flex-end; border-top: 1px solid var(--crm-border); padding: 12px 16px; font-size: 13px; font-weight: 600; }
+.admin-workspace-v21 .workspace-panel-footer a { color: var(--crm-text-accent); }
+.admin-workspace-v21 .workspace-finance-body { padding: 12px 16px 14px; }
+.admin-workspace-v21 .workspace-finance-progress { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--crm-text-secondary); }
+.admin-workspace-v21 .workspace-finance-progress strong { font-size: 30px; line-height: 1; color: var(--crm-ink); font-variant-numeric: tabular-nums; }
+.admin-workspace-v21 :is(.workspace-finance, .workspace-finance-secondary) { margin: 8px 0 0; }
+.admin-workspace-v21 :is(.workspace-finance, .workspace-finance-secondary) > div { display: flex; justify-content: space-between; flex-wrap: wrap; padding: 7px 0; gap: 6px; }
+.admin-workspace-v21 .workspace-finance-secondary dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.admin-workspace-v21 :is(.workspace-finance, .workspace-finance-secondary) dt { color: var(--crm-text-secondary); }
+.admin-workspace-v21 .workspace-debt-value dd { color: var(--crm-danger); }
+html[data-theme="dark"] .admin-workspace-v21 .workspace-debt-value dd { color: color-mix(in srgb, var(--crm-danger) 45%, var(--crm-ink)); }
+.admin-workspace-v21 .workspace-lesson-status .ant-tag-warning { --workspace-status-color: var(--crm-warning); }
+.admin-workspace-v21 .workspace-lesson-status .ant-tag-error { --workspace-status-color: var(--crm-danger); }
+.admin-workspace-v21 .workspace-lesson-status .ant-tag-success { --workspace-status-color: var(--crm-success); }
+.admin-workspace-v21 .workspace-lesson-status :is(.ant-tag-warning, .ant-tag-error, .ant-tag-success) {
+  color: var(--workspace-status-color);
+  background: color-mix(in srgb, var(--workspace-status-color) 7%, var(--crm-paper));
+  border-color: color-mix(in srgb, var(--workspace-status-color) 25%, var(--crm-paper));
+}
+html[data-theme="dark"] .admin-workspace-v21 .workspace-lesson-status :is(.ant-tag-warning, .ant-tag-error, .ant-tag-success) {
+  color: color-mix(in srgb, var(--workspace-status-color) 45%, var(--crm-ink));
+  background: color-mix(in srgb, var(--workspace-status-color) 18%, var(--crm-paper));
+  border-color: color-mix(in srgb, var(--workspace-status-color) 55%, var(--crm-paper));
+}
+.admin-workspace-v21 .workspace-finance-secondary { border-top: 1px solid var(--crm-border); font-size: 12px; padding-top: 4px; }
+.admin-workspace-v21 .workspace-attention-row { display: grid; grid-template-columns: 36px minmax(0,1fr) auto; gap: 10px; padding: 12px 16px; align-items: center; color: var(--crm-ink); }
+.admin-workspace-v21 .workspace-attention-row + .workspace-attention-row { border-top: 1px solid var(--crm-hairline); }
+.admin-workspace-v21 .workspace-attention-row:hover { background: var(--crm-alabaster); }
+.admin-workspace-v21 .workspace-attention-icon { display: grid; place-items: center; width: 36px; height: 36px; background: var(--crm-alabaster); border-radius: 10px; }
+.admin-workspace-v21 .workspace-attention-row strong, .admin-workspace-v21 .workspace-attention-row small { display: block; }
+.admin-workspace-v21 .workspace-attention-row small { color: var(--crm-text-secondary); font-size: 12px; margin-top: 3px; }
+.admin-workspace-v21 .workspace-attention-row b { font-size: 22px; color: var(--crm-text-accent); font-variant-numeric: tabular-nums; }
+.admin-workspace-v21 .workspace-attention-details { padding: 10px 16px; border-top: 1px solid var(--crm-border); font-size: 12px; color: var(--crm-text-secondary); overflow-wrap: anywhere; }
+.admin-workspace-v21 .workspace-attention-details summary { cursor: pointer; color: var(--crm-text-accent); }
+.admin-workspace-v21 .workspace-attention-details p { margin: 8px 0 0; }
+.admin-workspace-v21 .workspace-actions-card > .ant-card-body { padding: 0; }
+.admin-workspace-v21 .workspace-actions-toggle { min-height: 60px; padding: 6px 16px; border-radius: 14px; line-height: 1.35; }
+.admin-workspace-v21 .workspace-actions-summary { min-width: 0; }
+.admin-workspace-v21 .workspace-actions-preview { color: var(--crm-text-secondary); }
+.admin-workspace-v21 #pending-leads .ant-list-empty-text { color: var(--crm-text-secondary); }
+@media (min-width: 768px) {
+  .admin-workspace-v21 .workspace-lesson-head, .admin-workspace-v21 .workspace-lesson {
+    grid-template-columns: minmax(88px, .75fr) minmax(0, 1.7fr) minmax(0, .9fr) minmax(184px, 1.1fr);
+  }
+  .admin-workspace-v21 .workspace-lesson { min-height: 62px; padding-block: 8px; }
+  .admin-workspace-v21 .workspace-lesson-status { gap: 3px; }
+  .admin-workspace-v21 .workspace-lesson-status .ant-tag { padding-block: 1px; }
+}
+@media (max-width: 1100px) {
+  .admin-workspace-v21 .admin-workspace-columns, .admin-workspace-v21 .admin-workspace-columns-single { grid-template-columns: minmax(0,1fr); gap: 24px; }
+}
+@media (max-width: 575px) {
+  .admin-workspace-v21 .workspace-toolbar.shift-welcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 6px; min-height: 0; padding: 0; }
+  .admin-workspace-v21 .shift-welcome h2.ant-typography { font-size: clamp(20px, 5.6vw, 24px); }
+  .admin-workspace-v21 .workspace-welcome-meta { display: contents; }
+  .admin-workspace-v21 .workspace-welcome-meta .ant-btn { grid-row: 1; grid-column: 2; padding-inline: 8px; font-size: 11px; }
+  .admin-workspace-v21 .shift-conditions { grid-column: 1 / -1; justify-content: flex-start; gap: 3px 6px; font-size: 12px; line-height: 1.4; }
+  .admin-workspace-v21 .shift-weather { gap: 4px; white-space: normal; }
+  .admin-workspace-v21 .shift-weather svg { width: 16px; height: 16px; }
+  .admin-workspace-v21 .workspace-kpis { gap: 8px; }
+  .admin-workspace-v21 .workspace-kpi-link .ant-card-body { padding: 10px; }
+  .admin-workspace-v21 .workspace-kpi-label { gap: 5px; }
+  .admin-workspace-v21 .workspace-kpi-icon { width: 28px; height: 28px; flex-basis: 28px; }
+  .admin-workspace-v21 .workspace-kpi-icon > svg { width: 20px; height: 20px; }
+  .admin-workspace-v21 .workspace-kpi-link .ant-statistic-title { min-height: 36px; }
+  .admin-workspace-v21 .workspace-kpi-link .ant-statistic-content { font-size: 30px; }
+  .admin-workspace-v21 .workspace-kpi-hint { min-height: 35px; }
+  .admin-workspace-v21 .workspace-main-card > .ant-card-head .ant-card-head-wrapper { flex-wrap: wrap; }
+  .admin-workspace-v21 .workspace-main-card > .ant-card-head .ant-card-extra { margin-inline-start: 0; }
+  .admin-workspace-v21 .workspace-schedule-filters { width: 100%; }
+  .admin-workspace-v21 .workspace-schedule-filters .ant-select { flex: 1 1 120px; }
+  .admin-workspace-v21 .workspace-lesson-head { display: none; }
+  .admin-workspace-v21 .workspace-lesson { grid-template-columns: minmax(0, 1fr) minmax(0,1.3fr); gap: 6px 8px; padding: 9px 16px; }
+  .admin-workspace-v21 .workspace-lesson-status { align-items: flex-start; }
+}
+@media (max-width: 375px) {
+  .admin-workspace-v21 .workspace-schedule-filters .ant-select { flex-basis: 152px; }
+}
+@media (max-width: 340px) {
+  .admin-workspace-v21 .workspace-kpi-label--confirmation { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 5px; }
+  .admin-workspace-v21 .workspace-kpi-label--confirmation > span:first-child { display: contents; }
+  .admin-workspace-v21 .workspace-kpi-label--confirmation .workspace-kpi-icon { grid-column: 2; grid-row: 1; }
+  .admin-workspace-v21 .workspace-kpi-confirmation-word { grid-column: 1 / -1; grid-row: 2; white-space: nowrap; }
+}
+
+/* On the mobile dashboard only, the navigation row stays above the scrollable workspace. */
+.crm-app-layout--mobile-dashboard { flex-direction: column; }
+.crm-app-layout--mobile-dashboard > .crm-workspace { width: 100%; }
+.mobile-dashboard-topbar {
+  display: flex; flex: none; align-items: center; gap: 8px;
+  padding: max(6px, env(safe-area-inset-top, 0px)) 12px 6px;
+  background: var(--crm-alabaster); border-bottom: 1px solid var(--crm-border);
+}
+.mobile-dashboard-topbar .sidebar-brand { margin-inline-end: auto; gap: 6px; color: var(--crm-ink); }
+.mobile-dashboard-topbar .sidebar-brand__mark { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; background: var(--crm-paper); border-color: var(--crm-border); }
+.mobile-dashboard-topbar .sidebar-brand__mark svg { width: 26px; height: 26px; }
+.mobile-dashboard-topbar .sidebar-brand__text { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: visible; }
+.mobile-dashboard-topbar .ant-btn { flex: none; height: 40px; }
+.mobile-dashboard-topbar .mobile-menu-button.ant-btn { position: static; height: 40px; padding-inline: 10px; font-size: 13px; box-shadow: none; }
+.cash-desk-header--mobile-dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0; margin-bottom: 12px; min-height: 0; }
+.cash-desk-header--mobile-dashboard:empty { display: none; }
+.cash-desk-header--mobile-dashboard > .ant-btn { width: 100%; min-height: 40px; }
+.cashbox-header-widget--compact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.cashbox-header-tile { position: relative; min-width: 0; display: flex; background: var(--crm-paper); border: 1px solid var(--crm-border); border-radius: 10px; }
+.cashbox-header-widget--compact .cashbox-header-link {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr); align-content: start; gap: 3px 5px;
+  width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; box-shadow: none; font-size: 11px; line-height: 1.3; white-space: normal;
+}
+.cashbox-header-widget--compact .cashbox-header-link:hover { transform: none; box-shadow: none; }
+.cashbox-header-widget--compact .cashbox-header-link > .club-icon { display: block; width: 18px; height: 18px; }
+.cashbox-header-widget--compact .cashbox-header-link > strong { grid-column: 1 / -1; font-size: 16px; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+.cashbox-header-widget--compact .cashbox-header-link > span:nth-of-type(2) { grid-column: 1 / -1; min-height: 24px; align-content: center; color: var(--crm-text-secondary); }
+.cashbox-header-tile--channels .cashbox-header-link > span:nth-of-type(2) { padding-inline-end: 65px; overflow-wrap: anywhere; }
+.cashbox-header-channels.ant-btn { position: absolute; bottom: 7px; inset-inline-end: 5px; height: 24px; padding: 0 3px; font-size: 11px; }
+
+/* Expanded navigation: preserve complete labels at all supported widths. */
+:is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .sidebar-brand__text {
+  white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2;
+}
+.sidebar-title-row > .ant-btn { flex: 0 0 auto; }
+:is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .ant-menu-inline :is(.ant-menu-item, .ant-menu-submenu-title) {
+  height: auto; min-height: 44px; line-height: 1.35; padding-block: 8px; padding-inline-end: 14px;
+}
+:is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .ant-menu-inline:not(.ant-menu-sub) > .ant-menu-item,
+:is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .ant-menu-inline:not(.ant-menu-sub) > .ant-menu-submenu > .ant-menu-submenu-title {
+  padding-inline-start: 16px !important;
+}
+:is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .ant-menu-inline .ant-menu-submenu-title {
+  padding-inline-end: 32px;
+}
+:is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .ant-menu-sub.ant-menu-inline :is(.ant-menu-item, .ant-menu-submenu-title) {
+  padding-inline-start: 30px !important;
+}
+:is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .ant-menu-inline .ant-menu-title-content {
+  min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.35;
+}

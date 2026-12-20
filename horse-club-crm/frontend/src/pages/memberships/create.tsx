@@ -102,6 +102,7 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
       {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
       <Form<Values> form={form} noValidate layout="vertical" disabled={busy || uncertain || !allowed} onFinish={submit}
         scrollToFirstError initialValues={{ clientId: initialClientId || params.get('clientId') || undefined, serviceId: initialServiceId, totalLessons: 4, totalPrice: 0, validUntil: dayjs().add(30, 'day') }} onValuesChange={recalculate}>
+        <h3 className="booking-section-title">Клиент и услуга</h3>
         <Form.Item name="clientId" label="Клиент" rules={[{ required: true, message: 'Выберите клиента' }, { validator: (_, value) => !value || isUuid(value) ? Promise.resolve() : Promise.reject(new Error('Выберите клиента из списка')) }]}>
           <ClientSelectWithCreate disabled={Boolean(initialClientId)} placeholder="Выберите клиента" />
         </Form.Item>
@@ -110,6 +111,7 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
             notFoundContent={services.query.isLoading ? 'Загрузка…' : 'Нет услуг для продажи абонемента'} options={rows.map(row => ({ value: row.id, label: `${row.title || row.name} · ${money(row.price)}` }))} />
         </Form.Item>
         {services.query.isError && <Alert type="error" showIcon message="Не удалось загрузить услуги" action={<Button onClick={() => void services.query.refetch()}>Повторить</Button>} />}
+        <h3 className="booking-section-title">Тариф и занятия</h3>
         <Form.Item name="pricingPlanId" label="Тариф" extra="Необязательно: заполняет количество занятий и срок действия. Цена рассчитывается по услуге."
           rules={[{ validator: (_, value) => !value || isUuid(value) ? Promise.resolve() : Promise.reject(new Error('Выберите тариф из списка')) }]}>
           <Select allowClear showSearch optionFilterProp="label" loading={plans.query.isLoading} options={plans.result.data.map(plan => ({ value: plan.id, label: plan.name }))} placeholder="Индивидуальный абонемент" />
@@ -122,6 +124,7 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
           </Form.Item>
         </Form.Item>
         <Alert type="info" showIcon style={{ marginBottom: 16 }} message={`Стоимость за занятие: ${money(selected?.price ?? 0)} × Количество: ${count} = Рекомендуемая цена: ${money(recommended)}`} />
+        <h3 className="booking-section-title">Оплата и срок действия</h3>
         <Form.Item name="totalPrice" label="Итоговая стоимость к оплате (₽)" extra="Можно изменить для персональной скидки."
           rules={[{ required: true, type: 'number', min: 0, max: 9999999999.99, message: 'Укажите сумму от 0 до 9 999 999 999,99 ₽' }]}>
           <InputNumber aria-label="Итоговая стоимость к оплате (₽)" min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} />

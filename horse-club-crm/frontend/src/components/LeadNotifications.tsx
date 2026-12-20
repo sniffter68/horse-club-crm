@@ -1,5 +1,5 @@
 import { isAdministrativeRole } from '../administrativeRole'
-import { BellOutlined } from '@ant-design/icons'
+import { ClubIcon } from './ClubIcon'
 import { usePermissions } from '@refinedev/core'
 import { Button, Popover, Space, Switch, Typography } from 'antd'
 import type { Role } from '../authStorage'
@@ -22,7 +22,7 @@ function LeadNotificationControls() {
       {alerts.audioBlocked && <Button size="small" onClick={alerts.playSound}>Разрешить звук</Button>}
       <Typography.Text type="secondary">Оставьте CRM открытой — можно работать в другой вкладке.</Typography.Text>
     </Space>}>
-      <Button icon={<BellOutlined />} onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Уведомления о заявках" title="Уведомления о заявках" />
+      <Button icon={<ClubIcon name="notifications" />} onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Уведомления о заявках" title="Уведомления о заявках" />
     </Popover>
   </Space>
 }
@@ -31,3 +31,4 @@ export function LeadNotifications() {
   const { data: role } = usePermissions<Role>({})
   return isAdministrativeRole(role) ? <LeadNotificationControls /> : null
 }
+

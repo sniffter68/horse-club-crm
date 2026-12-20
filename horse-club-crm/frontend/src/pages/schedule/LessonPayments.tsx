@@ -9,7 +9,8 @@ import { usePermissions } from '../../modulePermissions'
 import type { ClientWithMemberships, Lesson, LessonMoney, MembershipSummary } from './types'
 import { lessonBalance, rubles } from './lessonPaymentSummary'
 import { isMembershipActive } from '../memberships/activity'
-import { personName } from '../cards/format'
+import { dateTime, personName } from '../cards/format'
+import { ProfileSection } from '../cards/ProfileDetails'
 import { LessonMembershipPayment } from './LessonMembershipPayment'
 import { canPayLessonWithMembership } from './membershipSettlement'
 import { useFinancialPeriods } from '../../financialPeriods'
@@ -163,15 +164,20 @@ export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Less
     } catch (cause) { setError(toHttpError(cause).message) }
     finally { busyRef.current = false; setBusy(false) }
   }
-  return <Modal open title="Занятие состоялось" okText="Завершить занятие" cancelText="Отмена" confirmLoading={busy}
+  return <Modal open className="profile-modal" width={620} title="Занятие состоялось" okText="Завершить занятие" cancelText="Отмена" confirmLoading={busy}
     okButtonProps={{ disabled: trainerBusy || membershipBusy || method === 'MEMBERSHIP' || !modules.canWrite('SCHEDULE') }} cancelButtonProps={{ disabled: busy || trainerBusy || membershipBusy }} closable={!busy && !trainerBusy && !membershipBusy} maskClosable={!busy && !trainerBusy && !membershipBusy} keyboard={!busy && !trainerBusy && !membershipBusy}
     onCancel={() => { if (!busy && !trainerBusy && !membershipBusy) onClose(currentLesson) }} onOk={() => void save()}>
     {error && <Alert type="error" showIcon message={error} />}
+    <div className="attendance-confirmation">
+    <ProfileSection title="Участники занятия" icon="attendance">
+      <Typography.Text strong>{currentLesson.service.title || currentLesson.service.name} · {dateTime(currentLesson.startTime)}</Typography.Text>
+      <div className="attendance-confirmation__participants">{currentLesson.bookings.map(booking => <div key={booking.id}><Typography.Text>{personName(booking.client)}</Typography.Text><Tag>{booking.membership ? 'Абонемент' : 'Разовое занятие'}</Tag></div>)}</div>
+    </ProfileSection>
     <LessonTrainerField lesson={currentLesson} disabled={busy || membershipBusy} onSaved={setCurrentLesson} onBusyChange={setTrainerBusy} />
     {modules.canWrite('SCHEDULE') && unavailable.map(booking => <LessonMembershipReplacement key={booking.id} booking={booking}
       serviceId={currentLesson.service.id} value={replacements[booking.id]} disabled={busy || trainerBusy}
       onChange={membershipId => setReplacements(previous => ({ ...previous, [booking.id]: membershipId }))} />)}
-    {oneOff ? <>
+    <ProfileSection title="Оплата и списание" icon="payments">{oneOff ? <>
       <LessonGroupSummary lesson={lesson} />
       <Descriptions column={1} items={[
         { key: 'cost', label: 'Стоимость', children: rubles(cost) },
@@ -190,6 +196,7 @@ export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Less
         {method === 'MEMBERSHIP' ? <LessonMembershipPayment lesson={currentLesson} disabled={!canUseMembership || trainerBusy || busy} onBusyChange={setMembershipBusy} onSaved={updated => { setCurrentLesson(updated); setMethod('DEBT') }} />
           : <Typography.Paragraph type="secondary">{!canPay ? 'Для приёма доплаты нужен полный доступ к кассе.' : modules.isEnabled('CASHBOX') ? 'Сумма доплаты будет проведена в кассу клуба' : 'Доплата будет сохранена в занятии. Модуль кассы выключен.'}</Typography.Paragraph>}
       </> : <Tag color="success">Занятие полностью предоплачено</Tag>}
-    </> : <Typography.Paragraph>{currentLesson.paymentStatus === 'PAID_BY_MEMBERSHIP' ? 'Занятие оплачено абонементом.' : 'Занятие будет списано с абонемента.'}</Typography.Paragraph>}
+    </> : <Typography.Paragraph>{currentLesson.paymentStatus === 'PAID_BY_MEMBERSHIP' ? 'Занятие оплачено абонементом.' : 'Занятие будет списано с абонемента.'}</Typography.Paragraph>}</ProfileSection>
+    </div>
   </Modal>
 }

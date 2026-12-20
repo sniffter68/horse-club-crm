@@ -57,15 +57,27 @@ export async function installAudit(page: Page, theme: string, role: 'ADMIN' | 'T
       state.unexpected.push(`${method} ${path}`)
       return route.fulfill({ status: 501, json: { message: `Unmocked mutation: ${path}` } })
     }
+    if (path === 'settings/payment-methods') return reply({ enableCash: true, enableCardTransfer: true, enableTerminal: false, enableBankAccount: true, terminalAcquiringPercent: 0 })
+    if (path === 'demo/status') return reply({ isDemo: false })
+    if (path === 'finance/closed-periods') return reply([])
+    if (path === 'settings/stall-risk') return reply({ stallRiskAdjacent: true, stallRiskOpposite: false })
     if (path === 'settings/my-permissions') return reply({ role, modules: ['SCHEDULE', 'STABLES', 'VETERINARY', 'CASHBOX', 'STAFF_PAYROLL'].map(module => ({ module, isEnabled: true, accessLevel: role === 'ADMIN' || module === 'SCHEDULE' ? 'FULL' : 'HIDDEN' })) })
     if (path === 'settings/access/me') return reply({ role, userId: uuid(9), trainerId: role === 'TRAINER' ? trainer.id : null, permissions: { lessonCreateOwn: true, lessonCreateAny: role === 'ADMIN', horseReplaceOwn: true, horseReplaceAny: false, healthRead: role === 'ADMIN', healthWrite: role === 'ADMIN', financeRead: role === 'ADMIN', boardingAccess: role === 'ADMIN' } })
     if (path === 'settings/club-schedule') return reply({ openTime: '09:00', closeTime: '21:00', daysOfWeekOff: [], weekDays: Array.from({ length: 7 }, (_, i) => ({ dayOfWeek: i + 1, isWorkingDay: true, openTime: '09:00', closeTime: '21:00' })) })
-    if (path === 'cashbox/summary') return reply({ mainBalance: state.main, boardingBalance: state.boarding, mainOperationsCount: 1, boardingOperationsCount: 1 })
+    if (path === 'cashbox/summary') {
+      const month = (amount: number) => ({ net: amount.toFixed(2), opening: '0.00', income: amount.toFixed(2), expense: '0.00', closing: amount.toFixed(2), operationsCount: 1 })
+      const channel = (amount: number) => ({ opening: '0.00', net: amount.toFixed(2), transfers: '0.00', priorExpenses: '0.00' })
+      const cash = state.main + state.boarding - 5000
+      return reply({ mainBalance: state.main, boardingBalance: state.boarding, mainOperationsCount: 1, boardingOperationsCount: 1,
+        balanceCash: cash.toFixed(2), balanceCard: '4000.00', balanceBankAccount: '1000.00', balanceTotal: (state.main + state.boarding).toFixed(2),
+        monthlyActivity: { main: month(state.main), boarding: month(state.boarding), cash: channel(cash), card: channel(4000), bank: channel(1000) },
+      })
+    }
     if (path === 'payments/boarding-cash') return reply({ total: state.boarding, cash: state.boarding, bank: 0, unspecified: 0 })
     if (path === 'vet/summary') return reply({ restrictedHorses: [], overdue: [], next14Days: [], next30Days: [], thisMonth: [] })
     if (path === 'workspace/admin-summary') return reply({ date: '2026-11-26', generatedAt: '2026-11-26T06:00:00Z', timeZone: 'Europe/Moscow', kpi: { lessonsToday: 0, activeRiders: state.clients.length, awaitingConfirmation: 0, newLeads: 0 }, today: [], week: [], unconfirmed: [], leadRequests: [], finance: null, actions: [] })
     if (path === 'workspace/trainer-board') return reply({ date: '2026-11-26', timeZone: 'Europe/Moscow', trainerId: trainer.id, trainers: [trainer], lessons: [], horses: [], openTime: '09:00', closeTime: '21:00' })
-    if (path === 'finance/summary') return reply({ totalRevenue: '10000', totalCash: '7000', totalCard: '3000', totalMemberships: '1500', totalExpenses: '0', operations: [], operationsCount: 0, balanceCash: '7000', balanceCard: '3000', balanceTotal: '10000' })
+    if (path === 'finance/summary') return reply({ totalRevenue: '10000', totalCash: '7000', totalCard: '3000', totalMemberships: '1500', totalExpenses: '0', totalBankAccount: '0', totalExpensesCash: '0', totalExpensesCard: '0', netTotal: '10000', operations: [], operationsCount: 0, balanceCash: '7000', balanceCard: '3000', balanceTotal: '10000', cashboxes: { mainBalance: String(state.main), boardingBalance: String(state.boarding) }, monthlyActivity: { main: { net: '10000', operationsCount: 0 }, boarding: { net: '3000', operationsCount: 0 }, revenue: { main: '10000', boarding: '3000' } } })
     if (path === 'finance/monthly-closing/status') return reply({ closed: false })
     if (path === 'finance/journal' || path === 'finance/expenses' || path === 'boarding/expenses' || path === 'vet/records' || path === 'vet/events' || path.startsWith('staff/')) return reply({ data: [], total: 0 })
     if (path === 'staff') return reply({ data: [employee], total: 1 })

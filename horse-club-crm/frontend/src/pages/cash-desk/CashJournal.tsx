@@ -93,7 +93,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
       </div>
       {invalidShift && <Alert type="warning" message="Некорректная смена" action={<Button onClick={() => update('journalShift', '')}>Сбросить смену</Button>} />}
       {error && <Alert role="alert" type="error" showIcon message="Не удалось загрузить журнал" description={error} action={<Button onClick={() => retry(value => value + 1)}>Повторить</Button>} />}
-      <ResponsiveTable<JournalRow> className="crm-entity-table" tableLayout="fixed" size="small" rowKey="id" dataSource={error ? [] : result?.data ?? []} loading={loading}
+      <ResponsiveTable<JournalRow> className="crm-entity-table payment-journal-table" tableLayout="fixed" size="small" rowKey="id" dataSource={error ? [] : result?.data ?? []} loading={loading}
         locale={{ emptyText: error ? 'Журнал недоступен' : search || paymentMethod || operationType ? 'По выбранным фильтрам операций нет' : 'За выбранный период операций нет' }}
         pagination={{ current: page, pageSize: 20, total: error ? 0 : result?.total ?? 0, showSizeChanger: false, onChange: value => update('page', String(value)), showTotal: total => `Всего: ${total}` }} columns={[
           { key: 'at', title: 'Время', render: (_, row) => cashTime(row.at) },
@@ -103,7 +103,7 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
           { key: 'client', title: 'Клиент', render: (_, row) => row.clientName || '—' },
           { key: 'description', title: 'Комментарий / основание', dataIndex: 'description' },
           { key: 'amount', title: 'Сумма', render: (_, row) => <div className="tabular-nums">
-            <span className="whitespace-nowrap">{row.kind === 'ADJUSTMENT' ? currency(row.amount) : `${row.kind === 'INCOME' ? '+' : '−'}${currency(row.amount)}`}</span>
+            <strong className="finance-amount whitespace-nowrap">{row.kind === 'ADJUSTMENT' ? currency(row.amount) : `${row.kind === 'INCOME' ? '+' : '−'}${currency(row.amount)}`}</strong>
             {Number(row.acquiringFee) > 0 && <div><small>Комиссия {currency(row.acquiringFee)} · на р/с {currency(row.netAmount)}</small></div>}
           </div> },
           { key: 'method', title: 'Способ оплаты', render: (_, row) => {
