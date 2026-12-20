@@ -169,7 +169,7 @@ export function CashDeskPaymentModal({ onClose, variant = 'modal', initialClient
       <h3 className="booking-section-title">Полученная оплата</h3>
       {!membershipMode && <Form.Item name="amount" label="Сумма чека, ₽" rules={[{ required: true, type: 'number', min: 0.01, message: 'Введите сумму больше нуля' }]}><InputNumber aria-label="Сумма чека, ₽" min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item>}
       {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
-      <Form.Item name="method" label="Способ оплаты" rules={[{ required: true }]}><Select aria-label="Способ оплаты" loading={methods.loading} disabled={busy || locked || membershipBusy || trainerBusy} options={[...methods.options, ...(membershipLesson ? [{ value: 'MEMBERSHIP', label: 'Абонемент' }] : [])]} /></Form.Item>
+      <Form.Item name="method" label="Способ оплаты" rules={[{ required: true }]}><Select aria-label="Способ оплаты" virtual={false} loading={methods.loading} disabled={busy || locked || membershipBusy || trainerBusy} options={[...methods.options, ...(membershipLesson ? [{ value: 'MEMBERSHIP', label: 'Абонемент' }] : [])]} /></Form.Item>
       {membershipMode && membershipLesson && <LessonMembershipPayment key={membershipLesson.id} lesson={membershipLesson} disabled={trainerBusy || busy || locked} onBusyChange={setMembershipBusy} onSaved={updated => {
         void invalidate({ invalidates: ['all'] }); onLessonSaved?.(updated); onPaid?.(); onClose()
       }} />}

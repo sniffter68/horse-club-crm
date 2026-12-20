@@ -145,7 +145,7 @@ for (const width of [1440, 390]) test(`cash desk can switch an unpaid individual
     await route.fulfill({ json: state.lesson })
   })
   await page.goto('/schedule')
-  await page.getByRole('textbox', { name: 'Дата нагрузки' }).fill('2026-10-20')
+  if (width === 390) await page.getByRole('button', { name: 'Пред', exact: true }).click()
   await page.locator('.fc-event').first().click()
   const detail = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
   await detail.getByRole('button', { name: 'Принять оплату в кассу' }).click()
