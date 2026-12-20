@@ -8,6 +8,7 @@ import { resolveTelegramBotToken } from './telegram-config';
 import { vetReminderPending, vetReminderPrefix } from '../../boarding/vet-dates';
 import { clubNotificationPending, isClubNotification } from '../../settings/club-notifications';
 import { notificationRule } from '../../settings/notification-rules';
+import { isStaffChatNotification, staffChatNotificationPending } from '../../settings/staff-chat-notifications';
 
 export async function queueTelegram(tx: Prisma.TransactionClient, key: string, peerId: string, message: string) {
   await tx.telegramNotification.upsert({ where: { key: `${key}:${peerId}` }, update: {}, create: { key: `${key}:${peerId}`, peerId, message } });
@@ -40,9 +41,11 @@ export class TelegramDelivery implements OnModuleInit, OnModuleDestroy {
     try {
       const rows = await this.prisma.telegramNotification.findMany({ where: { sentAt: null, attempts: { lt: 5 }, nextAttemptAt: { lte: new Date() } }, orderBy: { createdAt: 'asc' }, take: 20 });
       for (const row of rows) {
-        const allowed = isClubNotification(row.key)
-          ? await clubNotificationPending(this.prisma, row.key, 'TELEGRAM', row.peerId)
-          : await this.legacyPending(row);
+        const allowed = isStaffChatNotification(row.key)
+          ? staffChatNotificationPending(row.key, row.peerId)
+          : isClubNotification(row.key)
+            ? await clubNotificationPending(this.prisma, row.key, 'TELEGRAM', row.peerId)
+            : await this.legacyPending(row);
         if (!allowed) { await this.prisma.telegramNotification.update({ where: { key: row.key }, data: { attempts: 5 } }); continue; }
         const claimed = await this.prisma.telegramNotification.updateMany({ where: { key: row.key, sentAt: null, attempts: row.attempts },
           data: { attempts: { increment: 1 }, nextAttemptAt: new Date(Date.now() + 60_000 * (row.attempts + 1)) } });

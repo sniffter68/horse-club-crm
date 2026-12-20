@@ -524,7 +524,7 @@ export class LessonsService {
       await this.recordPrepayment(tx, created, clientIds[0], prepayment, dto.prepaymentMethod, actor);
       await queueTrainingConfirmation(tx, `lesson:${created.id}:created`, {
         startTime: created.startTime, endTime: created.endTime, trainer: created.trainer,
-        trainingType: service.title || service.name, participants: created.bookings ?? [],
+        trainingType: service.title || service.name, arena: created.arena, participants: created.bookings ?? [],
       });
       if (actor) await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: actor.role === 'TRAINER' ? 'LESSON_CREATED_BY_TRAINER' : 'LESSON_CREATED', actorId: actor.id, actorName: actor.email, details: { lessonId: created.id, trainerId: created.trainerId } } });
       return created;
