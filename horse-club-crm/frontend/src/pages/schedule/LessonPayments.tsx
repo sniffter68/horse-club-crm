@@ -10,6 +10,9 @@ import type { ClientWithMemberships, Lesson, LessonMoney, MembershipSummary } fr
 import { lessonBalance, rubles } from './lessonPaymentSummary'
 import { isMembershipActive } from '../memberships/activity'
 import { personName } from '../cards/format'
+import { LessonMembershipPayment } from './LessonMembershipPayment'
+import { canPayLessonWithMembership } from './membershipSettlement'
+import { useFinancialPeriods } from '../../financialPeriods'
 
 export function LessonGroupSummary({ lesson }: { lesson: LessonMoney }) {
   if (lesson.pricePerPerson == null) return null
@@ -117,24 +120,27 @@ function LessonMembershipReplacement({ booking, serviceId, value, disabled, onCh
 
 export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Lesson; onClose: (lesson: Lesson) => void; onSaved: (lesson: Lesson) => void }) {
   const modules = usePermissions()
+  const financial = useFinancialPeriods()
   const { message } = App.useApp()
   const [currentLesson, setCurrentLesson] = useState(lesson)
   const [trainerBusy, setTrainerBusy] = useState(false)
   const methods = usePaymentMethods()
-  const [method, setMethod] = useState<ReceiptMethod | 'DEBT'>('DEBT')
+  const [method, setMethod] = useState<ReceiptMethod | 'DEBT' | 'MEMBERSHIP'>('DEBT')
+  const [membershipBusy, setMembershipBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [replacements, setReplacements] = useState<Record<string, string | undefined>>({})
   const busyRef = useRef(false)
   const { cost, prepayment, remaining } = lessonBalance(currentLesson)
   const oneOff = currentLesson.bookings.some(b => !b.membership)
-  const unavailable = currentLesson.status === 'SCHEDULED' && currentLesson.service.allowMembership && currentLesson.pricePerPerson == null
+  const unavailable = currentLesson.status === 'SCHEDULED' && currentLesson.paymentStatus !== 'PAID_BY_MEMBERSHIP' && currentLesson.service.allowMembership && currentLesson.pricePerPerson == null
     ? currentLesson.bookings.filter(b => b.membership && (!isMembershipActive(b.membership)
       || b.membership.type === 'deposit' || b.membership.type === 'boarding'))
     : []
   const canPay = !modules.isEnabled('CASHBOX') || modules.canWrite('CASHBOX')
+  const canUseMembership = modules.canWrite('SCHEDULE') && canPayLessonWithMembership(currentLesson) && !financial.isClosed(currentLesson.startTime)
   async function save() {
-    if (busyRef.current || trainerBusy || !modules.canWrite('SCHEDULE')) return
+    if (busyRef.current || trainerBusy || membershipBusy || method === 'MEMBERSHIP' || !modules.canWrite('SCHEDULE')) return
     if (!isUuid(lesson.id)) { setError('Некорректный идентификатор занятия'); return }
     const membershipReplacements = unavailable.flatMap(({ id: bookingId }) => {
       const membershipId = replacements[bookingId]
@@ -158,10 +164,10 @@ export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Less
     finally { busyRef.current = false; setBusy(false) }
   }
   return <Modal open title="Занятие состоялось" okText="Завершить занятие" cancelText="Отмена" confirmLoading={busy}
-    okButtonProps={{ disabled: trainerBusy || !modules.canWrite('SCHEDULE') }} cancelButtonProps={{ disabled: busy || trainerBusy }} closable={!busy && !trainerBusy} maskClosable={!busy && !trainerBusy} keyboard={!busy && !trainerBusy}
-    onCancel={() => { if (!busy && !trainerBusy) onClose(currentLesson) }} onOk={() => void save()}>
+    okButtonProps={{ disabled: trainerBusy || membershipBusy || method === 'MEMBERSHIP' || !modules.canWrite('SCHEDULE') }} cancelButtonProps={{ disabled: busy || trainerBusy || membershipBusy }} closable={!busy && !trainerBusy && !membershipBusy} maskClosable={!busy && !trainerBusy && !membershipBusy} keyboard={!busy && !trainerBusy && !membershipBusy}
+    onCancel={() => { if (!busy && !trainerBusy && !membershipBusy) onClose(currentLesson) }} onOk={() => void save()}>
     {error && <Alert type="error" showIcon message={error} />}
-    <LessonTrainerField lesson={currentLesson} disabled={busy} onSaved={setCurrentLesson} onBusyChange={setTrainerBusy} />
+    <LessonTrainerField lesson={currentLesson} disabled={busy || membershipBusy} onSaved={setCurrentLesson} onBusyChange={setTrainerBusy} />
     {modules.canWrite('SCHEDULE') && unavailable.map(booking => <LessonMembershipReplacement key={booking.id} booking={booking}
       serviceId={currentLesson.service.id} value={replacements[booking.id]} disabled={busy || trainerBusy}
       onChange={membershipId => setReplacements(previous => ({ ...previous, [booking.id]: membershipId }))} />)}
@@ -172,16 +178,18 @@ export function CompleteLessonModal({ lesson, onClose, onSaved }: { lesson: Less
         { key: 'prepayment', label: 'Предоплата', children: `${rubles(prepayment)}${prepayment > 0 ? ` · ${paymentMethods.find(option => option.value === lesson.prepaymentMethod)?.label ?? 'Способ не указан'}` : ''}` },
         { key: 'remaining', label: 'Остаток к доплате', children: <strong>{rubles(remaining)}</strong> },
       ]} />
-      {remaining > 0 ? <>
+      {remaining > 0 || canUseMembership ? <>
         {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
-        <Radio.Group aria-label="Доплата за занятие" value={method} disabled={busy} onChange={event => setMethod(event.target.value)}>
+        <Radio.Group aria-label="Доплата за занятие" value={method} disabled={busy || membershipBusy || trainerBusy} onChange={event => setMethod(event.target.value)}>
           <Space direction="vertical">
-            {methods.options.map(option => <Radio key={option.value} value={option.value} disabled={!canPay}>{option.label}</Radio>)}
+            {remaining > 0 && methods.options.map(option => <Radio key={option.value} value={option.value} disabled={!canPay}>{option.label}</Radio>)}
+            {canUseMembership && <Radio value="MEMBERSHIP">Списать с абонемента</Radio>}
             <Radio value="DEBT">Оставить неоплаченным (долг)</Radio>
           </Space>
         </Radio.Group>
-        <Typography.Paragraph type="secondary">{!canPay ? 'Для приёма доплаты нужен полный доступ к кассе.' : modules.isEnabled('CASHBOX') ? 'Сумма доплаты будет проведена в кассу клуба' : 'Доплата будет сохранена в занятии. Модуль кассы выключен.'}</Typography.Paragraph>
+        {method === 'MEMBERSHIP' ? <LessonMembershipPayment lesson={currentLesson} disabled={!canUseMembership || trainerBusy || busy} onBusyChange={setMembershipBusy} onSaved={updated => { setCurrentLesson(updated); setMethod('DEBT') }} />
+          : <Typography.Paragraph type="secondary">{!canPay ? 'Для приёма доплаты нужен полный доступ к кассе.' : modules.isEnabled('CASHBOX') ? 'Сумма доплаты будет проведена в кассу клуба' : 'Доплата будет сохранена в занятии. Модуль кассы выключен.'}</Typography.Paragraph>}
       </> : <Tag color="success">Занятие полностью предоплачено</Tag>}
-    </> : <Typography.Paragraph>Занятие будет списано с абонемента.</Typography.Paragraph>}
+    </> : <Typography.Paragraph>{currentLesson.paymentStatus === 'PAID_BY_MEMBERSHIP' ? 'Занятие оплачено абонементом.' : 'Занятие будет списано с абонемента.'}</Typography.Paragraph>}
   </Modal>
 }

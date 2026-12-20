@@ -126,6 +126,76 @@ test('completed debt opens cash desk with the current client and lesson selected
   expect(payment).toMatchObject({ clientId: client.id, bookingId: id(5), amount: 1500, cashGiven: 1500 })
 })
 
+for (const width of [1440, 390]) test(`cash desk can switch an unpaid individual lesson to membership at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 1000 })
+  const state = await setup(page, 0)
+  await page.clock.setFixedTime(new Date('2026-10-21T08:00:00Z'))
+  state.lesson!.status = 'COMPLETED'
+  state.lesson!.service = { ...service, allowMembership: true }
+  const membership = { id: id(40), title: '4 тренировки', type: 'fixed_lessons' as const, status: 'active' as const, totalLessons: 4, remainedLessons: 4, validFrom: '2026-10-21T07:00:00Z', validUntil: '2099-01-01', serviceId: service.id }
+  await page.route(`**/api/clients/${client.id}`, route => route.fulfill({ json: { ...client, memberships: [membership, { ...membership, id: id(41), serviceId: id(99) }] } }))
+  await page.route(`**/api/payments/cash-desk/options/${client.id}`, route => route.fulfill({ json: { memberships: [], bookings: [{ id: id(5), startTime: state.lesson!.startTime, remainingAmount: 1500, lesson: { id: id(4), service: state.lesson!.service } }] } }))
+  await page.route(`**/api/lessons/${id(4)}`, route => route.fulfill({ json: state.lesson }))
+  let debits = 0, cashPayments = 0
+  await page.route('**/api/payments/cash-desk', route => { cashPayments++; return route.fulfill({ status: 500, json: {} }) })
+  await page.route(`**/api/lessons/${id(4)}/pay-with-membership`, async route => {
+    debits++
+    expect(route.request().postDataJSON()).toEqual({ membershipId: membership.id })
+    state.lesson = { ...state.lesson!, cost: 0, paymentStatus: 'PAID_BY_MEMBERSHIP', bookings: [{ ...state.lesson!.bookings[0], membership: { ...membership, remainedLessons: 3 } }] }
+    await route.fulfill({ json: state.lesson })
+  })
+  await page.goto('/schedule')
+  await page.getByRole('textbox', { name: 'Дата нагрузки' }).fill('2026-10-20')
+  await page.locator('.fc-event').first().click()
+  const detail = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
+  await detail.getByRole('button', { name: 'Принять оплату в кассу' }).click()
+  const cash = page.getByRole('dialog', { name: 'Принять оплату / Касса' })
+  await expect(cash.getByRole('spinbutton', { name: 'Сумма чека, ₽' })).toHaveValue('1500.00')
+  await choose(page, cash, 'Способ оплаты', 'Абонемент')
+  await expect(cash.getByRole('spinbutton', { name: 'Сумма чека, ₽' })).toHaveCount(0)
+  await expect(cash).toContainText('Отложенная оплата: абонемент оформлен после даты занятия')
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0)
+  await choose(page, cash, 'Способ оплаты', 'Наличные')
+  await expect(cash.getByRole('spinbutton', { name: 'Сумма чека, ₽' })).toHaveValue('1500.00')
+  await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0)
+  await choose(page, cash, 'Способ оплаты', 'Абонемент')
+  await expect(cash).toContainText('Отложенная оплата: абонемент оформлен после даты занятия')
+  await expect(cash).toContainText('4 тренировки · Осталось: 4')
+  await cash.getByRole('button', { name: 'Списать занятие' }).click()
+  await expect(cash).not.toBeVisible()
+  await expect(detail).toContainText('Абонемент: 3 / 4')
+  expect(debits).toBe(1)
+  expect(cashPayments).toBe(0)
+})
+
+test('lesson completion can settle an unpaid lesson with a membership', async ({ page }) => {
+  const state = await setup(page, 0)
+  state.lesson!.service = { ...service, allowMembership: true }
+  const membership = { id: id(40), title: '4 тренировки', type: 'fixed_lessons' as const, status: 'active' as const, totalLessons: 4, remainedLessons: 1, validUntil: '2099-01-01', serviceId: service.id }
+  await page.route(`**/api/clients/${client.id}`, route => route.fulfill({ json: { ...client, memberships: [membership] } }))
+  let debits = 0
+  await page.route(`**/api/lessons/${id(4)}/pay-with-membership`, async route => {
+    debits++
+    expect(route.request().postDataJSON()).toEqual({ membershipId: membership.id })
+    state.lesson = { ...state.lesson!, cost: 0, paymentStatus: 'PAID_BY_MEMBERSHIP', bookings: [{ ...state.lesson!.bookings[0], membership: { ...membership, status: 'exhausted', remainedLessons: 0 } }] }
+    await route.fulfill({ json: state.lesson })
+  })
+  await page.goto('/schedule')
+  await page.locator('.fc-event').first().click()
+  await page.getByRole('button', { name: 'Отметить присутствие' }).click()
+  const complete = page.getByRole('dialog', { name: 'Занятие состоялось' })
+  await complete.getByRole('radio', { name: 'Списать с абонемента' }).check()
+  await expect(complete.getByRole('button', { name: 'Завершить занятие' })).toBeDisabled()
+  await complete.getByRole('button', { name: 'Списать занятие' }).click()
+  await expect(complete).toContainText('Занятие оплачено абонементом.')
+  await expect(complete).not.toContainText('привязанный абонемент недоступен для списания')
+  await complete.getByRole('button', { name: 'Завершить занятие' }).click()
+  await expect(complete).not.toBeVisible()
+  expect(debits).toBe(1)
+  expect(state.posts).toEqual([{ payRemaining: false }])
+  expect(state.receipts).toHaveLength(0)
+})
+
 for (const width of [1440, 390]) test(`completed zero-cost debt converts to one-off transfer at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 })
   const state = await setup(page, 0)

@@ -1,4 +1,3 @@
-import { isMembershipActive } from '../memberships/activity'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, App, Button, Select, Space, Typography } from 'antd'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
@@ -6,7 +5,8 @@ import { usePermissions } from '../../modulePermissions'
 import { isUuid } from '../../uuid'
 import { CashDeskPaymentModal } from '../cash-desk/CashDeskPaymentModal'
 import { MembershipCreate } from '../memberships/create'
-import type { ClientWithMemberships, Lesson, MembershipSummary } from './types'
+import type { Lesson, MembershipSummary } from './types'
+import { canPayLessonWithMembership, loadLessonMemberships, payLessonWithMembership } from './membershipSettlement'
 import { lessonBalance } from './lessonPaymentSummary'
 import { useFinancialPeriods } from '../../financialPeriods'
 
@@ -27,7 +27,7 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
   useEffect(() => { onBusyChange(busy || cashOpen || saleOpen) }, [busy, cashOpen, saleOpen, onBusyChange])
   useEffect(() => () => onBusyChange(false), [onBusyChange])
   const booking = lesson.bookings[0]
-  const eligible = lesson.paymentStatus === 'UNPAID' && lesson.bookings.length === 1 && lesson.service.allowMembership && lesson.pricePerPerson == null
+  const eligible = canPayLessonWithMembership(lesson)
   const canRevisePrice = !frozen && lesson.bookings.length === 1 && !booking?.membership && lesson.paymentStatus === 'UNPAID' && Number(lesson.prepaymentAmount ?? 0) === 0 && Number(lesson.finalPaymentAmount ?? 0) === 0 && !booking?.payments?.some(payment => payment.status === 'PAID')
   const oneOffPrice = canRevisePrice ? Number(lesson.cost) > 0 ? Number(lesson.cost) : Number(lesson.service.price ?? 0) : undefined
   const canSell = !access.isEnabled('CASHBOX') || access.canWrite('CASHBOX')
@@ -44,30 +44,21 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
     } catch (cause) { setError(toHttpError(cause).message) }
   }
   async function chooseMembership() {
-    if (pending.current || disabled) return
+    if (pending.current || disabled || frozen || !eligible) return
     pending.current = true; setBusy(true); setError(undefined); setChoosing(true)
     try {
-      if (!isUuid(booking.client.id)) throw new Error('Некорректный идентификатор клиента')
-      const { data } = await httpClient.get<ClientWithMemberships>(`${API_URL}/clients/${booking.client.id}`)
-      const now = Date.now()
+      const { memberships: rows, now } = await loadLessonMemberships(lesson)
       setSelectionTime(now)
-      const start = +new Date(lesson.startTime)
-      const rows = data.memberships.filter(m => isMembershipActive(m, now)
-        && m.type === 'fixed_lessons' && m.remainedLessons > 0 && (!m.serviceId || m.serviceId === lesson.service.id)
-        && (!m.validFrom || +new Date(m.validFrom) <= now) && +new Date(m.validUntil) >= now
-        && (start <= now || ((!m.validFrom || +new Date(m.validFrom) <= start) && +new Date(m.validUntil) >= +new Date(lesson.endTime))))
       setMemberships(rows)
       setSelected(rows.length === 1 ? rows[0].id : undefined)
     } catch (cause) { setError(toHttpError(cause).message) }
     finally { pending.current = false; setBusy(false) }
   }
   async function attach(membershipId: string, sold = false) {
-    if (pending.current || disabled) return
+    if (pending.current || disabled || frozen || !eligible) return
     pending.current = true; setBusy(true); setError(undefined); setSelected(membershipId)
     try {
-      if (!isUuid(lesson.id) || !isUuid(membershipId)) throw new Error('Выберите корректный абонемент')
-      const { data } = await httpClient.post<Lesson>(`${API_URL}/lessons/${lesson.id}/pay-with-membership`, { membershipId })
-      window.dispatchEvent(new Event('cash-desk-paid'))
+      const data = await payLessonWithMembership(lesson.id, membershipId)
       void message.success('Занятие оплачено абонементом')
       onSaved(data)
     } catch (cause) { setError(`${sold ? 'Абонемент продан. Привязка не завершена; повторите списание выбранного абонемента. ' : ''}${toHttpError(cause).message}`) }
@@ -80,7 +71,7 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
       options={[
         { value: 'FUTURE', label: 'В счет будущего абонемента / оплатить позже' },
         { value: 'ONE_OFF', label: 'Разовое занятие', disabled: !access.canWrite('CASHBOX') },
-        { value: 'MEMBERSHIP', label: 'Списание с активного абонемента', disabled: !eligible },
+        { value: 'MEMBERSHIP', label: 'Списание с активного абонемента', disabled: !eligible || frozen },
       ]} onChange={value => {
         if (value === 'ONE_OFF') { setChoosing(false); setCashOpen(true) }
         else if (value === 'MEMBERSHIP') void chooseMembership()
@@ -98,7 +89,7 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
       {lateMembership && <Alert type="info" showIcon message="Отложенная оплата: абонемент оформлен после даты занятия" />}
       <Button type="primary" loading={busy} disabled={!selected || disabled} onClick={() => { if (selected) void attach(selected) }}>Списать занятие</Button>
     </Space>}
-    {cashOpen && <CashDeskPaymentModal oneOffPrice={oneOffPrice} initialClientId={booking.client.id} initialClientName={booking.client.name} initialBookingId={booking.id} onClose={() => setCashOpen(false)} onLessonSaved={onSaved} onPaid={() => void refresh()} />}
+    {cashOpen && <CashDeskPaymentModal oneOffPrice={oneOffPrice} initialLesson={lesson} initialClientId={booking.client.id} initialClientName={booking.client.name} initialBookingId={booking.id} onClose={() => setCashOpen(false)} onLessonSaved={onSaved} onPaid={() => void refresh()} />}
     {saleOpen && <MembershipCreate initialClientId={booking.client.id} initialServiceId={lesson.service.id} onClose={() => setSaleOpen(false)} onSold={membership => {
       setSaleOpen(false); setChoosing(true)
       setMemberships([membership])
