@@ -460,8 +460,10 @@ for (const width of [1440, 390]) for (const count of [2, 3]) test(`independent l
   test.setTimeout(60000)
   await page.setViewportSize({ width, height: 1000 })
   const state = await setup(page, 0)
+  if (width === 390) await page.addInitScript(() => localStorage.setItem('horsecrm.color_mode', 'dark'))
   const lessons = Array.from({ length: count }, (_, i) => ({
     ...state.lesson!, id: id(60 + i), prepaymentAmount: i === 0 ? 1500 : 0, paymentStatus: i === 0 ? 'PAID' : 'UNPAID',
+    arena: { id: id(99), name: 'Большой манеж', capacity: 6, description: null, isUnavailable: false, createdAt: '', updatedAt: '' },
     bookings: [{ ...state.lesson!.bookings[0], id: id(70 + i),
       client: { ...client, id: id(80 + i), name: `Всадник ${i + 1}`, firstName: 'Всадник', lastName: String(i + 1) },
       horse: { id: id(90 + i), name: `Конь ${i + 1}` }, payments: [] }],
@@ -475,8 +477,9 @@ for (const width of [1440, 390]) for (const count of [2, 3]) test(`independent l
     for (let i = 1; i < count; i++) expect(sorted[i - 1].x + sorted[i - 1].width).toBeLessThanOrEqual(sorted[i].x + 1)
     for (let i = 0; i < count; i++) {
       const card = cards.filter({ has: page.locator('.schedule-event-rider', { hasText: `Всадник ${i + 1}` }) })
-      await expect(card.locator('.schedule-event-horse')).toHaveText(`Конь ${i + 1}`)
+      await expect(card.locator('.schedule-event-horse')).toContainText(`Конь ${i + 1}`)
       await expect(card.locator('.schedule-event-payment')).toHaveText(i === 0 ? 'Оплачено' : 'Не оплачено')
+      await expect(card.locator('.schedule-event-meta')).toContainText('Большой манеж')
       await card.focus(); await card.press('Enter')
       const detail = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
       await expect(detail).toContainText(`Всадник ${i + 1}`)
@@ -487,10 +490,13 @@ for (const width of [1440, 390]) for (const count of [2, 3]) test(`independent l
     }
   }
   await verify(page.locator('.fc-event'))
+  await page.screenshot({ path: `test-results/calendar-parallel-${count}-${width}.png`, animations: 'disabled' })
   if (width === 1440) {
     await page.getByRole('button', { name: 'День', exact: true }).click()
     await verify(page.locator('.fc-event'))
+    await page.screenshot({ path: `test-results/calendar-day-parallel-${count}-${width}.png`, animations: 'disabled' })
   }
+  if (width < 768) await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
   const grouping = page.getByRole('combobox', { name: 'Группировка расписания' })
   await grouping.scrollIntoViewIfNeeded()
   await grouping.focus(); await grouping.press('ArrowDown'); await grouping.press('ArrowDown'); await grouping.press('Enter')
@@ -700,29 +706,41 @@ test('completion retains payment choice on error and fully prepaid lessons need 
   expect(state.receipts).toHaveLength(0)
 })
 
-for (const width of [1440, 1024, 768]) test(`calendar cards show rider horse and payment at ${width}px`, async ({ page }) => {
+for (const width of [1440, 1024, 768, 390]) test(`calendar cards show rider horse and payment at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 })
   const state = await setup(page, 500)
   const longName = 'Мария Александровна Оченьдлиннаяфамилия Тренера'
-  state.lesson!.trainer = { ...trainer, fullName: longName }
+  const firstTrainer = { ...trainer, fullName: longName, scheduleColor: '#367a6b' }
+  const secondTrainer = { ...trainer, id: id(41), name: 'Ольга', scheduleColor: '#76518a' }
+  state.lesson!.trainer = firstTrainer
+  await page.route('**/api/trainers?*', route => route.fulfill({ json: [firstTrainer, secondTrainer], headers: { 'x-total-count': '2' } }))
   state.lesson!.endTime = '2026-10-20T09:30:00Z'
-  await page.route('**/api/lessons?*', route => route.fulfill({ json: [state.lesson, { ...state.lesson, id: id(40), startTime: state.lesson!.endTime, endTime: '2026-10-20T10:00:00Z' }] }))
+  await page.route('**/api/lessons?*', route => route.fulfill({ json: [state.lesson, { ...state.lesson, id: id(40), trainer: secondTrainer, startTime: state.lesson!.endTime, endTime: '2026-10-20T10:00:00Z' }] }))
   await page.goto('/schedule')
   const event = page.locator('.fc-event').first()
-  await expect(event.locator('.schedule-event-content > div')).toHaveText(['12:00 - 12:30', longName, client.name, 'Без лошади', 'Предоплата: 500 ₽ / Остаток: 1 000 ₽'])
+  await expect(event.locator('.schedule-event-time')).toHaveText('12:00 - 12:30')
+  await expect(event.locator('.schedule-event-rider')).toHaveText(client.name)
+  await expect(event.locator('.schedule-event-rider')).toHaveCSS('font-weight', '750')
+  await expect(event.locator('.schedule-event-horse')).toHaveText('Без лошади')
+  await expect(event.locator('.schedule-event-payment')).toHaveText('Предоплата: 500 ₽ / Остаток: 1 000 ₽')
+  await expect(event.locator('.schedule-event-trainer')).toContainText(longName)
+  const cardColors = await page.locator('.fc-event .schedule-event-content').evaluateAll(cards => cards.map(card => getComputedStyle(card).backgroundColor))
+  expect(new Set(cardColors).size).toBe(2)
+  await expect(event.locator('.schedule-event-content')).toHaveCSS('border-left-width', '1px')
   await expect(event.locator('.ant-tag, .horse-workload-badge')).toHaveCount(0)
   await expect(event).toHaveAttribute('title', new RegExp(`${longName}.*Анна Орлова.*Без лошади.*Предоплата`))
   expect(await event.evaluate(el => {
     const content = el.querySelector('.schedule-event-content')!
-    const trainer = el.querySelector('.schedule-event-trainer')!
-    const outer = el.getBoundingClientRect(), inner = content.getBoundingClientRect(), line = trainer.getBoundingClientRect()
+    const horse = el.querySelector('.schedule-event-horse')!
+    const outer = el.getBoundingClientRect(), inner = content.getBoundingClientRect(), line = horse.getBoundingClientRect()
     return inner.left >= outer.left && inner.right <= outer.right && inner.bottom <= outer.bottom
       && line.bottom <= outer.bottom
-      && getComputedStyle(el).overflow === 'hidden' && getComputedStyle(trainer).textOverflow === 'ellipsis'
-      && getComputedStyle(trainer).whiteSpace === 'nowrap'
+      && getComputedStyle(el).overflow === 'hidden' && getComputedStyle(horse).textOverflow === 'ellipsis'
+      && getComputedStyle(horse).whiteSpace === 'nowrap'
   })).toBe(true)
   const first = await event.boundingBox(), next = await page.locator('.fc-event').nth(1).boundingBox()
   expect(first!.y + first!.height).toBeLessThanOrEqual(next!.y)
+  await event.scrollIntoViewIfNeeded()
   await page.screenshot({ path: `test-results/calendar-compact-${width}.png`, fullPage: true, animations: 'disabled' })
   await event.focus()
   await event.press('Enter')
@@ -742,6 +760,7 @@ test('calendar shows a compact excursion label or a fallback for a missing train
   state.lesson!.participantsCount = 20
   await page.goto('/schedule')
   await expect(page.locator('.schedule-event-trainer')).toHaveText('Экскурсия (20 чел.)')
+  await expect(page.locator('.schedule-event-count')).toHaveText('· 20 чел.')
   state.lesson!.pricePerPerson = null
   await page.reload()
   await expect(page.locator('.schedule-event-trainer')).toHaveText('Без тренера')

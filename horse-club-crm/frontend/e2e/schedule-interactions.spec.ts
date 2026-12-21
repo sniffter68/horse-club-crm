@@ -26,6 +26,7 @@ test.beforeEach(async ({ page }) => {
 
 async function board(page: Page, label = 'По тренерам') {
   await page.goto('/schedule')
+  if ((page.viewportSize()?.width ?? 1280) < 768) await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
   const grouping = page.getByRole('combobox', { name: 'Группировка расписания' })
   await grouping.focus(); await grouping.press('ArrowDown'); await page.getByTitle(label, { exact: true }).click()
   await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0)

@@ -375,18 +375,71 @@ html[data-theme='dark'] .fc {
 .horse-workload-badge { margin: 0; font-size: 11px; line-height: 1.5; white-space: normal; }
 .horse-workload-badge:focus-visible { outline: 2px solid var(--crm-saddle); outline-offset: 2px; }
 .schedule-calendar .fc-event { overflow: hidden; cursor: pointer; }
-.schedule-calendar .fc-timegrid-slot { height: 84px; }
+.schedule-calendar-grid .fc-view-harness { overflow-x: auto; }
+.schedule-calendar-grid .fc-timeGridWeek-view { min-width: var(--schedule-week-width, 100%); }
+.schedule-calendar .fc-timegrid-slot { height: 74px; }
 .schedule-calendar .fc-event-main, .schedule-calendar .fc-event-main-frame { min-width: 0; height: 100%; overflow: hidden; }
 .schedule-calendar .fc-event:focus-visible { outline: 2px solid var(--crm-saddle); outline-offset: 1px; }
 .schedule-calendar .fc-event:hover { filter: brightness(1.08); }
 .schedule-calendar .fc-event, .schedule-calendar .resource-booking { animation: schedule-entry-appear 180ms ease-out; }
 @keyframes schedule-entry-appear { from { opacity: 0; } to { opacity: 1; } }
-.schedule-event-content { box-sizing: border-box; width: 100%; max-height: 100%; min-width: 0; padding: 6px; border-radius: 6px; overflow: hidden; text-align: start; font-size: 12px; line-height: 1.2; }
-.schedule-event-content > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.schedule-event-time { font-weight: 600; font-variant-numeric: tabular-nums; }
-.schedule-event-trainer { opacity: .9; }
-.schedule-event-rider { font-weight: 600; }
-.schedule-event-payment span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; padding-inline: 4px; border-radius: 4px; background: #f7f4f0; color: #3a2f2b; }
+.schedule-event-content {
+  --card-accent: var(--lesson-accent, var(--crm-text-secondary));
+  box-sizing: border-box; container-type: size; width: 100%; height: 100%; min-width: 0;
+  padding: 3px 6px; border: 1px solid color-mix(in srgb, var(--card-accent) 24%, var(--crm-paper));
+  border-radius: 6px; overflow: hidden; text-align: start; font-size: 12px; line-height: 1.25;
+  color: var(--crm-ink); background: color-mix(in srgb, var(--card-accent) 14%, var(--crm-paper));
+}
+.schedule-event-content > :not(.schedule-event-header), .schedule-event-header > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schedule-event-header { display: flex; align-items: center; justify-content: space-between; gap: 3px; margin-bottom: 2px; min-width: 0; }
+.schedule-event-time { font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.schedule-event-rider { display: flex; align-items: baseline; font-weight: 750; font-size: 13px; }
+.schedule-event-rider-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schedule-event-count { flex-shrink: 0; font-weight: 600; }
+.schedule-event-trainer, .schedule-event-meta, .schedule-event-label { color: var(--crm-text-secondary); }
+.schedule-event-payment { flex: 0 1 auto; min-width: 0; padding-inline: 4px; border-radius: 4px; font-size: 11px; font-weight: 650; }
+.schedule-event-payment--paid { color: #28523a; background: #dceee0; }
+.schedule-event-payment--unpaid { color: #843b39; background: #f8dddd; }
+.schedule-event-payment--partial { color: #72511b; background: #fae9c7; }
+.schedule-event-status { font-weight: 650; color: var(--crm-danger); font-size: 11px; }
+.schedule-event-status--completed { color: var(--crm-success); }
+.schedule-event-status--missed { color: var(--crm-warning); }
+html[data-theme='dark'] .schedule-event-content {
+  background: color-mix(in srgb, var(--card-accent) 30%, var(--crm-paper));
+  border-color: color-mix(in srgb, var(--card-accent) 55%, var(--crm-border));
+}
+html[data-theme='dark'] .schedule-event-payment--paid { color: #b6e4c4; background: #264b37; }
+html[data-theme='dark'] .schedule-event-payment--unpaid { color: #ffd1cf; background: #642e30; }
+html[data-theme='dark'] .schedule-event-payment--partial { color: #f6d79a; background: #5e451d; }
+html[data-theme='dark'] .schedule-event-status { color: #ffc0bc; }
+html[data-theme='dark'] .schedule-event-status--completed { color: #b6e4c4; }
+html[data-theme='dark'] .schedule-event-status--missed { color: #f6d79a; }
+@container (max-width: 185px) {
+  .schedule-event-header { flex-wrap: wrap; gap: 0; margin-bottom: 0; }
+  .schedule-event-time { flex-shrink: 1; }
+  .schedule-event-payment { max-width: 100%; }
+  .schedule-event-label { display: none; }
+}
+@container (max-width: 105px) {
+  .schedule-event-header { font-size: 11px; }
+  .schedule-event-rider { font-size: 12px; }
+  .schedule-event-payment { padding-inline: 2px; font-size: 10px; }
+}
+@container (max-width: 79px) {
+  .schedule-event-end { display: none; }
+}
+@container (max-height: 85px) {
+  .schedule-event-meta { display: none; }
+}
+@container (max-height: 64px) {
+  .schedule-event-trainer { display: none; }
+}
+@container (max-height: 36px) {
+  .schedule-event-header { flex-wrap: nowrap; gap: 2px; margin-bottom: 0; font-size: 10px; }
+  .schedule-event-rider { font-size: 11px; }
+  .schedule-event-payment { font-size: 10px; }
+  .schedule-event-horse { display: none; }
+}
 html[data-theme='dark'] .horse-workload-panel { background: var(--crm-paper); }
 @media (max-width: 767px) {
   .schedule-toolbar { width: 100%; }

@@ -30,6 +30,7 @@ for (const width of [1280, 375]) test(`parallel trainer cards remain separate an
   await expect(calendar).toHaveCount(2)
   const a = await calendar.nth(0).boundingBox(), b = await calendar.nth(1).boundingBox()
   expect(a && b && (a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1)).toBeTruthy()
+  if (width < 768) await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
   const grouping = page.getByRole('combobox', { name: 'Группировка расписания' })
   await grouping.focus(); await grouping.press('ArrowDown'); await page.getByTitle('По тренерам', { exact: true }).click()
   const cards = page.locator('.resource-booking')

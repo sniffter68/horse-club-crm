@@ -16,6 +16,7 @@ import { ServiceCancellationAction } from '../../components/ServiceCancellationA
 import { ScheduleEventContent } from './ScheduleEventContent'
 import { DeleteLessonAction } from './DeleteLessonAction'
 import { eventSummary } from './scheduleEventPresentation'
+import { parallelLayout } from './parallelLayout'
 import { BookingDateTimeInput } from '../../components/BookingDateTimePicker'
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { LessonGroupBadge, LessonGroupSummary, CompleteLessonModal, LessonPaymentBadge } from './LessonPayments'
@@ -113,6 +114,7 @@ export function SchedulePage() {
   const dayRange = dayBounds(workloadDate)
   const triadAvailability = useTriadAvailability(dayRange.from, dayRange.to, revision + workloadRevision, report)
   const entries = useMemo(() => scheduleEntries(lessons, triadBookings), [lessons, triadBookings])
+  const parallelCount = useMemo(() => Math.max(1, ...parallelLayout(entries).map(row => row.lanes)), [entries])
   const [workloadOpen, setWorkloadOpen] = useState(false)
   const [detail, setDetail] = useState<Lesson>()
   const [completing, setCompleting] = useState<Lesson>()
@@ -332,7 +334,7 @@ export function SchedulePage() {
         trainers={trainers.filter(t => !trainerId || t.id === trainerId)} horses={horses.filter(h => !horseId || h.id === horseId)} arenas={arenas.filter(a => !arenaId || a.id === arenaId)}
         workloads={triadAvailability.data?.horseWorkloads ?? []} occupancy={triadAvailability.data?.arenaOccupancy} moving={moving} onMove={moveEntry} renderQuick={(values, close) => <QuickSlotBooking initial={{ trainerId, arenaId, ...values }} horses={horses} trainers={trainers} arenas={arenas} report={report}
           onAdvanced={seed => { close(); openTriad(seed) }} onSaved={() => { close(); setRevision(r => r + 1) }} />} canManage={canManage && ready} onBook={openBooking} onOpen={openEntry} />}
-      <div hidden={grouping !== 'calendar'}>
+      <div hidden={grouping !== 'calendar'} className="schedule-calendar-grid" style={{ '--schedule-week-width': `${56 + 7 * Math.max(136, parallelCount * 106)}px` } as React.CSSProperties}>
       {schedule && <FullCalendar ref={calendarRef} plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin, luxonPlugin]} locale={ruLocale}
         timeZone={CLUB_TIME_ZONE} initialView={compactLayout ? 'timeGridDay' : 'timeGridWeek'}
         headerToolbar={compactLayout ? { left: 'prev,next', center: 'title', right: 'today' } : { left: 'prev,next today', center: 'title', right: 'timeGridWeek,timeGridDay' }}
@@ -353,11 +355,10 @@ export function SchedulePage() {
         }}
         events={entries.map(entry => ({ id: entry.source === 'booking' ? `triad:${entry.id}` : entry.id,
           title: eventSummary(entry), start: entry.startTime, end: entry.endTime,
-          backgroundColor: `color-mix(in srgb, ${entry.source === 'lesson' ? statuses[entry.status as Status].event : entry.completed ? 'var(--crm-success)' : entry.active ? 'var(--crm-saddle)' : 'var(--crm-warning)'} 18%, var(--crm-paper))`,
-          borderColor: trainers.find(trainer => trainer.id === entry.trainerId)?.scheduleColor || 'transparent', textColor: 'var(--crm-ink)' }))}
+          backgroundColor: 'transparent', borderColor: 'transparent', textColor: 'var(--crm-ink)' }))}
         eventContent={({ event }) => {
           const entry = entries.find(item => (item.source === 'booking' ? `triad:${item.id}` : item.id) === event.id)
-          return entry ? <ScheduleEventContent entry={entry} /> : null
+          return entry ? <ScheduleEventContent entry={entry} trainerColor={trainers.find(trainer => trainer.id === entry.trainerId)?.scheduleColor} /> : null
         }}
         eventClick={({ event }) => { if (event.id.startsWith('triad:')) { setTriadDetail(triadBookings.find(b => `triad:${b.id}` === event.id)); return } setError(undefined); const lesson = lessons.find(lesson => lesson.id === event.id); setDetail(lesson); if (lesson) setWorkloadDate(toLocalInput(new Date(lesson.startTime)).slice(0, 10)) }} />}
       </div>

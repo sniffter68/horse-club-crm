@@ -37,7 +37,6 @@ h1, h2, h3 { font-family: var(--crm-font-display); letter-spacing: -0.025em; }
 .login-page .login-card { position: relative; background: color-mix(in srgb, var(--crm-paper) 78%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid color-mix(in srgb, var(--crm-paper) 80%, var(--crm-border)); box-shadow: var(--crm-shadow-card); }
 .login-card h2.ant-typography { font-weight: 700; font-size: clamp(24px, 5vw, 30px); }
 
-.schedule-event-content { border-inline-start: 4px solid var(--lesson-accent, var(--crm-saddle)); padding-inline-start: 8px; }
 .monthly-payment-progress .ant-progress-bg { transform-origin: left center; animation: monthly-payment-fill 800ms cubic-bezier(0.22, 1, 0.36, 1) both; transition: width 800ms cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes monthly-payment-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes board-now-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(114 76 57 / 24%); } 50% { box-shadow: 0 0 0 5px rgb(114 76 57 / 0%); } }
@@ -51,7 +50,7 @@ h1, h2, h3 { font-family: var(--crm-font-display); letter-spacing: -0.025em; }
   .ant-card-hoverable:hover { transform: none; }
   .trainer-board .board-now-indicator { animation: none; }
 }
-@media (forced-colors: active) { .board-now-indicator { background: Highlight; } .schedule-event-content { border-inline-start-color: CanvasText; } }
+@media (forced-colors: active) { .board-now-indicator { background: Highlight; } .schedule-event-content { border-color: CanvasText; } }
 
 
 /* Horse Club UI 2.0 — shared visual layer, using the existing CRM palette. */
@@ -148,11 +147,8 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
 .schedule-calendar .fc .fc-col-header-cell { background: var(--crm-alabaster); padding-block: 8px; font-size: 13px; }
 .schedule-calendar .fc .fc-col-header-cell-cushion { color: var(--crm-ink); }
 .schedule-calendar .fc-timegrid-slot-label { font-size: 12px; }
-.schedule-calendar .fc-event { border-radius: 5px; }
-.schedule-calendar .schedule-event-content { font-size: 12px; padding: 5px 6px; border-inline-start-width: 3px; }
-.schedule-calendar .resource-booking { background: color-mix(in srgb, var(--crm-saddle) 18%, var(--crm-paper)); color: var(--crm-ink); }
-.schedule-calendar .resource-booking--completed { background: color-mix(in srgb, var(--crm-success) 18%, var(--crm-paper)); }
-.schedule-calendar .resource-booking--cancelled { background: color-mix(in srgb, var(--crm-warning) 18%, var(--crm-paper)); }
+.schedule-calendar .fc-event { border-radius: 6px; }
+.schedule-calendar .resource-booking { background: transparent; color: var(--crm-ink); }
 .schedule-detail-summary { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 14px; border-radius: 10px; background: var(--crm-alabaster); }
 .schedule-detail-summary > strong { font-size: 24px; font-weight: 700; line-height: 1.25; }
 .lesson-detail-content { display: flex; flex-direction: column; gap: 12px; }
@@ -209,11 +205,7 @@ html[data-theme='dark'] :is(.club-page-heading__icon, .workspace-kpi-icon) {
   .profile-header__avatar .ant-avatar { max-width: 68px; max-height: 68px; }
 }
 
-/* More of the working day visible at once; mobile retains larger tap targets. */
-.schedule-calendar .fc-timegrid-slot { height: 30px; }
-.schedule-calendar .schedule-event-content { padding-block: 3px; line-height: 1.15; }
 .schedule-page .ant-select-selection-placeholder { color: var(--crm-text-secondary); }
-@media (max-width: 767px) { .schedule-calendar .fc-timegrid-slot { height: 44px; } }
 
 /* Membership and payment views share the approved Duotone financial identity. */
 .membership-list-toolbar .ant-form-item:first-child { flex-basis: 260px; }

@@ -93,7 +93,7 @@ export function ResourceSchedule({ grouping, date, schedule, entries, trainers, 
                     event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', entry.id)
                   }} onDragEnd={() => { drag.current = null; window.setTimeout(() => { suppressClick.current = false }, 0) }}
                   aria-label={text} onClick={() => { if (!suppressClick.current) onOpen(entry) }}>
-                  <ScheduleEventContent entry={entry} />
+                  <ScheduleEventContent entry={entry} trainerColor={trainers.find(trainer => trainer.id === entry.trainerId)?.scheduleColor} />
                 </button></Tooltip>
               })}
             </div>
