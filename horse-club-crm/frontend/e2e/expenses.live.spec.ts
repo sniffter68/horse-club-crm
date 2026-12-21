@@ -10,7 +10,7 @@ test('admin login, real expense and immediate cash balance decrease', async ({ p
   await page.goto('/cash-desk')
   const balance = page.getByRole('region', { name: 'Остатки и выручка' }).locator('.ant-card').filter({ hasText: 'Касса клуба' })
   await expect(balance.locator('.ant-statistic-content')).toContainText(/5\s*000,10/)
-  await page.getByRole('button', { name: 'Добавить расход', exact: true }).click()
+  await page.getByRole('button', { name: 'Расход', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Внесение расхода', exact: true })
   await dialog.getByRole('spinbutton', { name: 'Сумма (руб.)', exact: true }).fill('1500')
   await dialog.getByRole('combobox', { name: 'Шаблон расхода', exact: true }).click()

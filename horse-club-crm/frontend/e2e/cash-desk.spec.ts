@@ -1,5 +1,63 @@
 import { test, expect, type Page } from './fixtures'
 
+for (const [width, theme] of [[1440, 'light'], [390, 'dark']] as const) test(`cashbox distribution and transfer at ${width}px ${theme}`, async ({ page }) => {
+  test.setTimeout(45000)
+  await setup(page, 'OWNER')
+  await page.setViewportSize({ width, height: 900 })
+  await page.addInitScript(mode => localStorage.setItem('horsecrm.color_mode', mode), theme)
+  let main = 4000, boarding = 2000, distributed = false
+  const journalQueries: URL[] = []
+  await page.route('**/api/finance/summary?*', route => route.fulfill({ json: {
+    distributionCompleted: distributed, balanceCash: '6000.00', balanceTotal: '6000.00',
+    monthlyActivity: { revenue: { main: '900', boarding: '500' }, balances: [
+      { method: 'CASH', total: '6000.00', main: main.toFixed(2), boarding: boarding.toFixed(2) },
+    ] }, totalRevenue: '0', totalExpenses: '0', operations: [],
+  } }))
+  await page.route('**/api/finance/journal?*', route => { journalQueries.push(new URL(route.request().url())); return route.fulfill({ json: { data: [], total: 0 } }) })
+  await page.route('**/api/cash/initial-distribution', route => {
+    const data = route.request().postDataJSON()
+    expect(data).toMatchObject({ main: 3500, boarding: 2500, comment: 'Сверка' })
+    expect(data.requestId).toBeTruthy()
+    main = data.main; boarding = data.boarding; distributed = true
+    return route.fulfill({ status: 201, json: { id: data.requestId } })
+  })
+  await page.route('**/api/cash/transfer', route => {
+    const data = route.request().postDataJSON()
+    expect(data).toMatchObject({ from: 'MAIN', to: 'BOARDING', amount: 100, comment: 'Перевод' })
+    main -= data.amount; boarding += data.amount
+    return route.fulfill({ status: 201, json: { id: data.requestId } })
+  })
+  await page.goto('/cash-desk')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+  const cards = page.locator('.cash-overview-cards .ant-card')
+  await expect(cards).toHaveCount(3)
+  await expect(cards.nth(0)).toContainText(/4\s000,00/)
+  await expect(cards.nth(1)).toContainText(/2\s000,00/)
+  await expect(cards.nth(2)).toContainText(/6\s000,00/)
+  await page.getByRole('button', { name: 'Первоначальное распределение', exact: true }).click()
+  let drawer = page.getByRole('dialog', { name: 'Первоначальное распределение наличных' })
+  await drawer.getByLabel('Наличные клуба, ₽').fill('3500')
+  await drawer.getByLabel('Наличные постоя, ₽').fill('2500')
+  await drawer.getByLabel('Комментарий').fill('Сверка')
+  await drawer.getByRole('button', { name: 'Провести' }).click()
+  await expect(drawer).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Первоначальное распределение', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Перевод между кассами', exact: true }).click()
+  drawer = page.getByRole('dialog', { name: 'Перевод между кассами' })
+  await drawer.getByLabel('Сумма, ₽').fill('100')
+  await drawer.getByLabel('Комментарий').fill('Перевод')
+  await drawer.getByRole('button', { name: 'Провести' }).click()
+  await expect(drawer).toBeHidden()
+  await expect(cards.nth(0)).toContainText(/3\s400,00/)
+  await expect(cards.nth(1)).toContainText(/2\s600,00/)
+  await expect(cards.nth(2)).toContainText(/6\s000,00/)
+  await page.getByText('Все кассы', { exact: true }).click()
+  await page.locator('.ant-select-dropdown:visible').getByText('Касса постоя', { exact: true }).click()
+  await expect.poll(() => journalQueries.at(-1)?.searchParams.get('cashboxType')).toBe('BOARDING')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+})
+
+
 for (const width of [1440, 390]) test(`two cashboxes and monthly reconciliation at ${width}px`, async ({ page }) => {
   const state = await setup(page, 'OWNER')
   await page.setViewportSize({ width, height: 900 })
@@ -45,7 +103,7 @@ for (const width of [1440, 390]) test(`two cashboxes and monthly reconciliation 
   await expect(balances).toContainText('Банковский терминал')
   await balances.getByRole('button', { name: 'Close' }).click()
 
-  await page.getByRole('button', { name: 'Добавить расход' }).click()
+  await page.getByRole('button', { name: 'Расход', exact: true }).click()
   const expense = page.getByRole('dialog', { name: 'Внесение расхода' })
   await expense.getByLabel('Сумма (руб.)').fill('300')
   await expense.getByRole('combobox', { name: 'Шаблон расхода' }).click()
@@ -219,7 +277,7 @@ for (const width of [1440, 390]) test(`journal filters, empty state, retry and r
   await page.goto('/cash-desk')
   await expect(page.getByText('Возврат за отмену', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Принять платёж', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Добавить расход', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Расход', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Закрыть смену', exact: true })).toBeDisabled()
   for (const [name, option] of [['Способ оплаты журнала', 'Карта владельца'], ['Тип операции', 'Расход']]) {
     await page.getByRole('combobox', { name, exact: true }).focus()
@@ -424,7 +482,7 @@ test('owner withdrawal retries same operation after uncertain failure and permit
       : route.fulfill({ json: { id: 'encashment' } })
   })
   await page.goto('/cash-desk')
-  await page.getByRole('button', { name: 'Выдача владельцу', exact: true }).click()
+  await page.getByRole('button', { name: 'Инкассация', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Выдача владельцу' })
   const amount = dialog.getByRole('spinbutton', { name: 'Сумма выдачи, ₽' })
   await amount.fill('6000'); await dialog.getByRole('button', { name: 'Подтвердить выдачу' }).click()
@@ -468,7 +526,7 @@ test('manager cannot see archive reconciliation or withdrawal controls', async (
   await setup(page, 'MANAGER'); await page.goto('/cash-desk')
   await expect(page.getByRole('button', { name: 'Обновить', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Сверка архива кассы' })).not.toBeVisible()
-  await expect(page.getByRole('button', { name: 'Выдача владельцу' })).not.toBeVisible()
+  await expect(page.getByRole('button', { name: 'Инкассация' })).not.toBeVisible()
 })
 for (const width of [1440, 390]) test(`expense 1500 reduces cash balance, filters and admin cancellation at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 })
@@ -476,7 +534,7 @@ for (const width of [1440, 390]) test(`expense 1500 reduces cash balance, filter
   await page.goto('/cash-desk')
   const balance = page.getByRole('region', { name: 'Остатки и выручка' })
   await expect(balance).toContainText(/5\s*000,00/)
-  await page.getByRole('button', { name: 'Добавить расход', exact: true }).click()
+  await page.getByRole('button', { name: 'Расход', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Внесение расхода', exact: true })
   await dialog.getByRole('button', { name: 'Внести расход', exact: true }).click()
   await expect(dialog).toContainText('Введите положительную сумму')
@@ -516,7 +574,7 @@ for (const width of [1440, 390]) test(`expense 1500 reduces cash balance, filter
 test('expense failure preserves payload for retry; manager cannot delete', async ({ page }) => {
   const state = await setup(page, 'MANAGER')
   await page.goto('/cash-desk')
-  await page.getByRole('button', { name: 'Добавить расход', exact: true }).click()
+  await page.getByRole('button', { name: 'Расход', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Внесение расхода' })
   await dialog.getByRole('spinbutton', { name: 'Сумма (руб.)' }).fill('1500')
   await dialog.getByText('Карта владельца', { exact: true }).click()
@@ -752,7 +810,7 @@ test('cash expense can be marked as a prior-period expense at creation and editi
     return route.fulfill({ json: row })
   })
   await page.goto('/cash-desk')
-  await page.getByRole('button', { name: 'Добавить расход', exact: true }).click()
+  await page.getByRole('button', { name: 'Расход', exact: true }).click()
   const create = page.getByRole('dialog', { name: 'Внесение расхода' })
   const prior = 'Расход закрытого периода (за прошлый месяц)'
   await create.getByRole('spinbutton', { name: 'Сумма (руб.)' }).fill('108000')

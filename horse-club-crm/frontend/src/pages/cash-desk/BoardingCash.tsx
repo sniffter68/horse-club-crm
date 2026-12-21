@@ -49,7 +49,7 @@ export function BoardingCash() {
   </Card>
 }
 
-function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPENSE'; onClose: () => void; onSaved: () => void }) {
+export function BoardingOperation({ kind, onClose, onSaved }: { kind: 'INCOME' | 'EXPENSE'; onClose: () => void; onSaved: () => void }) {
   const financial = useFinancialPeriods()
   const [form] = Form.useForm<{ method: ReceiptMethod; boardingContractId?: string; category?: string; amount: number; date: Dayjs; description: string; isPriorPeriodExpense?: boolean }>()
   const methods = usePaymentMethods()

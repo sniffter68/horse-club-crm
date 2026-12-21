@@ -1,3 +1,4 @@
+import { assertCashFunds } from '../payments/cashbox-balances';
 import { bookingNotificationTime, queueBookingChange } from '../bookings/booking-notifications';
 import { isAdministrativeRole } from '../auth/administrative-role';
 import { paymentChannel, receiptAmounts } from '../payments/payment-channels';
@@ -275,6 +276,7 @@ export class MembershipsService {
       const description = `Возврат за абонемент «${title.slice(0, 50)}» (клиент: ${clientName.slice(0, 50)}, обнулено: ${membership.remainedLessons} зан.).`
         + (reason ? ` Комментарий: ${reason}` : '');
       const shift = await tx.cashShift.findFirst({ where: { cashierId: actor.id, closedAt: null, archivedAt: null } });
+      if (paymentMethod === 'CASH') await assertCashFunds(tx, 'MAIN', amount, refundAt);
       const expense = await tx.expense.create({ data: {
         cashboxType: 'MAIN', amount, category: 'OTHER', operationType: 'REFUND', paymentMethod,
         description, date: refundAt, createdById: actor.id, shiftId: shift?.id,

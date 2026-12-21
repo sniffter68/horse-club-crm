@@ -7,7 +7,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ModuleAccessGuard, RequireModule } from '../auth/module-access.guard';
 import type { AuthUser } from '../auth/auth.types';
 import { CashManagementService } from './cash-management.service';
-import { ResetCashDto, WithdrawCashDto } from './dto/cash-management.dto';
+import { CashboxDistributionDto, CashboxTransferDto, ResetCashDto, WithdrawCashDto } from './dto/cash-management.dto';
 import { MonthlyClosingDto } from './dto/monthly-closing.dto';
 
 @ApiTags('Cash')
@@ -18,6 +18,18 @@ import { MonthlyClosingDto } from './dto/monthly-closing.dto';
 @Roles(Role.ADMIN)
 export class CashController {
   constructor(private readonly service: CashManagementService) {}
+
+  @Post('transfer')
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
+  transfer(@Body() dto: CashboxTransferDto, @Req() req: { user: AuthUser }) {
+    return this.service.transfer(dto, req.user);
+  }
+
+  @Post('initial-distribution')
+  @Roles(Role.OWNER, Role.ADMIN)
+  distribute(@Body() dto: CashboxDistributionDto, @Req() req: { user: AuthUser }) {
+    return this.service.distribute(dto, req.user);
+  }
 
   @Post('reset')
   reset(@Body() dto: ResetCashDto, @Req() req: { user: AuthUser }) {

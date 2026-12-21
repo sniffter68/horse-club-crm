@@ -5,7 +5,7 @@ import { DateTime } from 'luxon'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { currency } from './shared'
 
-export type CashboxClosingRow = { cashbox: string; method: string; opening: string | null; income: string | null; expense: string | null; closing: string | null }
+export type CashboxClosingRow = { cashbox: string; method: string; opening: string | null; income: string | null; expense: string | null; internal?: string | null; closing: string | null }
 type Cashbox = 'MAIN' | 'BOARDING'
 type Channel = { cashboxType: Cashbox; paymentMethod: CashChannel; closing: string | null; remaining: string | null; transferred: string | null }
 type TransferPlan = { date: string | null; channels: Channel[] }

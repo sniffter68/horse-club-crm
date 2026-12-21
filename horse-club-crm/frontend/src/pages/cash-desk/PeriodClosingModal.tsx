@@ -8,7 +8,7 @@ import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { usePermissions } from '../../modulePermissions'
 import type { CashboxClosingRow } from './MonthlyRevenueTransfer'
 
-type Closing = { isClosed: boolean; closedAt?: string; closedById?: string; cashboxes: Array<{ cashbox: 'MAIN' | 'BOARDING'; opening: string; income: string; expense: string; closing: string; oneOff: string; memberships: string; other: string }>;
+type Closing = { isClosed: boolean; closedAt?: string; closedById?: string; cashboxes: Array<{ cashbox: 'MAIN' | 'BOARDING'; opening: string; income: string; expense: string; internal?: string; closing: string; oneOff: string; memberships: string; other: string }>;
   cashChannels?: CashboxClosingRow[];
   ledgerSnapshot?: { cashboxes?: CashboxClosingRow[] };
   memberships: { recognizedRevenue: string; remainingMemberships?: number; remainingLessons: number; deferred: string }; warnings: string[]; pendingLessons: number; blockingReason?: string }
@@ -113,6 +113,7 @@ export function PeriodClosingModal({ open, onClose, afterClose }: { open: boolea
             { key: 'memberships', label: 'Абонементы', children: money(box.memberships) },
             { key: 'other', label: 'Прочие поступления', children: money(box.other) },
             { key: 'expense', label: 'Расход, включая выплаты', children: money(box.expense) },
+            ...(box.internal && Number(box.internal) !== 0 ? [{ key: 'internal', label: 'Внутренние перемещения наличных', children: money(box.internal) }] : []),
             { key: 'closing', label: 'Остаток на конец', children: <strong>{money(box.closing)}</strong> },
             ...channels.filter(row => row.cashbox === cashbox && row.closing !== null).map(row => ({
               key: row.method, label: channelLabel(row.method), children: row.closing === null ? '—' : money(row.closing),

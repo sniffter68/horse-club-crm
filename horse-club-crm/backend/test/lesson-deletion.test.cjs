@@ -36,7 +36,7 @@ function fixture({ debited = false, refunded = false, paid = false, failDelete =
   const matches = (row, where) => Object.entries(where).every(([key, value]) => (row[key] ?? null) === value);
   const tx = { ...silentNotificationSettings,
     user: { findMany: async () => [] },
-    $queryRaw: async () => [],
+    $queryRaw: async sql => sql.join?.('').includes('AS balance') ? [{ balance: new Prisma.Decimal(paid ? 500 : 0) }] : [],
     lesson: {
       findUnique: async ({ where }) => state.lesson?.id === where.id ? { ...state.lesson, bookings: state.bookings,
         operations: state.operations.filter(op => op.lessonId === where.id) } : null,

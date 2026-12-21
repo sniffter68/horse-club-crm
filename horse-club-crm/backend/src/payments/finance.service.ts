@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { rethrowFinancialPeriod } from './financial-period-error';
 import { cashShiftAt } from './cash-shift-boundary';
 import { aggregatePaymentMethods } from './cash-desk.math';
-import { cashboxBalances, cashboxChannelBalance, monthlyCashActivity } from './cashbox-balances';
+import { cashboxBalances, cashboxChannelBalance, monthlyCashActivity, assertCashFunds } from './cashbox-balances';
 import { paymentTurnover } from './payment-turnover';
 import { boardingCashBalances } from './boarding-cash-balances';
 import { cashAdjustments } from './cash-adjustments';
@@ -84,6 +84,10 @@ export class FinanceService {
         }
       }
       const shift = await cashShiftAt(tx, createdById, date);
+      if (dto.paymentMethod === 'CASH' && (dto.cashboxType ?? 'MAIN') === 'MAIN') {
+        if (date > new Date()) throw new BadRequestException('Дата наличного расхода не может быть в будущем');
+        await assertCashFunds(tx, 'MAIN', dto.amount);
+      }
       if (dto.cashboxType === 'BOARDING') {
         if (date > new Date()) throw new BadRequestException('Расход постоя не может быть в будущем');
         if (dto.category === 'SALARY') throw new BadRequestException('Зарплата проводится через ведомость персонала');
@@ -132,7 +136,7 @@ export class FinanceService {
         const method = updates.paymentMethod ?? row.paymentMethod;
         const amount = new Prisma.Decimal(updates.amount ?? row.amount);
         const extra = cashbox === row.cashboxType && method === row.paymentMethod ? amount.minus(row.amount) : amount;
-        if (cashbox === 'BOARDING' && extra.gt(0) && (await cashboxChannelBalance(tx, cashbox, method, now)).lt(extra)) {
+        if ((cashbox === 'BOARDING' || method === 'CASH') && extra.gt(0) && (await cashboxChannelBalance(tx, cashbox, method, now)).lt(extra)) {
           throw new BadRequestException('Недостаточно средств на выбранном счёте постоя');
         }
       }
@@ -197,10 +201,11 @@ export class FinanceService {
       const balance = await currentCashBalance(tx, asOf);
       const cashboxes = await cashboxBalances(tx, asOf);
       const monthlyActivity = await monthlyCashActivity(tx, asOf);
+      const distributionCompleted = Boolean(await tx.cashAuditLog.findFirst({ where: { action: 'CASHBOX_INITIAL_DISTRIBUTION' }, select: { id: true } }));
       const expenses = expenseTotals(expenseGroups);
       return { ...income, priorPeriodExpenses: expenseTotals(priorExpenses).total, totalExpensesCash: expenses.cash, totalExpensesCard: expenses.card, totalExpensesBankAccount: expenses.bank, totalExpenses: expenses.total,
         netCash: income.totalCash.minus(expenses.cash), netCard: income.totalCard.minus(expenses.card), netBankAccount: income.totalBankAccount.minus(expenses.bank), netTotal: income.totalRevenue.minus(expenses.total),
-        ...balance, cashboxes, monthlyActivity,
+        ...balance, cashboxes, monthlyActivity, distributionCompleted,
         operations, page: query.page, pageSize: query.pageSize };
     }, { isolationLevel: 'RepeatableRead' });
   }

@@ -83,6 +83,7 @@ function fixture(failAudit = false) {
   tx.membership = { findMany: async () => [] };
   tx.user = { findUniqueOrThrow: async () => ({ ...user, staffProfile: { fullName: 'Владелец клуба' } }) };
   tx.cashAuditLog = {
+    findFirst: async ({ where }) => state.audits.find(row => row.action === where.action),
     findUnique: async ({ where }) => state.audits.find(row => row.requestId === where.requestId),
     create: async ({ data }) => { if (failAudit) throw new Error('audit unavailable'); state.audits.push(data); return data; },
   };
@@ -236,10 +237,11 @@ test('service denies roles without administrative rights and reset without exact
 });
 
 test('HTTP: exact reset confirmation, UUID/money validation, session actor and administrative mutations', async () => {
-  let role = 'MANAGER', authenticated = true, calls = 0;
+  let role = 'MANAGER', authenticated = true, calls = 0, writable = true;
   const module = await Test.createTestingModule({ controllers: [CashController], providers: [RolesGuard, { provide: CashManagementService, useValue: {
     reset: (dto, actor) => { calls++; assert.equal(actor.id, user.id); return { success: true }; }, withdraw: () => { calls++; return {}; },
-  } }] }).overrideGuard(ModuleAccessGuard).useValue({ canActivate: () => true })
+    transfer: (dto, actor) => { assert.equal(actor.id, user.id); return dto; }, distribute: (dto, actor) => { assert.equal(actor.id, user.id); return dto; },
+  } }] }).overrideGuard(ModuleAccessGuard).useValue({ canActivate: () => writable })
     .overrideGuard(JwtAuthGuard).useValue({ canActivate: context => { context.switchToHttp().getRequest().user = { ...user, role }; return authenticated; } }).compile();
   const app = module.createNestApplication(); app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })); await app.init();
@@ -255,6 +257,21 @@ test('HTTP: exact reset confirmation, UUID/money validation, session actor and a
       await request(app.getHttpServer()).post('/api/cash/reset').send({ confirmation: 'RESET_CASH' }).expect(201);
       await request(app.getHttpServer()).post('/api/cash/withdraw').send({ amount: 1, requestId: randomUUID() }).expect(201);
     }
+    const transfer = { from: 'MAIN', to: 'BOARDING', amount: 10.01, comment: 'Перевод', requestId: randomUUID() };
+    const distribution = { main: 100, boarding: 50, comment: 'Сверка', requestId: randomUUID() };
+    role = 'TRAINER';
+    await request(app.getHttpServer()).post('/api/cash/transfer').send(transfer).expect(403);
+    role = 'MANAGER';
+    await request(app.getHttpServer()).post('/api/cash/transfer').send(transfer).expect(201);
+    await request(app.getHttpServer()).post('/api/cash/initial-distribution').send(distribution).expect(403);
+    role = 'OWNER';
+    await request(app.getHttpServer()).post('/api/cash/initial-distribution').send(distribution).expect(201);
+    for (const change of [{ amount: -1 }, { amount: 0.001 }, { from: 'OTHER' }, { comment: '  ' }, { requestId: 'invalid' }])
+      await request(app.getHttpServer()).post('/api/cash/transfer').send({ ...transfer, ...change }).expect(400);
+    writable = false;
+    await request(app.getHttpServer()).post('/api/cash/transfer').send(transfer).expect(403);
+    await request(app.getHttpServer()).post('/api/cash/initial-distribution').send(distribution).expect(403);
+    writable = true;
     authenticated = false; await request(app.getHttpServer()).post('/api/cash/reset').send({ confirmation: 'RESET_CASH' }).expect(403);
     assert.equal(calls, 4);
   } finally { await app.close(); }

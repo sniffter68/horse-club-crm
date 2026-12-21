@@ -8,7 +8,7 @@ const { CashboxService } = require('../dist/cashbox/cashbox.service');
 
 test('dashboard and cash desk share current club balances regardless of period, cashier or shift', async () => {
   const queries = [];
-  const tx = { $queryRaw: async () => [],
+  const tx = { cashAuditLog: { findFirst: async () => null }, $queryRaw: async () => [],
     payment: {
       groupBy: async ({ where }) => {
         queries.push(['payment', where]);
@@ -77,8 +77,8 @@ test('December owner transfer reduces the real boarding cash balance but leaves 
       if (query.includes('GROUP BY cashbox, method')) {
         const monthStart = new Date('2026-11-30T21:00:00Z');
         assert.equal(dates[0].getTime(), monthStart.getTime());
-        assert.match(query, /SUM\(amount\) FILTER \(WHERE at >=\s+AND NOT encashment AND NOT prior_period\) AS net/);
-        assert.match(query, /COUNT\(\*\) FILTER \(WHERE at >=\s+AND NOT encashment AND NOT prior_period\) AS count/);
+        assert.match(query, /SUM\(amount\) FILTER \(WHERE at >=\s+AND NOT encashment AND NOT prior_period AND NOT internal\) AS net/);
+        assert.match(query, /COUNT\(\*\) FILTER \(WHERE at >=\s+AND NOT encashment AND NOT prior_period AND NOT internal\) AS count/);
         return [{ cashbox: 'BOARDING', method: 'CASH', net: null, count: 0n, opening: retained.plus(transfer),
           transfers: transfer, expense: transfer, closing: retained }];
       }

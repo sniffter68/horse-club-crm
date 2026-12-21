@@ -1,3 +1,4 @@
+import { assertCashFunds } from './cashbox-balances';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -142,6 +143,7 @@ export class MonthlyReconciliationService {
           const amount = new Prisma.Decimal(target.actual).minus(current.closing);
           if (amount.isZero()) return { adjusted: false };
           if (current.closing !== dto.expected) throw new ConflictException('Остаток изменился. Обновите сводку перед корректировкой');
+          if (dto.method === 'CASH' && amount.lt(0)) await assertCashFunds(tx, dto.cashbox, amount.negated());
           await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'CASH_RECONCILIATION_ADJUSTMENT',
             actorId: actor.id, actorName: actor.email, details: { period, reconciliationId: record.id,
               cashbox: dto.cashbox, method: dto.method, amount: amount.toFixed(2), reason, before: current.closing, after: target.actual,

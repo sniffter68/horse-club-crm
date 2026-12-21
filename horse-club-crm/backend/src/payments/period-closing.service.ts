@@ -1,3 +1,4 @@
+import { cashInternalMovements } from './cash-adjustments';
 import { closingChannels } from './closing-channels';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -17,7 +18,7 @@ export function closingRange(dto: PeriodClosingDto) {
   if (!start.isValid || start.year < 2000) throw new BadRequestException('Укажите корректную дату периода');
   return { start, end: dto.type === 'MONTH' ? start.plus({ months: 1 }) : start.plus({ days: 1 }) };
 }
-type CashMovement = { cashbox: 'MAIN' | 'BOARDING'; opening: Prisma.Decimal; income: Prisma.Decimal; expense: Prisma.Decimal; oneOff: Prisma.Decimal; memberships: Prisma.Decimal; other: Prisma.Decimal };
+type CashMovement = { cashbox: 'MAIN' | 'BOARDING'; opening: Prisma.Decimal; income: Prisma.Decimal; expense: Prisma.Decimal; oneOff: Prisma.Decimal; memberships: Prisma.Decimal; other: Prisma.Decimal; internal: Prisma.Decimal };
 
 @Injectable()
 export class PeriodClosingService {
@@ -43,8 +44,8 @@ export class PeriodClosingService {
         closedAt: monthlyClosed.closedAt.toISOString(), closedById: monthlyClosed.closedById,
         ledgerSnapshot: monthlyClosed.ledgerSnapshot, cashChannels: channels,
         cashboxes: ['MAIN', 'BOARDING'].map(cashbox => {
-          const sum = (field: 'opening' | 'income' | 'expense' | 'closing') => channels.filter(r => r.cashbox === cashbox).reduce((n, r) => n.plus(String(r[field] ?? 0)), new Prisma.Decimal(0)).toFixed(2);
-          return { cashbox, opening: sum('opening'), income: sum('income'), expense: sum('expense'), closing: sum('closing'), oneOff: '0.00', memberships: '0.00', other: '0.00' };
+          const sum = (field: 'opening' | 'income' | 'expense' | 'internal' | 'closing') => channels.filter(r => r.cashbox === cashbox).reduce((n, r) => n.plus(String(r[field] ?? 0)), new Prisma.Decimal(0)).toFixed(2);
+          return { cashbox, opening: sum('opening'), income: sum('income'), expense: sum('expense'), internal: sum('internal'), closing: sum('closing'), oneOff: '0.00', memberships: '0.00', other: '0.00' };
         }),
         recognizedRevenue: monthlyClosed.recognizedRevenue.toFixed(2),
         memberships: { remainingMemberships: monthlyClosed.activeMembershipsCarriedOver,
@@ -56,19 +57,21 @@ export class PeriodClosingService {
       WITH movements AS (
         SELECT CASE WHEN p."boardingContractId" IS NULL THEN 'MAIN' ELSE 'BOARDING' END AS cashbox,
           COALESCE(p."paidAt", p."createdAt") AS at, COALESCE(p."netAmount", p.amount) AS income, 0::numeric AS expense,
-          CASE WHEN p."membershipId" IS NOT NULL THEN 'memberships' WHEN p."serviceId" IS NOT NULL OR p."bookingId" IS NOT NULL THEN 'oneOff' ELSE 'other' END AS kind
+          CASE WHEN p."membershipId" IS NOT NULL THEN 'memberships' WHEN p."serviceId" IS NOT NULL OR p."bookingId" IS NOT NULL THEN 'oneOff' ELSE 'other' END AS kind, 0::numeric AS internal
         FROM "Payment" p WHERE p.status = 'PAID' AND p."archivedAt" IS NULL
         UNION ALL
-        SELECT CASE WHEN p."boardingContractId" IS NULL THEN e."cashboxType"::text ELSE 'BOARDING' END, e.date, 0, e.amount, 'other'
+        SELECT CASE WHEN p."boardingContractId" IS NULL THEN e."cashboxType"::text ELSE 'BOARDING' END, e.date, 0, e.amount, 'other', 0::numeric
         FROM "Expense" e LEFT JOIN "Payment" p ON p.id = e."refundPaymentId"
         WHERE e."archivedAt" IS NULL AND e."cancelledAt" IS NULL
+        UNION ALL SELECT cashbox, at, 0, 0, 'internal', amount FROM (${cashInternalMovements}) internal_movements
       ) SELECT b.cashbox,
-        COALESCE(SUM(m.income-m.expense) FILTER (WHERE m.at < ${start.toJSDate()}),0) AS opening,
+        COALESCE(SUM(m.income-m.expense+m.internal) FILTER (WHERE m.at < ${start.toJSDate()}),0) AS opening,
         COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start.toJSDate()}),0) AS income,
         COALESCE(SUM(m.expense) FILTER (WHERE m.at >= ${start.toJSDate()}),0) AS expense,
         COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start.toJSDate()} AND kind='oneOff'),0) AS "oneOff",
         COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start.toJSDate()} AND kind='memberships'),0) AS memberships,
-        COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start.toJSDate()} AND kind='other'),0) AS other
+        COALESCE(SUM(m.income) FILTER (WHERE m.at >= ${start.toJSDate()} AND kind='other'),0) AS other,
+        COALESCE(SUM(m.internal) FILTER (WHERE m.at >= ${start.toJSDate()}),0) AS internal
       FROM (VALUES ('MAIN'),('BOARDING')) b(cashbox) LEFT JOIN movements m ON m.cashbox=b.cashbox AND m.at < ${end.toJSDate()}
       GROUP BY b.cashbox ORDER BY b.cashbox DESC`;
     const [revenue, memberships, pending, totalRevenue, ledger] = await Promise.all([
@@ -101,7 +104,7 @@ export class PeriodClosingService {
       ledgerSnapshot: ledger ?? { cashboxes: await cashboxClosingChannels(tx, start.toJSDate(), end.toJSDate()) },
       ...(ledger ? { recognizedRevenue: (totalRevenue?._sum.amount ?? new Prisma.Decimal(0)).plus(ledger.boardingRecognizedRevenue).toFixed(2) } : {}),
       cashboxes: boxes.map(row => ({ cashbox: row.cashbox, opening: row.opening.toFixed(2), income: row.income.toFixed(2), expense: row.expense.toFixed(2),
-        closing: row.opening.plus(row.income).minus(row.expense).toFixed(2), oneOff: row.oneOff.toFixed(2), memberships: row.memberships.toFixed(2), other: row.other.toFixed(2) })),
+        internal: new Prisma.Decimal(row.internal ?? 0).toFixed(2), closing: row.opening.plus(row.income).minus(row.expense).plus(row.internal ?? 0).toFixed(2), oneOff: row.oneOff.toFixed(2), memberships: row.memberships.toFixed(2), other: row.other.toFixed(2) })),
       memberships: { recognizedRevenue: (revenue._sum.amount ?? new Prisma.Decimal(0)).toFixed(2), remainingMemberships, remainingLessons, deferred: deferred.toFixed(2) },
       warnings: pending ? [`Не отмечены занятия: ${pending} шт. Проверьте их перед закрытием.`] : [], pendingLessons: pending };
   }

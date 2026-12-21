@@ -17,7 +17,9 @@ import { CashOverview } from './CashOverview'
 import { CashJournal } from './CashJournal'
 import { cashTime, currency, periodRange, type CashShift, type CashSummary } from './shared'
 import { ExpenseHistory, ExpenseModal } from './expenses'
-import { CashManagement } from './CashManagement'
+import { CashDeskPaymentModal } from './CashDeskPaymentModal'
+import { BoardingOperation } from './BoardingCash'
+import { CashManagement, InternalCashForm } from './CashManagement'
 import { isUuid } from '../../uuid'
 
 export function CashDeskPage() {
@@ -32,6 +34,8 @@ function CashDeskBook() {
   const writable = canWrite('CASHBOX')
   const { data: role } = usePermissions({})
   const [expenseOpen, setExpenseOpen] = useState(false)
+  const [income, setIncome] = useState<'MAIN' | 'BOARDING'>()
+  const [internal, setInternal] = useState<'transfer' | 'distribution'>()
   const [reconciliationOpen, setReconciliationOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   const period = params.get('period') || 'today'
@@ -46,7 +50,7 @@ function CashDeskBook() {
   const [shiftBusy, setShiftBusy] = useState(false)
   const shiftPending = useRef(false)
   const [shiftError, setShiftError] = useState<string>()
-  const [form] = Form.useForm<{ startingCash: number }>()
+  const [form] = Form.useForm<{ startingCash: number; startingBoardingCash: number }>()
   const { modal, message } = App.useApp()
   const changeParams = (values: Record<string, string>) => setParams(current => { const next = new URLSearchParams(current); for (const [key, value] of Object.entries(values)) next.set(key, value); return next })
   useEffect(() => {
@@ -84,16 +88,17 @@ function CashDeskBook() {
   // URL primitives own loading and filter state.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, from, to, dateBasis, refresh])
-  const openShift = async ({ startingCash }: { startingCash: number }) => {
+  const openShift = async ({ startingCash, startingBoardingCash }: { startingCash: number; startingBoardingCash: number }) => {
     if (shiftPending.current) return
     shiftPending.current = true; setShiftBusy(true); setShiftError(undefined)
     try {
-      await httpClient.post(`${API_URL}/payments/shifts`, { startingCash })
+      await httpClient.post(`${API_URL}/payments/shifts`, { startingCash, startingBoardingCash })
       setOpening(false); setRefresh(value => value + 1); void message.success('Смена открыта')
     } catch (cause) { setShiftError(toHttpError(cause).message) }
     finally { shiftPending.current = false; setShiftBusy(false) }
   }
-  const closeShift = () => modal.confirm({ title: 'Закрыть кассовую смену?', content: 'Новые платежи больше не попадут в эту смену.', okText: 'Закрыть смену', cancelText: 'Продолжить работу', onOk: async () => {
+  const physicalCash = summary?.monthlyActivity?.balances?.find(row => row.method === 'CASH')
+  const closeShift = () => modal.confirm({ title: 'Закрыть кассовую смену?', content: <Space direction="vertical"><span>Касса клуба: {currency(physicalCash?.main)}</span><span>Касса постоя: {currency(physicalCash?.boarding)}</span><span>Всего наличных: {currency(summary?.balanceCash)}</span></Space>, okText: 'Закрыть смену', cancelText: 'Продолжить работу', onOk: async () => {
     if (shiftPending.current) return
     shiftPending.current = true; setShiftBusy(true)
     try {
@@ -105,7 +110,10 @@ function CashDeskBook() {
   return <Space className="cash-desk-page gap-6" direction="vertical" size="large" style={{ width: '100%' }}>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
     <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><Typography.Title level={2}><ClubHeading icon="wallet">Касса</ClubHeading></Typography.Title><Space wrap>
-      {writable && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setExpenseOpen(true)}>Добавить расход</Button>}
+      {writable && <><Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setIncome('MAIN')}>Приход</Button><Button onClick={() => setIncome('BOARDING')}>Приход постоя</Button>
+        <Button onClick={() => setExpenseOpen(true)}>Расход</Button>
+        <Button disabled={!physicalCash || Boolean(error)} onClick={() => setInternal('transfer')}>Перевод между кассами</Button>
+        {isAdministrativeRole(role) && summary?.distributionCompleted === false && <Button disabled={!physicalCash || Boolean(error)} onClick={() => setInternal('distribution')}>Первоначальное распределение</Button>}</>}
       <Button onClick={() => setReconciliationOpen(true)}>Сверка остатков</Button>
       {isAdministrativeRole(role) && <CashManagement writable={writable} />}
       <Button aria-label="Обновить" title="Обновить" icon={<ReloadOutlined aria-hidden />} loading={loading} onClick={() => setRefresh(value => value + 1)} />
@@ -113,7 +121,7 @@ function CashDeskBook() {
     <CashOverview loading={loading} summary={error ? undefined : summary} />
     <Card><Space wrap>
       <Tag>{shift ? `Смена открыта ${cashTime(shift.openedAt)}` : 'Нет открытой смены'}</Tag>
-      {shift ? <><Typography.Text>Размен на начало: {currency(shift.startingCash)}</Typography.Text><Button disabled={!writable || shiftBusy} loading={shiftBusy} onClick={closeShift}>Закрыть смену</Button></> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); setOpening(true) }}>Открыть смену</Button>}
+      {shift ? <><Typography.Text>Размен на начало: {currency(shift.startingCash)}</Typography.Text><Button disabled={!writable || shiftBusy} loading={shiftBusy} onClick={closeShift}>Закрыть смену</Button></> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); form.setFieldsValue({ startingCash: Math.max(0, Number(physicalCash?.main ?? 0)), startingBoardingCash: Math.max(0, Number(physicalCash?.boarding ?? 0)) }); setOpening(true) }}>Открыть смену</Button>}
     </Space></Card>
     <section className="cash-summary-section gap-6" aria-labelledby="cash-turnover-title">
       <Typography.Title level={3} id="cash-turnover-title">Обороты за выбранный период</Typography.Title>
@@ -139,10 +147,13 @@ function CashDeskBook() {
     <Drawer open={reconciliationOpen} destroyOnHidden onClose={() => setReconciliationOpen(false)} title="Сверка остатков" width={860}>
       <MonthlyReconciliation writable={writable && isAdministrativeRole(role)} refresh={refresh} />
     </Drawer>
+    {income === 'MAIN' && <CashDeskPaymentModal variant="drawer" onClose={() => setIncome(undefined)} />}
+    {income === 'BOARDING' && <BoardingOperation kind="INCOME" onClose={() => setIncome(undefined)} onSaved={() => { setIncome(undefined); setRefresh(value => value + 1) }} />}
+    {internal && <InternalCashForm distribution={internal === 'distribution'} balances={physicalCash} onClose={() => setInternal(undefined)} />}
     {expenseOpen && <ExpenseModal variant="drawer" onClose={() => setExpenseOpen(false)} />}
     <Modal open={opening} title="Открыть смену" onCancel={() => { if (!shiftBusy) setOpening(false) }} maskClosable={false} okText="Открыть смену" cancelText="Отмена" confirmLoading={shiftBusy} onOk={() => form.submit()}>
       {shiftError && <Alert type="error" message={shiftError} />}
-      <Form form={form} noValidate layout="vertical" initialValues={{ startingCash: 0 }} onFinish={openShift} disabled={shiftBusy}><Form.Item name="startingCash" label="Наличные на начало смены, ₽" rules={[{ required: true, type: 'number', min: 0, message: 'Введите сумму от нуля' }]}><InputNumber min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item></Form>
+      <Form form={form} noValidate layout="vertical" initialValues={{ startingCash: 0, startingBoardingCash: 0 }} onFinish={openShift} disabled={shiftBusy}><Form.Item name="startingCash" label="Наличные клуба на начало смены, ₽" rules={[{ required: true, type: 'number', min: 0, message: 'Введите сумму от нуля' }]}><InputNumber min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item><Form.Item name="startingBoardingCash" label="Наличные постоя на начало смены, ₽" rules={[{ required: true, type: 'number', min: 0 }]}><InputNumber min={0} max={9999999999.99} precision={2} style={{ width: '100%' }} /></Form.Item></Form>
     </Modal>
   </Space>
 }

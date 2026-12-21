@@ -1,3 +1,4 @@
+import { physicalCashBalances } from './cashbox-balances';
 import { isAdministrativeRole } from '../auth/administrative-role';
 import { receiptAmounts } from './payment-channels';
 import { randomUUID } from 'node:crypto';
@@ -178,9 +179,14 @@ export class CashDeskService {
     return this.atomic(async tx => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${cashierId}, 0))::text`;
       if (await tx.cashShift.findFirst({ where: { cashierId, archivedAt: null, closedAt: null } })) throw new ConflictException('Смена уже открыта');
-      const shift = await tx.cashShift.create({ data: { cashierId, startingCash: dto.startingCash, notes: dto.notes?.trim() } });
+      const balances = await physicalCashBalances(tx, new Date());
+      const startingCash = new Prisma.Decimal(dto.startingCash).plus(dto.startingBoardingCash ?? 0);
+      if (startingCash.gt(9999999999.99)) throw new BadRequestException('Слишком большая сумма наличных');
+      const shift = await tx.cashShift.create({ data: { cashierId, startingCash, notes: dto.notes?.trim() } });
       await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'SHIFT_OPENED', actorId: cashierId, actorName: cashierId,
-        details: { shiftId: shift.id, startingCash: String(dto.startingCash) } } });
+        details: { shiftId: shift.id, startingCash: startingCash.toFixed(2), countedMain: dto.startingBoardingCash === undefined ? null : new Prisma.Decimal(dto.startingCash).toFixed(2),
+          countedBoarding: dto.startingBoardingCash === undefined ? null : new Prisma.Decimal(dto.startingBoardingCash).toFixed(2),
+          mainCash: balances.main.toFixed(2), boardingCash: balances.boarding.toFixed(2) } } });
       return shift;
     });
   }
@@ -188,8 +194,10 @@ export class CashDeskService {
     return this.atomic(async tx => {
       const shift = await tx.cashShift.findFirst({ where: { id, cashierId, archivedAt: null, closedAt: null } });
       if (!shift) throw new ConflictException('Открытая смена не найдена');
-      const closed = await tx.cashShift.update({ where: { id }, data: { closedAt: new Date() } });
-      await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'SHIFT_CLOSED', actorId: cashierId, actorName: cashierId, details: { shiftId: id } } });
+      const closedAt = new Date();
+      const balances = await physicalCashBalances(tx, closedAt);
+      const closed = await tx.cashShift.update({ where: { id }, data: { closedAt } });
+      await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'SHIFT_CLOSED', actorId: cashierId, actorName: cashierId, details: { shiftId: id, mainCash: balances.main.toFixed(2), boardingCash: balances.boarding.toFixed(2), totalCash: balances.total.toFixed(2) } } });
       return closed;
     });
   }
