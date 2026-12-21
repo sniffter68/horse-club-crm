@@ -18,13 +18,13 @@ export function closingChannels(snapshot: Prisma.JsonValue) {
     return group ? [{ ...group, cashbox }] : [];
   });
   const channels = new Map<string, { cashbox: string; method: string; opening: string | null;
-    income: string | null; expense: string | null; closing: string | null }>();
+    income: string | null; expense: string | null; internal?: string | null; closing: string | null }>();
   const add = (cashbox: string, method: string, value: Prisma.JsonValue | undefined) => {
     const row = object(value);
     const closing = amount(row?.closing ?? value);
     if (closing === null) return;
     channels.set(`${cashbox}:${method}`, {
-      cashbox, method, closing, opening: amount(row?.opening), income: amount(row?.income), expense: amount(row?.expense),
+      cashbox, method, closing, opening: amount(row?.opening), income: amount(row?.income), expense: amount(row?.expense), ...(row?.internal !== undefined ? { internal: amount(row.internal) } : {}),
     });
   };
   for (const value of [...rows, ...groupedRows, grouped, ledger]) {

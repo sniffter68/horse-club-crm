@@ -59,7 +59,7 @@ test('expense and its audit commit together; audit failure rolls back, retries n
   let committed = { expense: null, audit: null }, failAudit = true;
   const service = new FinanceService({ $transaction: async work => {
     const draft = { ...committed };
-    const tx = { clubPaymentSettings: { findUnique: async () => null }, $queryRaw: async () => [], cashShift: { findFirst: async () => null }, expense: {
+    const tx = { clubPaymentSettings: { findUnique: async () => null }, $queryRaw: async sql => sql.join('').includes('AS balance') ? [{ balance: new Prisma.Decimal(100) }] : [], cashShift: { findFirst: async () => null }, expense: {
       findUnique: async () => draft.expense,
       create: async ({ data }) => draft.expense = { ...data, id: randomUUID(), amount: new Prisma.Decimal(data.amount), receiptUrl: null },
     }, cashAuditLog: { create: async ({ data }) => { if (failAudit) throw new Error('audit failed'); draft.audit = data; } } };

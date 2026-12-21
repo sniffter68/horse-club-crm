@@ -56,13 +56,13 @@ for (const now of ['2026-10-19T21:05:00Z', '2026-10-20T20:59:59.999Z']) {
       ['2026-10-20T23:59:59.999+03:00', '2026-10-20T20:59:59.999Z'],
       ['2026-10-20T20:59:59.999Z', '2026-10-20T20:59:59.999Z'],
     ]) {
-      const dto = plainToInstance(CreateExpenseDto, { ...valid, date });
+      const dto = plainToInstance(CreateExpenseDto, { ...valid, paymentMethod: 'CARD', date });
       assert.equal((await validate(dto)).length, 0);
       const expense = await service.create(dto, 'author');
       assert.equal(expense.date.toISOString(), expected);
       assert.equal(expense.createdById, 'author');
     }
-    const withoutDate = await service.create(valid, 'author');
+    const withoutDate = await service.create({ ...valid, paymentMethod: 'CARD' }, 'author');
     assert.equal(withoutDate.date.getTime(), Date.parse(now));
     for (const date of ['2026-10-21', '2026-10-21T00:00:00+03:00', '2026-10-20T21:00:00Z']) {
       assert.throws(() => service.create({ ...valid, date }, 'author'), e => e.status === 400 && e.message === 'Дата расхода не может быть в будущем');
@@ -79,7 +79,7 @@ test('summary subtracts CASH/CARD expenses exactly and keeps cumulative balance 
       if (statement.sql.includes('GROUP BY method')) return [['CASH', '5000.10'], ['CARD_TERMINAL', '3000.20'], ['SBP', '100']].map(([method, amount]) => ({ method, amount: new Prisma.Decimal(amount), count: 1 }));
       if (statement.sql.includes('ORDER BY at')) assert.deepEqual(statement.values.slice(-2), [20, 20]);
       return [];
-    }, cashAuditLog: { create: async () => ({}) },
+    }, cashAuditLog: { create: async () => ({}), findFirst: async () => null },
       payment: { groupBy: async args => { queries.push(args); return [group('CASH', '10000.10'), group('CARD', '5000.20')]; } },
       expense: { groupBy: async args => { queries.push(args); assert.equal(args.where.cancelledAt, null); return args.where.isPriorPeriodExpense ? [] : args.where.date.gte ? [expenseGroup('CASH', '1500'), expenseGroup('CARD', '200.10')] : [expenseGroup('CASH', '2500'), expenseGroup('CARD', '400.10')]; } },
     });
@@ -96,7 +96,7 @@ test('create attaches authenticated author, shift and amount in serializable tra
   let saved, writes = 0;
   const service = new FinanceService({ $transaction: async (work, options) => {
     assert.equal(options.isolationLevel, 'Serializable');
-    return work({ $queryRaw: async () => [], cashAuditLog: { create: async () => ({}) }, cashShift: { findFirst: async ({ where }) => where.closedAt === null ? { id: 'shift' } : null }, expense: {
+    return work({ $queryRaw: async sql => sql.join('').includes('AS balance') ? [{ balance: new Prisma.Decimal(10000) }] : [], cashAuditLog: { create: async () => ({}) }, cashShift: { findFirst: async ({ where }) => where.closedAt === null ? { id: 'shift' } : null }, expense: {
       findUnique: async () => saved,
       create: async ({ data }) => { writes++; return saved = { ...data, id: randomUUID(), amount: new Prisma.Decimal(data.amount), receiptUrl: null }; },
     } });

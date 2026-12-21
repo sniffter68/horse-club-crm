@@ -42,7 +42,7 @@ function correctionFixture(closed = false) {
     bookingId: null, membershipId: null, boardingContractId: 'contract', cashierId: actor.id, shiftId: 'shift',
     paidAt: new Date('2026-01-02'), createdAt: new Date('2026-01-02'), description: 'Before', archivedAt: null, refundExpense: null };
   let audit, saved;
-  const tx = { clubPaymentSettings: { findUnique: async () => null }, $queryRaw: async () => [], cashShift: { findUnique: async () => ({ closedAt: closed ? new Date() : null }),
+  const tx = { clubPaymentSettings: { findUnique: async () => null }, $queryRaw: async sql => sql.join('').includes('AS balance') ? [{ balance: decimal(100) }] : [], cashShift: { findUnique: async () => ({ closedAt: closed ? new Date() : null }),
     findFirst: async args => args.where.closedAt === null ? { id: 'shift' } : null },
     payment: { findUnique: async () => current, update: async args => { saved = args.data; return { ...current, ...args.data }; } },
     cashAuditLog: { create: async args => { audit = args.data; } },

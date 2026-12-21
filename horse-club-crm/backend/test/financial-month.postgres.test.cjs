@@ -235,6 +235,7 @@ test('PostgreSQL: historical month snapshots, reconciliation, cash channels and 
     await t.test('reclassify an actual December expense and reconcile two frozen statements against a shared payment', async () => {
       const finance = new FinanceService(p);
       const header = new CashboxService(p);
+      await p.payment.create({ data: { clientId: client.id, amount: 233300, method: 'CASH', status: 'PAID', paidAt: new Date('2026-12-01T10:00:00Z') } });
       const before = await header.summary();
       const december = { year: 2026, month: 12 };
       const beforeReport = await monthly.status(december);

@@ -115,7 +115,7 @@ export function MonthlyClosingPanel({ canClose, refresh }: { canClose: boolean; 
           dataSource={reconciliation.cashChannels ?? reconciliation.ledgerSnapshot?.cashboxes} columns={[
             { title: 'Касса', dataIndex: 'cashbox', render: value => value === 'MAIN' ? 'Основная' : value === 'BOARDING' ? 'Постой' : 'По клубу' },
             { title: 'Счёт', dataIndex: 'method', render: channelLabel },
-            ...(['opening', 'income', 'expense', 'closing'] as const).map((field, i) => ({ title: ['Входящее сальдо', 'Приход', 'Расход', 'Исходящее сальдо'][i], dataIndex: field, render: (value: string | null) => value === null ? '—' : currency(value) })),
+            ...(['opening', 'income', 'expense', 'internal', 'closing'] as const).map((field, i) => ({ title: ['Входящее сальдо', 'Приход', 'Расход', 'Внутренние перемещения', 'Исходящее сальдо'][i], dataIndex: field, render: (value: string | null) => value == null ? '—' : currency(value) })),
           ]} />}
         {reconciliation.isClosed && <Alert type="warning" showIcon message="Месяц уже закрыт. Остатки уже перенесены" />}
         <CashReceiptsBreakdown rows={reconciliation.ledgerSnapshot?.receiptsByMethod} />

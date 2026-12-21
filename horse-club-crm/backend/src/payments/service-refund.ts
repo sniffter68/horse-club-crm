@@ -1,3 +1,4 @@
+import { assertCashFunds } from './cashbox-balances';
 import { isAdministrativeRole } from '../auth/administrative-role';
 import { paymentChannel } from './payment-channels';
 import { randomUUID } from 'node:crypto';
@@ -71,7 +72,9 @@ export async function refundService(tx: Prisma.TransactionClient, source: Refund
       const amount = Prisma.Decimal.min(remaining, payment.amount);
       if (amount.lte(0)) break;
       // The client receives the gross refund. The original bank fee remains a cost.
-      await tx.expense.create({ data: { amount, operationType: 'REFUND', paymentMethod: method === 'BANK' ? 'CARD' : method, category: 'OTHER',
+      const cashboxType = payment.boardingContractId ? 'BOARDING' : 'MAIN';
+      if (method === 'CASH') await assertCashFunds(tx, cashboxType, amount);
+      await tx.expense.create({ data: { cashboxType, amount, operationType: 'REFUND', paymentMethod: method === 'BANK' ? 'CARD' : method, category: 'OTHER',
         description: `${quote.label}${dto.reason?.trim() ? `: ${dto.reason.trim()}` : ''}`.slice(0, 500),
         refundPaymentId: payment.id, createdById: actor.id, shiftId: shift?.id } });
       remaining = remaining.minus(amount);

@@ -8,9 +8,9 @@ import { DateTime } from 'luxon';
 import type { AuthUser } from '../auth/auth.types';
 import { isSerializationFailure } from '../common/serialization-failure';
 import { PrismaService } from '../prisma/prisma.service';
-import { ResetCashDto, TransferMonthlyRevenueDto, WithdrawCashDto } from './dto/cash-management.dto';
+import { CashboxDistributionDto, CashboxTransferDto, ResetCashDto, TransferMonthlyRevenueDto, WithdrawCashDto } from './dto/cash-management.dto';
 import { MonthlyClosingDto } from './dto/monthly-closing.dto';
-import { archivedCashboxBalances, cashboxBalances, cashboxChannelBalance } from './cashbox-balances';
+import { archivedCashboxBalances, cashboxBalances, cashboxChannelBalance, physicalCashBalances } from './cashbox-balances';
 import { membershipReserve } from './membership-reserve';
 import { cashShiftAt } from './cash-shift-boundary';
 import { rethrowFinancialPeriod } from './financial-period-error';
@@ -44,6 +44,58 @@ export class CashManagementService {
       try { return await this.prisma.$transaction(work, { isolationLevel: 'Serializable' }); }
       catch (error) { if (isSerializationFailure(error) && attempt < 4) continue; rethrowFinancialPeriod(error); }
     }
+  }
+
+  transfer(dto: CashboxTransferDto, user: AuthUser) {
+    if (!isAdministrativeRole(user.role) && user.role !== Role.MANAGER) throw new ForbiddenException('Для перевода требуется доступ к кассе');
+    if (dto.from === dto.to) throw new BadRequestException('Выберите разные кассы');
+    const amount = new Prisma.Decimal(dto.amount);
+    if (!amount.isFinite() || amount.lte(0) || amount.decimalPlaces() > 2 || amount.gt('9999999999.99'))
+      throw new BadRequestException('Введите положительную сумму с точностью до копеек');
+    const fingerprint = JSON.stringify([dto.from, dto.to, amount.toFixed(2), dto.comment.trim()]);
+    return this.internalMovement(user, dto.requestId, 'CASHBOX_TRANSFER', fingerprint, async (tx, asOf) => {
+      const balances = await physicalCashBalances(tx, asOf);
+      if ((dto.from === 'MAIN' ? balances.main : balances.boarding).lt(amount))
+        throw new BadRequestException('Недостаточно наличных в кассе отправителя');
+      const boardingDelta = dto.to === 'BOARDING' ? amount : amount.negated();
+      return { from: dto.from, to: dto.to, amount: amount.toFixed(2), boardingDelta: boardingDelta.toFixed(2), comment: dto.comment.trim() };
+    });
+  }
+
+  distribute(dto: CashboxDistributionDto, user: AuthUser) {
+    this.authorize(user);
+    const main = new Prisma.Decimal(dto.main), boarding = new Prisma.Decimal(dto.boarding);
+    if ([main, boarding].some(value => !value.isFinite() || value.lt(0) || value.decimalPlaces() > 2 || value.gt('9999999999.99')))
+      throw new BadRequestException('Введите неотрицательные суммы с точностью до копеек');
+    const fingerprint = JSON.stringify([main.toFixed(2), boarding.toFixed(2), dto.comment.trim()]);
+    return this.internalMovement(user, dto.requestId, 'CASHBOX_INITIAL_DISTRIBUTION', fingerprint, async (tx, asOf) => {
+      if (await tx.cashAuditLog.findFirst({ where: { action: 'CASHBOX_INITIAL_DISTRIBUTION' } }))
+        throw new ConflictException('Первоначальное распределение уже проведено');
+      const previous = await physicalCashBalances(tx, asOf);
+      if (!main.plus(boarding).equals(previous.total)) throw new ConflictException('????? ?????Выберите разные кассы???? ? ??????? ????? ???????? ????????');
+      return { beforeMain: previous.main.toFixed(2), beforeBoarding: previous.boarding.toFixed(2),
+        main: main.toFixed(2), boarding: boarding.toFixed(2), boardingDelta: boarding.minus(previous.boarding).toFixed(2), comment: dto.comment.trim() };
+    });
+  }
+
+  private internalMovement(user: AuthUser, requestId: string, action: string, fingerprint: string,
+    movement: (tx: Prisma.TransactionClient, at: Date) => Promise<Prisma.InputJsonObject>) {
+    return this.atomic(async tx => {
+      // Serialize new internal movements with receipts, expenses and the audit ledger.
+      await tx.$executeRaw`LOCK TABLE "Payment", "Expense", "CashAuditLog" IN EXCLUSIVE MODE`;
+      const previous = await tx.cashAuditLog.findUnique({ where: { requestId } });
+      if (previous) {
+        if (previous.action !== action || previous.actorId !== user.id || (previous.details as Prisma.JsonObject).fingerprint !== fingerprint)
+          throw new ConflictException('Ключ операции уже использован');
+        return previous;
+      }
+      const at = new Date();
+      await tx.$queryRaw`SELECT assert_financial_period_open(${at}::timestamptz)::text`;
+      const details = await movement(tx, at);
+      const shift = await cashShiftAt(tx, user.id, at);
+      return tx.cashAuditLog.create({ data: { requestId, action, actorId: user.id, actorName: user.email,
+        details: { ...details, fingerprint, effectiveAt: at.toISOString(), shiftId: shift?.id ?? null } } });
+    });
   }
 
   reset(dto: ResetCashDto, user: AuthUser) {

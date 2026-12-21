@@ -18,13 +18,14 @@ export function CashOverview({ summary, loading }: { summary?: CashSummary; load
   return <section className="cash-summary-section" aria-label="Остатки и выручка">
     <div className="cash-overview-cards">
       {([
-        ['Касса клуба', summary?.cashboxes?.mainBalance, activity?.revenue?.main],
-        ['Касса постоя', summary?.cashboxes?.boardingBalance, activity?.revenue?.boarding],
+        ['Касса клуба', balances?.find(row => row.method === 'CASH')?.main, activity?.revenue?.main],
+        ['Касса постоя', balances?.find(row => row.method === 'CASH')?.boarding, activity?.revenue?.boarding],
+        ['Всего наличных', balances?.find(row => row.method === 'CASH')?.total ?? summary?.balanceCash, undefined],
       ] as const).map(([title, balance, revenue]) => <Card title={<span className="club-icon-label"><ClubIcon name="payments" />{title}</span>} key={title}>
         <Space direction="vertical">
           <Statistic title="Текущий остаток" loading={loading} value={amount(balance)} />
-          <Typography.Text type="secondary">Выручка за текущий месяц</Typography.Text>
-          <Typography.Text strong>{loading ? '…' : amount(revenue)}</Typography.Text>
+          {revenue !== undefined && <><Typography.Text type="secondary">Выручка за текущий месяц</Typography.Text>
+          <Typography.Text strong>{loading ? '…' : amount(revenue)}</Typography.Text></>}
         </Space>
       </Card>)}
     </div>

@@ -1,3 +1,4 @@
+import { assertCashFunds } from './cashbox-balances';
 import { acquiringAmounts, receiptAmounts } from './payment-channels';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type Payment } from '@prisma/client';
@@ -28,6 +29,10 @@ export async function correctPayment(tx: Prisma.TransactionClient, current: Paym
   if (!amount.isFinite() || amount.lte(0) || amount.decimalPlaces() > 2) throw new BadRequestException('Укажите положительную сумму с точностью до копеек');
   const difference = amount.minus(current.amount);
   const method = dto.method ?? current.method;
+  if (current.method === 'CASH') {
+    const reduction = method === 'CASH' ? current.amount.minus(amount) : current.amount;
+    if (reduction.gt(0)) await assertCashFunds(tx, current.boardingContractId ? 'BOARDING' : 'MAIN', reduction);
+  }
   const settlement = method !== current.method ? await receiptAmounts(tx, method, amount)
     : difference.isZero() ? {} : acquiringAmounts(amount, current.acquiringPercent ?? 0);
   const payment = await tx.payment.update({ where: { id: current.id }, data: {

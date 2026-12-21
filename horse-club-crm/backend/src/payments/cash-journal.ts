@@ -1,11 +1,11 @@
 import { paymentChannelSql } from './payment-channels';
 import { Prisma } from '@prisma/client';
 import type { CashJournalQueryDto } from './dto/cash-desk.dto';
-import { cashAdjustments } from './cash-adjustments';
+import { cashAdjustments, cashInternalMovements } from './cash-adjustments';
 
 export interface CashJournalRow {
-  id: string; isPriorPeriodExpense: boolean; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT' | 'ADJUSTMENT'; at: Date; amount: string; method: string; acquiringFee: string; netAmount: string;
-  clientName: string | null; description: string | null; cashier: string | null;
+  id: string; isPriorPeriodExpense: boolean; kind: 'INCOME' | 'EXPENSE' | 'ENCASHMENT' | 'ADJUSTMENT' | 'TRANSFER' | 'DISTRIBUTION'; at: Date; amount: string; method: string; acquiringFee: string; netAmount: string;
+  cashbox: string; clientName: string | null; description: string | null; cashier: string | null;
 }
 
 export async function cashJournal(tx: Prisma.TransactionClient, query: CashJournalQueryDto, range: { gte?: Date; lt?: Date }) {
@@ -31,6 +31,10 @@ export async function cashJournal(tx: Prisma.TransactionClient, query: CashJourn
     SELECT 'adjustment:' || id, 'ADJUSTMENT', at, amount::text, method, '0.00', amount::text, NULL, "actorId",
       cashbox, NULL, NULL, 'Сверка остатков · ' || reason, "actorName", false
     FROM (${cashAdjustments}) adjustments
+    UNION ALL
+    SELECT 'internal:' || id || ':' || cashbox, CASE WHEN action = 'CASHBOX_TRANSFER' THEN 'TRANSFER' ELSE 'DISTRIBUTION' END,
+      at, amount::text, method, '0.00', amount::text, "shiftId", "actorId", cashbox, NULL, NULL, reason, "actorName", false
+    FROM (${cashInternalMovements}) internal_movements
   ), filtered AS (SELECT * FROM movements WHERE at >= ${range.gte} AND at < ${range.lt}
     ${query.cashboxType ? Prisma.sql`AND cashbox = ${query.cashboxType}` : Prisma.empty}
     ${query.shiftId ? Prisma.sql`AND "shiftId" = ${query.shiftId}::uuid` : Prisma.empty}
@@ -41,7 +45,7 @@ export async function cashJournal(tx: Prisma.TransactionClient, query: CashJourn
       : query.paymentMethod ? Prisma.sql`AND ${paymentChannelSql(Prisma.sql`method`)} = ${query.paymentMethod}` : Prisma.empty}
     ${search ? Prisma.sql`AND ("clientName" ILIKE ${search} OR description ILIKE ${search})` : Prisma.empty})`;
   const [rows, counts] = await Promise.all([
-    tx.$queryRaw<CashJournalRow[]>(Prisma.sql`${ledger} SELECT id, kind, at, amount, method, "acquiringFee", "netAmount", "clientName", description, cashier, "isPriorPeriodExpense" FROM filtered ORDER BY at DESC, id DESC LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`),
+    tx.$queryRaw<CashJournalRow[]>(Prisma.sql`${ledger} SELECT id, kind, at, amount, method, cashbox, "acquiringFee", "netAmount", "clientName", description, cashier, "isPriorPeriodExpense" FROM filtered ORDER BY at DESC, id DESC LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`),
     tx.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`${ledger} SELECT COUNT(*) AS count FROM filtered`),
   ]);
   return { data: rows, total: Number(counts[0]?.count ?? 0), page: query.page, pageSize: query.pageSize };

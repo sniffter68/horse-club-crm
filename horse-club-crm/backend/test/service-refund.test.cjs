@@ -15,7 +15,7 @@ function fixture({ amount = 8000, method = 'CASH', remaining = 5, type = 'fixed_
   const membership = { type, totalLessons: 8, remainedLessons: remaining, totalPrice: decimal(8000), remainingUnits: decimal(remaining), cancelledAt: cancelled ? new Date() : null, client: { name: 'Анна' } };
   const payments = [{ id: 'receipt', status: 'PAID', amount: decimal(amount), method }];
   const tx = {
-    $queryRaw: async () => [],
+    $queryRaw: async sql => sql.join?.('').includes('AS balance') ? [{ balance: decimal(amount).minus(expenses.reduce((total, e) => total.plus(e.amount), decimal(0))) }] : [],
     membership: { findUnique: async () => membership },
     boardingContract: { findUnique: async () => ({ status: 'ACTIVE', client: { name: 'Анна' } }) },
     payment: {

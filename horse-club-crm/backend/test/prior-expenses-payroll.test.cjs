@@ -14,13 +14,14 @@ test('late cash expense lowers the real balance without reducing monthly net tur
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-01T12:15:00+03:00') });
   const posted = money(108000), income = money(150000);
   const tx = {
+    cashAuditLog: { findFirst: async () => null },
     $queryRaw: async (sql, movements) => {
       if (sql.join?.('').includes('SUM(amount) AS adjustment')) return [];
       if (!movements) return [];
       assert.match(movements.sql, /-e\.amount, e\."isEncashment", false, e\."isPriorPeriodExpense"/);
       if (!sql.join('').includes('GROUP BY cashbox, method')) return [{ cashbox: 'MAIN', balance: income.minus(posted), count: 2n }];
-      assert.match(sql.join(''), /SUM\(amount\).*NOT prior_period\) AS net/);
-      assert.match(sql.join(''), /COUNT\(\*\).*NOT prior_period\) AS count/);
+      assert.match(sql.join(''), /SUM\(amount\).*NOT prior_period AND NOT internal\) AS net/);
+      assert.match(sql.join(''), /COUNT\(\*\).*NOT prior_period AND NOT internal\) AS count/);
       return [{ cashbox: 'MAIN', method: 'CASH', net: income, count: 1n, priorExpenses: posted,
         income, expense: posted, closing: income.minus(posted) }];
     },

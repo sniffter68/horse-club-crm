@@ -4,18 +4,19 @@ import { DateTime } from 'luxon';
 
 // Persist balances, never synthetic receipts: the ledger continues into the next month.
 export async function cashboxClosingChannels(tx: Prisma.TransactionClient, start: Date, end: Date) {
-  const cashboxes = await tx.$queryRaw<Array<{ cashbox: string; method: string; opening: Prisma.Decimal; income: Prisma.Decimal; expense: Prisma.Decimal }>>`
+  const cashboxes = await tx.$queryRaw<Array<{ cashbox: string; method: string; opening: Prisma.Decimal; income: Prisma.Decimal; expense: Prisma.Decimal; internal: Prisma.Decimal }>>`
     WITH movements AS (${cashboxMovements})
     SELECT b.cashbox, c.method,
       COALESCE(SUM(m.amount) FILTER (WHERE m.at < ${start}),0) AS opening,
-      COALESCE(SUM(m.amount) FILTER (WHERE m.at >= ${start} AND m.incoming),0) AS income,
-      COALESCE(SUM(-m.amount) FILTER (WHERE m.at >= ${start} AND NOT m.incoming),0) AS expense
+      COALESCE(SUM(m.amount) FILTER (WHERE m.at >= ${start} AND m.incoming AND NOT m.internal),0) AS income,
+      COALESCE(SUM(-m.amount) FILTER (WHERE m.at >= ${start} AND NOT m.incoming AND NOT m.internal),0) AS expense,
+      COALESCE(SUM(m.amount) FILTER (WHERE m.at >= ${start} AND m.internal),0) AS internal
     FROM (VALUES ('MAIN'),('BOARDING')) b(cashbox)
     CROSS JOIN (VALUES ('CASH'),('CARD'),('BANK_ACCOUNT'),('UNSPECIFIED')) c(method)
     LEFT JOIN movements m ON m.cashbox=b.cashbox AND m.method=c.method AND m.at < ${end}
     GROUP BY b.cashbox,c.method ORDER BY b.cashbox,c.method`;
   return cashboxes.map(r => ({ cashbox: r.cashbox, method: r.method, opening: r.opening.toFixed(2), income: r.income.toFixed(2),
-      expense: r.expense.toFixed(2), closing: r.opening.plus(r.income).minus(r.expense).toFixed(2) }));
+      expense: r.expense.toFixed(2), internal: new Prisma.Decimal(r.internal ?? 0).toFixed(2), closing: r.opening.plus(r.income).minus(r.expense).plus(r.internal ?? 0).toFixed(2) }));
 }
 
 export async function monthlyLedgerSnapshot(tx: Prisma.TransactionClient, start: Date, end: Date) {

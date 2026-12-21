@@ -28,10 +28,11 @@ export class CashJournalQueryDto extends CashSummaryQueryDto {
   @Transform(({ value }: { value: unknown }) => value === '' ? undefined : value) @IsOptional() @IsIn(['MEMBERSHIP']) source?: 'MEMBERSHIP';
   @Transform(({ value }: { value: unknown }) => value === '' ? undefined : value) @IsOptional() @IsIn(['MAIN', 'BOARDING']) cashboxType?: 'MAIN' | 'BOARDING';
   @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['CASH', 'CARD', 'BANK_ACCOUNT', 'BANK']) paymentMethod?: CashChannel | 'BANK';
-  @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['INCOME', 'EXPENSE', 'ENCASHMENT', 'ADJUSTMENT']) operationType?: 'INCOME' | 'EXPENSE' | 'ENCASHMENT' | 'ADJUSTMENT';
+  @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsIn(['INCOME', 'EXPENSE', 'ENCASHMENT', 'ADJUSTMENT', 'TRANSFER', 'DISTRIBUTION']) operationType?: 'INCOME' | 'EXPENSE' | 'ENCASHMENT' | 'ADJUSTMENT' | 'TRANSFER' | 'DISTRIBUTION';
   @Transform(({ value }) => typeof value === 'string' ? value.trim() || undefined : value) @IsOptional() @IsString() @MaxLength(150) search?: string;
 }
 export class OpenCashShiftDto {
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999.99) startingCash = 0;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(9999999999.99) startingBoardingCash?: number;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }
