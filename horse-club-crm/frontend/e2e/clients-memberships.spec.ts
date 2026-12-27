@@ -283,6 +283,17 @@ for (const width of [1366, 1400, 1440, 1024, 390]) test(`client directory fits w
 })
 
 const saleServiceId = '00000000-0000-4000-8000-000000000022'
+async function expectActiveMembershipList(page: Page) {
+  // Refine adds pagination and the initial state filter after the redirect.
+  await expect(page).toHaveURL(url => url.pathname === '/memberships'
+    && url.searchParams.get('pageSize') === '10'
+    && url.searchParams.get('currentPage') === '1'
+    && url.searchParams.get('filters[0][field]') === 'state'
+    && url.searchParams.get('filters[0][operator]') === 'eq'
+    && url.searchParams.get('filters[0][value]') === 'active')
+  await expect(page.getByRole('button', { name: /^(?:plus-square )?Продать абонемент$/ })).toBeVisible()
+}
+
 async function setupSale(page: Page) {
   const state = { posts: [] as Record<string, unknown>[], receipts: [] as Record<string, unknown>[], fail: false, disabled: false,
     failure: null as null | { status: number; json: Record<string, unknown> } }
@@ -345,7 +356,8 @@ for (const [method, width] of [['CASH', 1280], ['CARD', 390]] as const) test(`me
   await page.screenshot({ path: `test-results/membership-sale-${width}.png`, fullPage: true })
   await drawer.getByRole('button', { name: 'Создать абонемент', exact: true }).click()
   await expect(page.getByText(/Абонемент оформлен, оплата .* проведена в кассу/)).toBeVisible()
-  await expect(page).toHaveURL(/\/memberships$/)
+  await expectActiveMembershipList(page)
+  expect(state.posts).toHaveLength(1)
   expect(state.posts[0]).toMatchObject({ clientId: saleClientId, serviceId: saleServiceId, totalLessons: 8, totalPrice: 9500.25, paymentMethod: method })
   expect(await page.evaluate(() => sessionStorage.getItem('sale-event'))).toBe('paid')
   await page.goto('/cash-desk')
@@ -370,7 +382,7 @@ test('membership sale uncertain retry keeps the same payload and operation key',
   expect(state.receipts).toHaveLength(1)
   state.fail = false
   await drawer.getByRole('button', { name: 'Повторить продажу', exact: true }).click()
-  await expect(page).toHaveURL(/\/memberships$/)
+  await expectActiveMembershipList(page)
   expect(state.posts).toHaveLength(2)
   expect(state.posts[0]).toEqual(state.posts[1])
   expect(state.receipts).toHaveLength(1)
@@ -387,7 +399,7 @@ for (const status of [400, 503]) test(`membership sale ${status} after confirmed
   await expect(drawer.getByRole('spinbutton', { name: 'Итоговая стоимость к оплате (₽)', exact: true })).toHaveValue('10001.20')
   state.failure = null
   await drawer.getByRole('button', { name: 'Создать абонемент', exact: true }).click()
-  await expect(page).toHaveURL(/\/memberships$/)
+  await expectActiveMembershipList(page)
   expect(state.posts[0].requestId).not.toEqual(state.posts[1].requestId)
   expect(state.receipts).toHaveLength(1)
 })
@@ -406,7 +418,7 @@ test('membership sale generic 500 explains uncertain outcome and keeps safe retr
   await expect(drawer.getByRole('combobox', { name: 'Услуга', exact: true })).toBeDisabled()
   state.failure = null
   await drawer.getByRole('button', { name: 'Повторить продажу', exact: true }).click()
-  await expect(page).toHaveURL(/\/memberships$/)
+  await expectActiveMembershipList(page)
   expect(state.posts[0].requestId).toEqual(state.posts[1].requestId)
   expect(state.posts).toEqual([state.posts[0], state.posts[0], state.posts[0]])
   expect(state.receipts).toHaveLength(1)
