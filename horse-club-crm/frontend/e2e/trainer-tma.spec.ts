@@ -154,7 +154,8 @@ for (const scenario of ['unlinked', 'authFailure', 'scheduleFailure', 'empty'] a
   const options = { [scenario]: true }
   await mock(page, options)
   await page.goto('/tma/trainer')
-  await expect(page.getByText({ unlinked: 'Telegram пока не привязан', authFailure: 'Подпись недействительна',
+  const scope = scenario === 'authFailure' ? page.getByRole('alert') : page
+  await expect(scope.getByText({ unlinked: 'Telegram пока не привязан', authFailure: 'Подпись недействительна',
     scheduleFailure: 'Расписание не загрузилось', empty: 'На этот день занятий нет' }[scenario], { exact: true })).toBeVisible()
   if (scenario === 'scheduleFailure') {
     options.scheduleFailure = false
@@ -208,7 +209,7 @@ test('root gateway shows loading before mounting a trainer and recovers from boo
   await expect(page.getByRole('status').getByText('Проверяем доступ…')).toBeVisible()
   await expect(page.locator('.ant-layout-sider')).toHaveCount(0)
   release()
-  await expect(page.getByText('Нет соединения с сервером', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert').getByText('Внутренняя ошибка сервера. Попробуйте позже', { exact: true })).toBeVisible()
   await page.unroute('**/api/tma/bootstrap')
   await mock(page)
   await page.getByRole('button', { name: 'Повторить вход' }).click()

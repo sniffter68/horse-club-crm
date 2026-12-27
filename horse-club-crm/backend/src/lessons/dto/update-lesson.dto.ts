@@ -14,6 +14,9 @@ export class UnlinkLessonMembershipDto {
 }
 
 export class RescheduleLessonDto {
+  @IsOptional() @IsUUID()
+  horseId?: string;
+
   @Transform(({ value }) => value === '' ? undefined : value) @IsOptional() @IsUUID()
   trainerId?: string;
 

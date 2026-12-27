@@ -3,7 +3,7 @@ import { test, expect, type Page, type Locator } from './fixtures'
 
 test.setTimeout(45000)
 
-const service = { id: '00000000-0000-4000-8000-000000000601', title: 'Индивидуальная тренировка', durationMinutes: 45 }
+const service = { id: '00000000-0000-4000-8000-000000000601', name: 'Индивидуальная тренировка', title: 'Индивидуальная тренировка', durationMinutes: 45 }
 const lead = { id: '00000000-0000-4000-8000-000000000602', firstName: 'Анна', phone: '+79991234567', email: null, preferences: 'Новичок', service, createdAt: '2026-10-11T08:00:00Z' }
 
 test.beforeEach(async ({ page }) => {
@@ -98,7 +98,7 @@ test('catalog failure can be retried; pending conversion blocks closing and dupl
   })
   const modal = await open(page)
   await modal.getByLabel('Сразу назначить тренировку').check()
-  await expect(modal.getByRole('alert')).toContainText('Справочник недоступен')
+  await expect(modal.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   fail = false
   await modal.getByRole('button', { name: 'Повторить загрузку' }).click()
   await modal.getByLabel('Дата и время', { exact: true }).fill('2026-10-14T13:00')

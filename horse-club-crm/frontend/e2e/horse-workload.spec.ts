@@ -55,6 +55,7 @@ async function setStart(page: Page, modal: Locator, value: string) {
 
 async function openBooking(page: Page) {
   await page.goto('/schedule')
+  if ((page.viewportSize()?.width ?? 1280) < 768) await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
   await openCalendarLesson(page)
   const modal = page.getByRole('dialog', { name: 'Записать на тренировку' })
   await selectOption(page, modal, 'Услуга', 'Выездка')
@@ -108,7 +109,7 @@ test('transfer excludes the original lesson, preserves participants and sends on
   })
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
-  await page.getByRole('button', { name: 'Перенести занятие', exact: true }).click()
+  await page.getByRole('button', { name: 'Перенести', exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Перенос занятия', exact: true })
   await expect(modal.getByRole('spinbutton').first()).toBeVisible()
   await expect(modal.getByLabel('Услуга', { exact: true })).toBeDisabled()
@@ -126,7 +127,7 @@ test('API failure blocks selected horses, supports retry and empty daily state',
     ? { status: 500, json: { message: 'Данные временно недоступны' } }
     : { json: { horseWorkloads: workloads('2026-10-09'), arenaOccupancy: [] } }))
   await setStart(page, modal, '09.10.2026 12:00')
-  await expect(modal.getByRole('alert').filter({ hasText: 'Данные временно недоступны' })).toBeVisible()
+  await expect(modal.getByRole('alert').filter({ hasText: 'Внутренняя ошибка сервера. Попробуйте позже' })).toBeVisible()
   await expect(modal.getByRole('button', { name: 'Записать на тренировку', exact: true })).toBeDisabled()
   fail = false
   await modal.getByRole('button', { name: 'Повторить', exact: true }).click()

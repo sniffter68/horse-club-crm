@@ -81,7 +81,7 @@ for (const width of [1440, 390]) test(`booking defaults follow client and preser
   await selected(dialog, 'Тренер', 'Тренер 1'); await selected(dialog, 'Лошадь', 'Лошадь 3')
   await dialog.getByRole('combobox', { name: 'Тренер', exact: true }).focus()
   await page.keyboard.press('ArrowDown')
-  await expect(page.locator('.ant-select-dropdown:visible')).toBeVisible()
+  await expect(page.locator('.ant-select-dropdown:visible').filter({ hasText: 'Тренер 1' })).toBeVisible()
   await page.screenshot({ path: `test-results/client-preferences-${width}.png` })
   await page.keyboard.press('Escape')
   await expect(dialog).toBeVisible()

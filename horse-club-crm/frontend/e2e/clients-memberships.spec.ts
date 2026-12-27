@@ -80,6 +80,10 @@ test('family membership beneficiary sees owner badge without owner mutation cont
   await expect(dialog.getByRole('button', { name: 'Добавить клиента', exact: true })).toHaveCount(0)
 })
 
+async function openClientActions(page: Page, index = 0) {
+  if (page.viewportSize()!.width >= 1024) await page.getByRole('button', { name: /Действия/ }).nth(index).click()
+}
+
 const client = { id: 'client-a', name: 'Анна Орлова', firstName: 'Анна', lastName: 'Орлова',
   phone: '+79991234567', isRider: true, isPayer: true, preferences: '', createdAt: '2026-10-01T10:00:00Z',
   membership: { id: 'm-a', planName: 'Клубный · 8 занятий', remainingUnits: 5, totalUnits: 8,
@@ -196,6 +200,7 @@ for (const width of [1280, 390]) test(`client columns persist visibility and ord
     await expect(headers.nth(1)).toHaveClass(/ant-table-cell-fix-left/)
     await expect(headers.last()).toHaveClass(/ant-table-cell-fix-right/)
     await page.locator('.ant-table-content').evaluate(element => { element.scrollLeft = element.scrollWidth })
+    await openClientActions(page)
     await expect(page.getByRole('button', { name: 'Редактировать', exact: true }).first()).toBeVisible()
   } else {
     await expect(page.locator('.responsive-record-label').filter({ hasText: 'Абонемент' })).toHaveCount(0)
@@ -262,11 +267,17 @@ for (const width of [1366, 1400, 1440, 1024, 390]) test(`client directory fits w
   await page.getByRole('button', { name: 'Показать заметки', exact: true }).click()
   await expect(page.locator('.client-notes-popover')).toHaveText(longClient.preferences)
   await page.getByRole('button', { name: 'Показать заметки', exact: true }).click()
+  const summary = page.getByRole('button', { name: /5 \/ 8 занятий/ })
+  await summary.click()
   await expect(page.locator('.client-membership-plan').first()).toHaveAttribute('title', longClient.membership.planName)
+  await summary.press('Escape')
   // Ant Design's fixed-column shadow extends beyond its cell by design.
   const containers = page.locator('html, .crm-workspace, .crm-main, .ant-table-cell:not(.ant-table-cell-ellipsis):not(.ant-table-cell-fix-left-last), .responsive-record-value')
   await expect.poll(() => containers.evaluateAll(elements => elements.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => ({ element: el.className || el.tagName, text: el.textContent })))).toEqual([])
-  await expect(page.getByRole('button', { name: 'История баланса', exact: true }).first()).toBeVisible()
+  await openClientActions(page)
+  const history = page.getByRole('button', { name: 'История баланса', exact: true }).first()
+  await expect(history).toBeVisible()
+  if (width >= 1024) await history.press('Escape')
   await expect(page.locator('.ant-popover:visible')).toHaveCount(0)
   await page.screenshot({ path: `test-results/clients-responsive-${width}.png`, fullPage: true })
 })
@@ -283,9 +294,9 @@ async function setupSale(page: Page) {
     const payload = route.request().postDataJSON()
     state.posts.push(payload)
     if (state.failure) return route.fulfill(state.failure)
-    if (state.fail) return route.fulfill({ status: 500, json: { message: 'Ответ сервера потерян' } })
     if (!state.disabled && !state.receipts.some(row => row.requestId === payload.requestId)) state.receipts.push({ ...payload, id: 'receipt', amount: payload.totalPrice, method: payload.paymentMethod, paidAt: new Date().toISOString(),
       client: { name: 'Анна Орлова' }, service: { title: 'Выездка' }, cashier: { email: 'qa@example.com' } })
+    if (state.fail) return route.fulfill({ status: 500, json: { message: 'Ответ сервера потерян' } })
     return route.fulfill({ status: 201, json: { id: 'membership', ...payload, cashboxPosted: !state.disabled } })
   })
   await page.route('**/api/payments/shifts/current', route => route.fulfill({ json: null }))
@@ -352,6 +363,11 @@ test('membership sale uncertain retry keeps the same payload and operation key',
   await drawer.getByRole('button', { name: 'Создать абонемент', exact: true }).click()
   await expect(drawer.getByRole('alert').first()).toContainText('Повторите продажу')
   await expect(drawer.getByRole('combobox', { name: 'Услуга', exact: true })).toBeDisabled()
+  const price = drawer.getByRole('spinbutton', { name: 'Итоговая стоимость к оплате (₽)', exact: true })
+  await expect(price).toBeDisabled()
+  await expect(price).toHaveValue('10001.20')
+  await expect(drawer.getByRole('combobox', { name: 'Клиент', exact: true })).toBeDisabled()
+  expect(state.receipts).toHaveLength(1)
   state.fail = false
   await drawer.getByRole('button', { name: 'Повторить продажу', exact: true }).click()
   await expect(page).toHaveURL(/\/memberships$/)
@@ -366,7 +382,7 @@ for (const status of [400, 503]) test(`membership sale ${status} after confirmed
   const message = status === 400 ? 'Укажите корректную стоимость' : 'База данных не обновлена. Администратору нужно применить миграции и перезапустить сервер.'
   state.failure = { status, json: { message, details: { rollbackConfirmed: true } } }
   await drawer.getByRole('button', { name: 'Создать абонемент', exact: true }).click()
-  await expect(drawer.getByRole('alert').first()).toHaveText(message)
+  await expect(drawer.getByRole('alert').first()).toHaveText(status === 503 ? 'Внутренняя ошибка сервера. Попробуйте позже' : message)
   await expect(drawer.getByRole('combobox', { name: 'Услуга', exact: true })).toBeEnabled()
   await expect(drawer.getByRole('spinbutton', { name: 'Итоговая стоимость к оплате (₽)', exact: true })).toHaveValue('10001.20')
   state.failure = null
@@ -381,13 +397,19 @@ test('membership sale generic 500 explains uncertain outcome and keeps safe retr
   const drawer = await fillSale(page)
   state.failure = { status: 500, json: { message: 'Internal server error' } }
   await drawer.getByRole('button', { name: 'Создать абонемент', exact: true }).click()
-  await expect(drawer.getByRole('alert').first()).toContainText('Сервер не смог завершить оформление абонемента.')
+  await expect(drawer.getByRole('alert').first()).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(drawer.getByRole('alert').first()).toContainText('Результат операции пока неизвестен')
+  await expect(drawer.getByRole('combobox', { name: 'Услуга', exact: true })).toBeDisabled()
+  state.failure = { status: 409, json: { message: 'Проверка ещё не завершена' } }
+  await drawer.getByRole('button', { name: 'Повторить продажу', exact: true }).click()
+  await expect(drawer.getByRole('alert').first()).toContainText('Проверка ещё не завершена')
   await expect(drawer.getByRole('combobox', { name: 'Услуга', exact: true })).toBeDisabled()
   state.failure = null
   await drawer.getByRole('button', { name: 'Повторить продажу', exact: true }).click()
   await expect(page).toHaveURL(/\/memberships$/)
   expect(state.posts[0].requestId).toEqual(state.posts[1].requestId)
+  expect(state.posts).toEqual([state.posts[0], state.posts[0], state.posts[0]])
+  expect(state.receipts).toHaveLength(1)
 })
 
 test('membership sale with cashbox disabled explains absence of a cash receipt', async ({ page }) => {
@@ -435,6 +457,7 @@ test('membership sale handles empty catalogue, error retry and manual lesson cou
 test('issue membership opens the existing form with the correct client selected', async ({ page }) => {
   await page.route('**/api/pricing-plans?*', route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
   await page.goto('/clients')
+  await page.getByRole('button', { name: 'Нет абонемента · выдать' }).click()
   await page.getByRole('link', { name: '+ Выдать абонемент' }).click()
   await expect(page).toHaveURL(/\/memberships\/new\?clientId=client-b/)
   await expect(page.getByRole('dialog').locator('.ant-select-selection-item').first()).toHaveText('Борис Иванов · +79991234567')
@@ -461,6 +484,7 @@ test('client type filter and conversion preserve the client record', async ({ pa
   await page.getByRole('combobox', { name: 'Тип клиента' }).press('ArrowDown')
   await page.locator('.ant-select-dropdown:visible').getByText('Разовые', { exact: true }).click()
   await expect.poll(() => filters.at(-1)).toBe('ONE_TIME')
+  await openClientActions(page)
   await page.getByRole('button', { name: 'Сделать постоянным', exact: true }).click()
   await expect(page.getByText('Разовый', { exact: true })).not.toBeVisible()
   await page.getByRole('combobox', { name: 'Тип клиента' }).focus()
@@ -500,7 +524,7 @@ test('canonical ledger renders a signed decimal deposit charge with a standalone
     reason: 'Штрафная отмена менее чем за 12 часов', createdAt: '2026-10-09T07:00Z',
     membership: { title: 'Депозит', pricingPlan: null }, lesson: { id: 'standalone', startTime: '2026-10-09T10:00Z', status: 'penalty_cancellation', service: { title: 'Выездка', name: 'Выездка' } },
   }] }))
-  await page.goto('/clients'); await page.getByRole('button', { name: 'История баланса', exact: true }).first().click()
+  await page.goto('/clients'); await openClientActions(page); await page.getByRole('button', { name: 'История баланса', exact: true }).first().click()
   const modal = page.getByRole('dialog')
   await expect(modal.getByText('−1 250,75 ₽', { exact: true })).toBeVisible()
   await expect(modal.getByText('Штрафная отмена', { exact: true })).toBeVisible()
@@ -520,10 +544,15 @@ for (const width of [1280, 390]) {
       ] })
     })
     await page.goto('/clients')
+    await page.getByRole('button', { name: /5 \/ 8 занятий/ }).click()
     await expect(page.getByText('5 / 8', { exact: true })).toBeVisible()
+    const empty = page.getByRole('button', { name: 'Нет абонемента · выдать' })
+    await empty.click()
     await expect(page.getByText('Нет активного абонемента')).toBeVisible()
     await expect(page.getByRole('link', { name: '+ Выдать абонемент' })).toHaveAttribute('href', '/memberships/new?clientId=client-b')
     expect(requests).toBe(0)
+    await empty.press('Escape')
+    await openClientActions(page)
     const trigger = page.getByRole('button', { name: 'История баланса', exact: true }).first()
     await trigger.click()
     const modal = page.getByRole('dialog')
@@ -552,6 +581,7 @@ test('ledger loading, error recovery, empty state and client switching', async (
   })
   await page.route('**/api/clients/client-b/membership-ledger?*', route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
   await page.goto('/clients')
+  await openClientActions(page)
   await page.getByRole('button', { name: 'История баланса', exact: true }).first().click()
   await expect(page.getByRole('dialog').locator('.ant-spin-spinning')).toBeVisible()
   release?.()
@@ -561,7 +591,8 @@ test('ledger loading, error recovery, empty state and client switching', async (
   await expect(page.getByText('Операций по абонементам пока нет')).toBeVisible()
   await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.ant-modal-wrap')))).toBe(true)
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'История баланса', exact: true }).nth(1).click()
+  await openClientActions(page, 1)
+  await page.locator('.row-actions-menu:visible').getByRole('button', { name: 'История баланса', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('Борис Иванов')
   await expect(page.getByText('Операций по абонементам пока нет')).toBeVisible()
 })

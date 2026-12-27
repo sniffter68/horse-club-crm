@@ -92,3 +92,12 @@ test('HTTP account issuance enforces ADMIN, UUID and DTO validation before invok
     await api.post(`/trainers/${id}/account`).send({ userId: id }).expect(201); assert.equal(calls, 1);
   } finally { await app.close(); }
 });
+
+test('trainer creation requires explicit publication consent', async () => {
+  const service = new TrainersService({}, {
+    atomic: work => work({ trainer: { create: ({ data }) => data } }),
+    assertAvailable: async () => {},
+  });
+  assert.equal((await service.create({ name: 'Trainer' })).isPublic, false);
+  assert.equal((await service.create({ name: 'Trainer', isPublic: true })).isPublic, true);
+});

@@ -34,9 +34,11 @@ test('PostgreSQL boarding channels, unavailable horse, concurrent expense, corre
       assert.equal(String(balances.cash), '200'); assert.equal(String(balances.card), '1800');
       const boxes = await p.$transaction(tx => cashboxBalances(tx, new Date(Date.now() + 1000)));
       assert.equal(boxes.mainBalance, '0.00'); assert.equal(boxes.boardingBalance, '2000.00');
-      await payments.update(cash.id, { method: 'CARD', amount: 900, description: 'Исправление' }, actor);
+      await assert.rejects(payments.update(cash.id, { method: 'CARD', amount: 900 }, actor), /Недостаточно наличных/);
+      assert.equal(await p.cashAuditLog.count({ where: { action: 'PAYMENT_CORRECTED' } }), 0);
+      await payments.update(cash.id, { method: 'CASH', amount: 900, description: 'Исправление' }, actor);
       balances = await payments.boardingCash();
-      assert.equal(String(balances.cash), '-800'); assert.equal(String(balances.card), '2700');
+      assert.equal(String(balances.cash), '100'); assert.equal(String(balances.card), '1800');
       const audit = await p.cashAuditLog.findFirst({ where: { action: 'PAYMENT_CORRECTED' } });
       assert.equal(audit.details.before.method, 'CASH'); assert.equal(audit.details.after.amount, '900');
       assert.equal(String((await p.client.findUnique({ where: { id: client.id } })).boardingBalance), '2900');

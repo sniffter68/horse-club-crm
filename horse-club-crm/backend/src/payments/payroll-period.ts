@@ -1,14 +1,17 @@
 import { Prisma } from '@prisma/client';
 
-export async function isAccrualPeriodClosed(tx: Prisma.TransactionClient, start: Date, end: Date) {
+export async function isAccrualPeriodClosed(tx: Prisma.TransactionClient, start: Date, end: Date, scope: 'payroll' | 'booking' = 'payroll') {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(6842026)::text`;
   const rows = await tx.$queryRaw<Array<{ closed: boolean }>>`
-    SELECT EXISTS (
+    SELECT CASE WHEN ${scope} = 'payroll' THEN
+      payroll_closed_at((${start}::timestamptz AT TIME ZONE 'Europe/Moscow')::date,
+        (${end}::timestamptz AT TIME ZONE 'Europe/Moscow')::date, true) IS NOT NULL
+    ELSE EXISTS (
       SELECT 1 FROM "FinancialPeriodClosing"
         WHERE type = 'SHIFT'
           AND "periodStart" < (((${end}::timestamptz AT TIME ZONE 'Europe/Moscow')::date+1)::timestamp AT TIME ZONE 'Europe/Moscow')
           AND "periodEnd" > ((${start}::timestamptz AT TIME ZONE 'Europe/Moscow')::date::timestamp AT TIME ZONE 'Europe/Moscow')
-    ) AS closed`;
+    ) END AS closed`;
   return rows[0]?.closed ?? false;
 }
 

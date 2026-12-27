@@ -87,8 +87,10 @@ test('PostgreSQL only flags lessons starting during quarantine and keeps them al
     ]);
     const lesson = await prisma.lesson.create({ data: { serviceId: service.id, startTime: after, endTime: new Date(+after + 3600000) } });
     const groupBefore = await prisma.lesson.create({ data: { serviceId: service.id, startTime: before, endTime: cutoff } });
+    const trainer = await prisma.trainer.create({ data: { name: 'Quarantine QA' } });
+    const arena = await prisma.arena.create({ data: { name: 'Quarantine QA ' + client.id } });
     const book = (horseId, startTime, lessonId) => prisma.booking.create({ data: { horseId, clientId: client.id,
-      lessonId, startTime, endTime: new Date(+startTime + 3600000) } });
+      lessonId, serviceType: 'dressage', trainerId: trainer.id, arenaId: arena.id, startTime, endTime: new Date(+startTime + 3600000) } });
     try {
       const [overlap, boundary, linkedAfter, linkedBefore, withoutDeadline, treatment] = await prisma.$transaction([
         book(dated.id, before), book(dated.id, cutoff), book(dated.id, before, lesson.id), book(dated.id, after, groupBefore.id),
@@ -110,6 +112,7 @@ test('PostgreSQL only flags lessons starting during quarantine and keeps them al
     } finally {
       await prisma.$transaction([
         prisma.booking.deleteMany({ where: { clientId: client.id } }), prisma.lesson.deleteMany({ where: { serviceId: service.id } }),
+        prisma.trainer.delete({ where: { id: trainer.id } }), prisma.arena.delete({ where: { id: arena.id } }),
         prisma.service.delete({ where: { id: service.id } }), prisma.client.delete({ where: { id: client.id } }),
         prisma.horse.deleteMany({ where: { id: { in: [dated.id, indefinite.id, sick.id] } } }),
       ]);

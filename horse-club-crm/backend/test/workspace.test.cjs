@@ -29,6 +29,7 @@ function harness() {
   const tx = { $queryRaw: async () => [], user: { findUnique: async () => ({ ...actor, crmAccess: true, trainer: { isActive: true } }), findMany: async () => [] },
     lesson: { findUnique: async () => lesson, findUniqueOrThrow: async () => lesson,
       update: async ({ data }) => { Object.assign(lesson, data); return lesson; } },
+    booking: { updateMany: async ({ data }) => { Object.assign(lesson.bookings[0], data); return { count: 1 }; } },
     cashAuditLog: { create: async ({ data }) => { audit.push(data); } },
   };
   let queue = Promise.resolve();
@@ -54,6 +55,7 @@ for (const status of ['COMPLETED', 'NO_SHOW']) test(`trainer ${status} is idempo
   await Promise.all([mark(), mark()]);
   assert.equal(h.lesson.status, status); assert.equal(h.lesson.trainerNote, 'Спокойная нагрузка');
   assert.equal(h.debits, 1); assert.equal(h.audit.length, 1);
+  if (status === 'NO_SHOW') assert.equal(h.lesson.bookings[0].attendanceStatus, 'NO_SHOW');
   assert.equal(trainerPayout(h.lesson), 600); // Nominal 2000 × 30%, even with membership payment.
   const other = status === 'COMPLETED' ? 'NO_SHOW' : 'COMPLETED';
   await assert.rejects(h.service.updateLessonStatus(id, other, {}, actor, undefined, undefined, { status: other }), { status: 409 });

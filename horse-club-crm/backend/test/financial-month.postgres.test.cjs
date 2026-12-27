@@ -71,6 +71,15 @@ test('PostgreSQL: historical month snapshots, reconciliation, cash channels and 
         periodStart: new Date('2026-11-01'), periodEnd: new Date('2026-11-30'), status: 'DRAFT', lessonsCount: 0,
         nominalBase: 0, accrued: amount, advanceDeducted: 0, totalAmount: amount, lessonBreakdown: [], createdById: actor.id, createdAt: at } }));
     }
+    const { isAccrualPeriodClosed } = require('../dist/payments/payroll-period');
+    const salaries = new TrainerPayoutService(p);
+    const worker = await p.trainer.create({ data: { name: 'Split salary trainer', payScheme: 'FIXED', fixedPay: 1000 } });
+    for (const month of ['2026-10', '2026-11']) {
+      await p.lesson.create({ data: { trainerId: worker.id, serviceId: service.id, startTime: new Date(`${month}-25T10:00:00Z`),
+        endTime: new Date(`${month}-25T11:00:00Z`), status: 'COMPLETED' } });
+      const [row] = await salaries.generate({ month, type: 'FINAL_SALARY', trainerId: worker.id }, actor);
+      await salaries.transition(row.id, false, actor);
+    }
     const receiptsBefore = await p.payment.count();
     const monthly = new MonthlyClosingService(p), periods = new PeriodClosingService(p, monthly);
     const report = await monthly.close({ year: 2026, month: 11 }, actor.id);
@@ -103,9 +112,16 @@ test('PostgreSQL: historical month snapshots, reconciliation, cash channels and 
       assert.equal(next.incomingAdvanceBalance.toFixed(2), '500.00');
       assert.equal(next.ledgerSnapshot.depositAdvances[0].balance, '500.00');
       assert.equal(await p.payment.count(), receiptsBefore);
-      const { isAccrualPeriodClosed } = require('../dist/payments/payroll-period');
       await p.$executeRaw`SET TIME ZONE 'UTC'`;
-      assert.equal(await p.$transaction(tx => isAccrualPeriodClosed(tx, new Date('2026-11-30T21:00:00Z'), new Date('2026-11-30T21:00:00Z'))), false);
+      const boundary = new Date('2026-11-30T21:00:00Z');
+      assert.equal(await p.$transaction(tx => isAccrualPeriodClosed(tx, boundary, boundary)), false);
+      const lastMinute = new Date('2026-11-30T20:59:00Z');
+      assert.equal(await p.$transaction(tx => isAccrualPeriodClosed(tx, lastMinute, lastMinute)), true);
+      const dto = { month: '2026-11', type: 'FINAL_SALARY' };
+      const newcomer = await p.trainer.create({ data: { name: 'No prior statement' } });
+      await assert.rejects(() => salaries.generate({ ...dto, trainerId: newcomer.id }, actor), /не была сохранена/);
+      await assert.rejects(() => salaries.generate({ ...dto, trainerId: worker.id }, actor), /уже сохранены/);
+      await assert.rejects(() => p.trainerPayout.update({ where: { id: statement.id }, data: { totalAmount: 999 } }), /Период .* закрыт/);
     });
     await t.test('new-month receipt settles an old booking and preserves the historical snapshot', async () => {
       const before = await p.booking.findUniqueOrThrow({ where: { id: debtBooking.id } });
@@ -142,6 +158,12 @@ test('PostgreSQL: historical month snapshots, reconciliation, cash channels and 
       await p.trainer.update({ where: { id: trainer.id }, data: { commissionPercent: 99 } });
       await p.staffProfile.update({ where: { id: staff.id }, data: { shiftRate: 999 } });
       const trainerPaid = await new TrainerPayoutService(p).transition(statement.id, true, owner);
+      await assert.rejects(() => p.$transaction(async tx => {
+        const payment = await tx.expense.create({ data: { category: 'SALARY', paymentMethod: 'CASH',
+          amount: payroll.totalAmount, description: 'Staff salary', date: new Date('2026-12-01T10:00:00Z'), createdById: owner.id } });
+        await tx.payrollCalculation.update({ where: { id: payroll.id },
+          data: { isPaid: true, paidAt: at, expenseId: payment.id } });
+      }), /Период .* закрыт/);
       const staffPaid = await new StaffService(p).payout({ calculationId: payroll.id, paymentMethod: 'CASH', expectedTotal: 200 }, owner);
       assert.equal(trainerPaid.totalAmount.toFixed(2), '300.00');
       assert.equal(staffPaid.totalAmount.toFixed(2), '200.00');
@@ -235,6 +257,7 @@ test('PostgreSQL: historical month snapshots, reconciliation, cash channels and 
     await t.test('reclassify an actual December expense and reconcile two frozen statements against a shared payment', async () => {
       const finance = new FinanceService(p);
       const header = new CashboxService(p);
+      await p.payment.create({ data: { clientId: client.id, amount: 233300, method: 'CASH', status: 'PAID', paidAt: new Date('2026-12-01T10:00:00Z') } });
       const before = await header.summary();
       const december = { year: 2026, month: 12 };
       const beforeReport = await monthly.status(december);
@@ -316,15 +339,7 @@ test('PostgreSQL: historical month snapshots, reconciliation, cash channels and 
       assert.deepEqual(journal.data.map(row => [row.kind, row.amount, row.cashier]), [['ADJUSTMENT', '50.00', owner.email]]);
     });
     await t.test('trainer settlement debits both sources and allocates oldest salary first without an advance', async () => {
-      const salaries = new TrainerPayoutService(p);
-      const worker = await p.trainer.create({ data: { name: 'Split salary trainer', payScheme: 'FIXED', fixedPay: 1000 } });
       await p.payment.create({ data: { clientId: client.id, amount: 500000, method: 'CASH', status: 'PAID', paidAt: new Date() } });
-      for (const month of ['2026-10', '2026-11']) {
-        await p.lesson.create({ data: { trainerId: worker.id, serviceId: service.id, startTime: new Date(`${month}-25T10:00:00Z`),
-          endTime: new Date(`${month}-25T11:00:00Z`), status: 'COMPLETED' } });
-        const [row] = await salaries.generate({ month, type: 'FINAL_SALARY', trainerId: worker.id }, actor);
-        await salaries.transition(row.id, false, actor);
-      }
       const preview = await salaries.salaryPreview(worker.id, owner);
       assert.deepEqual(preview.periods, [{ month: '2026-10', amount: '1000.00' }, { month: '2026-11', amount: '1000.00' }]);
       const dto = { requestId: randomUUID(), revision: preview.revision, sources: [
@@ -341,12 +356,13 @@ test('PostgreSQL: historical month snapshots, reconciliation, cash channels and 
       await assert.rejects(() => new FinanceService(p).cancel(expenses[0].id, actor), { status: 409 });
     });
     await t.test('owner withdrawal reserves the paid value of remaining lessons on the day of withdrawal', async () => {
-      const membership = await p.membership.create({ data: { clientId: client.id, type: 'fixed_lessons', title: 'Discounted membership',
+      const postedAt = new Date(Date.now() - 60_000);
+      const membership = await p.membership.create({ data: { clientId: client.id, createdAt: postedAt, type: 'fixed_lessons', title: 'Discounted membership',
         totalLessons: 10, remainedLessons: 3, totalPrice: 80000, pricePerLesson: 8000, validTo: new Date('2027-03-01') } });
       await p.payment.create({ data: { clientId: client.id, membershipId: membership.id, amount: 80000, method: 'CASH',
-        status: 'PAID', paidAt: new Date() } });
+        status: 'PAID', paidAt: postedAt } });
       await p.revenueRecognition.createMany({ data: Array.from({ length: 7 }, () => ({
-        membershipId: membership.id, recognizedAt: new Date(), amount: 8000,
+        membershipId: membership.id, recognizedAt: postedAt, amount: 8000,
       })) });
       const cash = new CashManagementService(p);
       const preview = await cash.withdrawalPreview(actor);
@@ -358,6 +374,33 @@ test('PostgreSQL: historical month snapshots, reconciliation, cash channels and 
       const payout = await cash.withdraw({ requestId, amount: 500, paymentMethod: 'CASH' }, actor);
       assert.equal(payout.amount.toFixed(2), '500.00');
       assert.equal((await cash.withdrawalPreview(actor)).reserve.toFixed(2), '24000.00');
+    });
+    await t.test('Moscow month boundaries, independent period records and reconciliation', async () => {
+      const { PaymentsService } = require('../dist/payments/payments.service');
+      const { closedPeriodMessage } = require('../dist/common/financial-period.filter');
+      const payments = new PaymentsService(p);
+      const receipt = { clientId: client.id, amount: 25, method: 'CASH', status: 'PAID' };
+      const post = paidAt => payments.create({ ...receipt, requestId: randomUUID(), paidAt }, actor);
+      const denied = error => Boolean(closedPeriodMessage(error)) || error.status === 400 && /Период .* закрыт/.test(error.message);
+      await assert.rejects(post('2026-11-30T20:59:59.999Z'), denied);
+      await post('2026-11-30T21:00:00.000Z');
+      const invoice = await p.payment.create({ data: { ...receipt, status: 'PENDING', createdAt: at } });
+      await assert.rejects(p.payment.update({ where: { id: invoice.id }, data: { status: 'PAID', paidAt: at } }), denied);
+      await p.payment.update({ where: { id: invoice.id }, data: { status: 'PAID', paidAt: new Date('2026-12-01T10:00:00Z') } });
+      const period = { year: 2026, month: 10 };
+      const reconciliation = new MonthlyReconciliationService(p);
+      const before = await reconciliation.report(period);
+      const balances = before.balances.filter(row => row.method !== 'UNSPECIFIED').map(row =>
+        ({ cashbox: row.cashbox, method: row.method, actual: Number(row.closing) }));
+      await reconciliation.save({ ...period, requestId: randomUUID(), balances }, actor);
+      await post('2026-10-12T10:00:00Z');
+      const october = new Date('2026-10-12T10:00:00Z');
+      assert.equal(await p.$transaction(tx => isAccrualPeriodClosed(tx, october, october)), false);
+      await p.financialPeriodClosing.create({ data: { type: 'MONTH', periodStart: new Date('2026-09-30T21:00:00Z'),
+        periodEnd: new Date('2026-10-31T21:00:00Z'), snapshot: {}, closedById: actor.id } });
+      await assert.rejects(post('2026-10-12T10:00:00Z'), denied);
+      assert.equal(await p.$transaction(tx => isAccrualPeriodClosed(tx, october, october)), true);
+      assert.deepEqual((await monthly.status({ year: 2026, month: 11 })).ledgerSnapshot, report.ledgerSnapshot);
     });
   } finally { await p.$disconnect(); }
 });

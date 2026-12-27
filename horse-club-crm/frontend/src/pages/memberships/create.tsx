@@ -50,6 +50,7 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
   }, [initialServiceId, selected, recommended, form])
   const cashboxEnabled = access.isEnabled('CASHBOX')
   const allowed = canManage && !access.loading && !access.error && (!cashboxEnabled || access.canWrite('CASHBOX'))
+  const locked = busy || uncertain || !allowed
   const close = () => {
     if (submitting.current) return
     const leave = () => onClose ? onClose() : navigate('/memberships')
@@ -69,9 +70,12 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
       form.setFieldValue('totalPrice', Math.round(Number(service?.price ?? 0) * 100) * (values.totalLessons || 0) / 100)
     }
   }
-  const submit = async (values: Values) => {
+  const submit = async (values?: Values) => {
     if (submitting.current || !allowed) return
-    if (!pending.current) pending.current = { ...values, validUntil: toInstant(`${values.validUntil.format('YYYY-MM-DD')}T23:59`), requestId: crypto.randomUUID() }
+    if (!pending.current) {
+      if (!values) return
+      pending.current = { ...values, validUntil: toInstant(`${values.validUntil.format('YYYY-MM-DD')}T23:59`), requestId: crypto.randomUUID() }
+    }
     submitting.current = true; setBusy(true); setError(undefined)
     try {
       const { data } = await httpClient.post<MembershipSummary & { totalPrice: string; cashboxPosted: boolean }>(`${API_URL}/memberships`, pending.current)
@@ -82,7 +86,7 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
       else navigate('/memberships')
     } catch (cause) {
       const failure = toHttpError(cause)
-      const unknown = failure.details?.rollbackConfirmed !== true && (failure.statusCode === 0 || failure.statusCode >= 500)
+      const unknown = failure.details?.rollbackConfirmed !== true && (uncertain || failure.statusCode === 0 || failure.statusCode >= 500)
       setUncertain(unknown)
       const detail = failure.message === 'Internal server error' ? 'Сервер не смог завершить оформление абонемента.' : failure.message
       setError(unknown ? `${detail} Результат операции пока неизвестен. Повторите продажу в этой форме с тем же ключом.` : detail)
@@ -92,22 +96,22 @@ export function MembershipCreate({ initialClientId, initialServiceId, onSold, on
   return <>
     {!onSold && <MembershipList />}
     <EntryOverlay variant="drawer" open title="Продажа абонемента" width={620} onCancel={close}
-      maskClosable={false} keyboard={!busy} closable={!busy} onOk={() => form.submit()}
+      maskClosable={false} keyboard={!busy} closable={!busy} onOk={() => uncertain ? void submit() : form.submit()}
       confirmLoading={busy} okText={uncertain ? 'Повторить продажу' : 'Создать абонемент'}
       okButtonProps={{ 'aria-label': uncertain ? 'Повторить продажу' : 'Создать абонемент', 'aria-busy': busy,
-        disabled: busy || !allowed || services.query.isLoading || services.query.isError }} cancelButtonProps={{ disabled: busy }}>
+        disabled: busy || !allowed || (!uncertain && (services.query.isLoading || services.query.isError)) }} cancelButtonProps={{ disabled: busy }}>
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
       {access.error && <Alert type="error" message="Не удалось проверить доступ к кассе" action={<Button onClick={() => void access.refresh()}>Повторить</Button>} />}
       {!access.loading && !access.error && !allowed && <Alert type="warning" message="Для продажи требуется полный доступ к кассе" />}
       {methods.error && <Alert showIcon type="error" message={methods.error} action={<Button onClick={methods.retry}>Повторить</Button>} />}
-      <Form<Values> form={form} noValidate layout="vertical" disabled={busy || uncertain || !allowed} onFinish={submit}
+      <Form<Values> form={form} noValidate layout="vertical" disabled={locked} onFinish={submit}
         scrollToFirstError initialValues={{ clientId: initialClientId || params.get('clientId') || undefined, serviceId: initialServiceId, totalLessons: 4, totalPrice: 0, validUntil: dayjs().add(30, 'day') }} onValuesChange={recalculate}>
         <h3 className="booking-section-title">Клиент и услуга</h3>
         <Form.Item name="clientId" label="Клиент" rules={[{ required: true, message: 'Выберите клиента' }, { validator: (_, value) => !value || isUuid(value) ? Promise.resolve() : Promise.reject(new Error('Выберите клиента из списка')) }]}>
-          <ClientSelectWithCreate disabled={Boolean(initialClientId)} placeholder="Выберите клиента" />
+          <ClientSelectWithCreate disabled={locked || Boolean(initialClientId)} placeholder="Выберите клиента" />
         </Form.Item>
         <Form.Item name="serviceId" label="Услуга" rules={[{ required: true, message: 'Выберите услугу' }, { validator: (_, value) => !value || isUuid(value) ? Promise.resolve() : Promise.reject(new Error('Выберите услугу из списка')) }]}>
-          <Select aria-label="Услуга" disabled={Boolean(initialServiceId)} showSearch allowClear optionFilterProp="label" loading={services.query.isLoading} placeholder="Выберите услугу"
+          <Select aria-label="Услуга" disabled={locked || Boolean(initialServiceId)} showSearch allowClear optionFilterProp="label" loading={services.query.isLoading} placeholder="Выберите услугу"
             notFoundContent={services.query.isLoading ? 'Загрузка…' : 'Нет услуг для продажи абонемента'} options={rows.map(row => ({ value: row.id, label: `${row.title || row.name} · ${money(row.price)}` }))} />
         </Form.Item>
         {services.query.isError && <Alert type="error" showIcon message="Не удалось загрузить услуги" action={<Button onClick={() => void services.query.refetch()}>Повторить</Button>} />}

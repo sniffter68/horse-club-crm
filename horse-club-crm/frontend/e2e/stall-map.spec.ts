@@ -86,7 +86,7 @@ for (const width of [1440, 390]) test(`stall risk toggles persist and recalculat
   await page.reload(); await expect(opposite).toBeChecked()
   await opposite.click(); await expect(page.locator('.stall-warning')).toHaveCount(0)
   fail = true; await adjacent.click()
-  await expect(page.getByText('Не удалось сохранить правила', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert').getByText('Внутренняя ошибка сервера. Попробуйте позже', { exact: true })).toBeVisible()
   await expect(adjacent).toBeChecked()
   await page.screenshot({ path: `test-results/stall-risk-${width}.png`, animations: 'disabled' })
 })
@@ -114,7 +114,7 @@ test('constructor moves a pen into the aisle, rejects collisions, retains failed
   await page.screenshot({ path: 'test-results/stall-grid-constructor.png', fullPage: true })
   state.fail = true
   await page.getByRole('button', { name: 'Сохранить схему', exact: true }).click()
-  await expect(page.getByText('Схема изменилась. Повторите сохранение.')).toBeVisible()
+  await expect(page.getByRole('alert').getByText('Схема изменилась. Повторите сохранение.')).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Режим конструктора' })).toBeChecked()
   state.fail = false
   await page.getByRole('button', { name: 'Сохранить схему', exact: true }).click()
@@ -126,6 +126,8 @@ test('constructor moves a pen into the aisle, rejects collisions, retains failed
 
 test('rename and delete a stall, retaining failed drafts and refreshing the map', async ({ page }) => {
   const state = await setup(page)
+  const pageErrors: Error[] = []
+  page.on('pageerror', error => pageErrors.push(error))
   let patches = 0, deletes = 0, rejectDelete = true
   const id = initial[2].id
   await page.route(`**/api/stalls/${id}`, async route => {
@@ -149,7 +151,7 @@ test('rename and delete a stall, retaining failed drafts and refreshing the map'
   await page.screenshot({ path: 'test-results/stall-edit-drawer.png', fullPage: true, animations: 'disabled' })
   state.fail = true
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
-  await expect(page.getByText('Изменения не сохранены', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert').getByText('Изменения не сохранены', { exact: true })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Номер денника', exact: true })).toHaveValue('Л-12')
   state.fail = false
   const patched = page.waitForResponse(r => r.url().endsWith(`/stalls/${id}`) && r.request().method() === 'PATCH' && r.status() === 200)
@@ -166,8 +168,11 @@ test('rename and delete a stall, retaining failed drafts and refreshing the map'
   expect(deletes).toBe(0)
   await page.getByRole('button', { name: 'Удалить денник', exact: true }).click()
   await page.getByRole('dialog', { name: 'Удалить денник?' }).getByRole('button', { name: 'Удалить', exact: true }).click()
-  await expect(page.getByText('Нельзя удалить занятый денник. Сначала освободите его или переведите лошадь')).toBeVisible()
+  await expect(page.getByRole('alert').getByText('Нельзя удалить занятый денник. Сначала освободите его или переведите лошадь')).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Карточка денника' })).toContainText('Л-12')
+  const confirmation = page.getByRole('dialog', { name: 'Удалить денник?' })
+  await expect(confirmation).toBeHidden()
+  expect(deletes).toBe(1)
   rejectDelete = false
   await page.getByRole('button', { name: 'Удалить денник', exact: true }).click()
   const removed = page.waitForResponse(r => r.url().endsWith(`/stalls/${id}`) && r.request().method() === 'DELETE' && r.status() === 200)
@@ -176,6 +181,7 @@ test('rename and delete a stall, retaining failed drafts and refreshing the map'
   await expect(page.getByRole('button', { name: 'Денник Л-12, Свободен', exact: true })).toHaveCount(0)
   await expect(page.getByText('Денник удалён', { exact: true })).toBeVisible()
   expect(deletes).toBe(2)
+  expect(pageErrors).toEqual([])
   await page.reload()
   await expect(page.getByRole('button', { name: 'Денник Л-12, Свободен', exact: true })).toHaveCount(0)
 })
@@ -199,6 +205,7 @@ test('list edits labels in a drawer using PATCH and deletes without leaving the 
     return route.fulfill({ json: state.stalls[0] })
   })
   await page.goto('/stalls')
+  await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
   const drawer = page.getByRole('dialog', { name: 'Редактирование денника' })
   await expect(drawer).toBeVisible()
@@ -213,6 +220,7 @@ test('list edits labels in a drawer using PATCH and deletes without leaving the 
   await expect(page.getByRole('dialog', { name: 'Карточка денника' })).toContainText('С-5')
   await page.getByRole('dialog', { name: 'Карточка денника' }).getByRole('button', { name: 'Закрыть шторку', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Карточка денника' })).toHaveCount(0)
+  await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: 'Удалить денник', exact: true }).click()
   await page.getByRole('dialog', { name: 'Удалить денник?' }).getByRole('button', { name: 'Удалить', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Северный бокс', exact: true })).toHaveCount(0)
@@ -372,7 +380,7 @@ test('building settings create, rename and delete an empty building with recover
   await page.getByRole('button', { name: 'Создать корпус', exact: true }).click()
   await page.getByRole('textbox', { name: 'Название корпуса', exact: true }).fill('Новый корпус')
   await page.getByRole('button', { name: 'Сохранить корпус', exact: true }).click()
-  await expect(page.getByText('Корпус с таким названием уже существует')).toBeVisible()
+  await expect(page.getByRole('alert').getByText('Корпус с таким названием уже существует')).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Название корпуса', exact: true })).toHaveValue('Новый корпус')
   fail = false
   await page.getByRole('button', { name: 'Сохранить корпус', exact: true }).click()
@@ -492,7 +500,7 @@ test('failed assignment retains selection and shows a recoverable error', async 
   await page.getByText('Буран · переселить из 1', { exact: true }).click()
   state.fail = true
   await page.getByRole('button', { name: 'Заселить лошадь' }).click()
-  await expect(page.getByText('Денник уже занят. Обновите карту.')).toBeVisible()
+  await expect(page.getByRole('alert').getByText('Денник уже занят. Обновите карту.')).toBeVisible()
   state.fail = false
   await page.getByRole('button', { name: 'Заселить лошадь' }).click()
   await expect(page.getByRole('button', { name: 'Денник Л-1, Буран' })).toBeVisible()
@@ -580,7 +588,7 @@ test('preview failure can be retried and Escape restores transfer opener focus',
   const dialog = page.getByRole('dialog', { name: 'Перевести в денник', exact: true })
   await dialog.getByRole('combobox', { name: 'Целевой денник' }).click()
   await page.locator('.ant-select-dropdown:visible').getByText(/Свободен/).click()
-  await expect(dialog.getByText('Проверка временно недоступна')).toBeVisible()
+  await expect(dialog.getByText('Внутренняя ошибка сервера. Попробуйте позже')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Подтвердить' })).toBeDisabled()
   failPreview = false
   await dialog.getByRole('button', { name: 'Повторить проверку' }).click()

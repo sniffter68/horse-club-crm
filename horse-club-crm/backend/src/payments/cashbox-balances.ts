@@ -114,3 +114,8 @@ export async function archivedCashboxBalances(tx: Prisma.TransactionClient) {
     cashbox, method, balance: balance.toFixed(2), income: income.toFixed(2), expense: expense.toFixed(2),
   }));
 }
+
+export async function assertCashFunds(tx: Prisma.TransactionClient, cashbox: string, amount: Prisma.Decimal.Value, date = new Date()) {
+  if ((await cashboxChannelBalance(tx, cashbox, 'CASH', date)).lt(amount))
+    throw new BadRequestException('Недостаточно наличных в выбранной кассе');
+}

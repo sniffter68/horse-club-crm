@@ -125,7 +125,7 @@ test('staff Telegram drawer preserves profile context in dark mode', async ({ pa
     person.user.telegramUsername = 'trainer_user'
     await route.fulfill({ json: person.user })
   })
-  await page.goto('/staff?tab=rates')
+  await page.goto('/staff?tab=employees')
   await page.getByRole('button', { name: /Редактировать/ }).click()
   const staffDrawer = page.getByRole('dialog').first()
   await staffDrawer.getByRole('button', { name: 'Привязать Telegram' }).click()

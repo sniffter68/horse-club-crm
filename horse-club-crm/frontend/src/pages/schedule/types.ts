@@ -10,9 +10,9 @@ export interface LessonMoney {
   bookings?: { membership?: unknown; membershipId?: string | null; costAmount?: number | string; payments?: { status: string; amount: number | string }[] }[];
 }
 export interface Lesson extends LessonMoney {
-  id: string; startTime: string; endTime: string; status: Status;
+  id: string; startTime: string; endTime: string; status: Status; trainerNote?: string | null;
   trainer: Trainer | null; service: Service; arena: Arena | null;
-  bookings: { id: string; client: Client; horse: Horse | null; membership: MembershipSummary | null; membershipId?: string | null; isPaid?: boolean; costAmount?: number | string; prepaymentAmount?: number | string | null; finalPaymentAmount?: number | string | null; payments?: { status: string; amount: number | string; archivedAt?: string | null }[] }[];
+  bookings: { id: string; status?: string; attended?: boolean; client: Client; horse: Horse | null; membership: MembershipSummary | null; membershipId?: string | null; isPaid?: boolean; costAmount?: number | string; prepaymentAmount?: number | string | null; finalPaymentAmount?: number | string | null; payments?: { status: string; method?: string; amount: number | string; archivedAt?: string | null }[] }[];
 }
 export interface MembershipSummary {
   deletedAt?: string | null; cancelledAt?: string | null;
@@ -40,7 +40,7 @@ export interface BookingParticipantValues {
 export interface BookingValues {
   participantsCount?: number; pricePerPerson?: number;
   cost?: number; prepaymentAmount?: number; prepaymentMethod?: PaymentMethod;
-  participants: BookingParticipantValues[]; serviceId: string; trainerId?: string; arenaId?: string; startTime: string; durationMinutes: number;
+  horseId?: string; participants: BookingParticipantValues[]; serviceId: string; trainerId?: string; arenaId?: string; startTime: string; durationMinutes: number;
 }
 export const statuses: Record<Status, { badge: string; event: string; label: string }> = {
   SCHEDULED: { badge: 'accent', event: 'var(--crm-saddle)', label: 'Запланировано' },

@@ -16,8 +16,8 @@ test('PostgreSQL merged ledger: current boundary, boarding refund, kopecks, lite
       await tx.$executeRawUnsafe('CREATE TEMP TABLE "Client" (id uuid, name text, "firstName" text, "lastName" text) ON COMMIT DROP');
       await tx.$executeRawUnsafe('CREATE TEMP TABLE "User" (id uuid, email text) ON COMMIT DROP');
       await tx.$executeRawUnsafe('CREATE TEMP TABLE "Service" (id uuid, title text) ON COMMIT DROP');
-      await tx.$executeRawUnsafe('CREATE TEMP TABLE "Payment" (id uuid, "clientId" uuid, "cashierId" uuid, "shiftId" uuid, "serviceId" uuid, "boardingContractId" uuid, "membershipId" uuid, amount numeric(14,2), method text, status text, "paidAt" timestamptz, "createdAt" timestamptz, "archivedAt" timestamptz, notes text, description text, "serviceType" text) ON COMMIT DROP');
-      await tx.$executeRawUnsafe(`CREATE TEMP TABLE "Expense" (id uuid, "createdById" uuid, "shiftId" uuid, "refundPaymentId" uuid, amount numeric(14,2), "paymentMethod" text, date timestamptz, "archivedAt" timestamptz, "cancelledAt" timestamptz, description text, "cashboxType" text DEFAULT 'MAIN', "isEncashment" boolean DEFAULT false) ON COMMIT DROP`);
+      await tx.$executeRawUnsafe('CREATE TEMP TABLE "Payment" (id uuid, "clientId" uuid, "cashierId" uuid, "shiftId" uuid, "serviceId" uuid, "boardingContractId" uuid, "membershipId" uuid, amount numeric(14,2), method text, status text, "paidAt" timestamptz, "createdAt" timestamptz, "archivedAt" timestamptz, notes text, description text, "serviceType" text, "netAmount" numeric(14,2), "acquiringFee" numeric(14,2) DEFAULT 0, "operationType" text DEFAULT \'INCOME\') ON COMMIT DROP');
+      await tx.$executeRawUnsafe(`CREATE TEMP TABLE "Expense" (id uuid, "createdById" uuid, "shiftId" uuid, "refundPaymentId" uuid, amount numeric(14,2), "paymentMethod" text, date timestamptz, "archivedAt" timestamptz, "cancelledAt" timestamptz, description text, "cashboxType" text DEFAULT 'MAIN', "isEncashment" boolean DEFAULT false, "isPriorPeriodExpense" boolean DEFAULT false) ON COMMIT DROP`);
       await tx.$executeRaw`INSERT INTO "Client" (id, name) VALUES ('00000000-0000-4000-8000-000000000001', 'Анна')`;
       await tx.$executeRaw`INSERT INTO "User" (id, email) VALUES ('00000000-0000-4000-8000-000000000002', 'audit@test')`;
       await tx.$executeRaw`INSERT INTO "Payment" (id, "clientId", amount, method, status, "createdAt", notes) VALUES
@@ -42,10 +42,26 @@ test('PostgreSQL merged ledger: current boundary, boarding refund, kopecks, lite
 
       const newMonth = new Date('2026-11-30T21:00:00Z');
       const beforeTransfer = new Date('2026-11-30T21:00:01Z');
-      assert.deepEqual(await monthlyCashActivity(tx, beforeTransfer), {
-        main: { net: '0.00', operationsCount: 0 }, boarding: { net: '0.00', operationsCount: 0 },
-        bank: { opening: '4900.19', net: '0.00', transfers: '0.00' },
-      });
+      const assertActivity = async transferred => {
+        const activity = await monthlyCashActivity(tx, beforeTransfer);
+        const zero = '0.00';
+        const net = transferred ? '499.81' : zero;
+        const main = transferred ? '100.00' : '950.08';
+        const boarding = transferred ? net : '4900.19';
+        const channel = (opening, net = zero, transfers = zero) => ({ opening, net, transfers, priorExpenses: zero });
+        const balance = (method, main, boarding, total) => ({ method, main, boarding, total });
+        assert.deepEqual(activity, {
+          main: { opening: '950.08', income: zero, expense: transferred ? '850.08' : zero, closing: main, net: zero, operationsCount: 0 },
+          boarding: { opening: '4900.19', income: transferred ? '500.00' : zero, expense: transferred ? '4900.38' : zero,
+            closing: boarding, net, operationsCount: transferred ? 2 : 0 },
+          cash: channel('950.08', zero, transferred ? '850.08' : zero),
+          card: channel('4900.19', net, transferred ? '4900.19' : zero), bank: channel(zero),
+          balances: [balance('CASH', main, zero, main), balance('CARD', zero, boarding, boarding),
+            balance('BANK_ACCOUNT', zero, zero, zero), balance('UNSPECIFIED', zero, zero, zero)],
+          revenue: { main: zero, boarding: transferred ? '500.00' : zero },
+        });
+      };
+      await assertActivity(false);
       assert.equal((await cashboxChannelBalance(tx, 'MAIN', 'CASH', beforeTransfer)).toFixed(2), '950.08');
       await tx.$executeRaw`INSERT INTO "Expense" (id, "createdById", amount, "paymentMethod", date, "cashboxType", "isEncashment") VALUES
         ('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000002', 850.08, 'CASH', ${newMonth}, 'MAIN', true),
@@ -53,10 +69,7 @@ test('PostgreSQL merged ledger: current boundary, boarding refund, kopecks, lite
         ('00000000-0000-4000-8000-000000000013', '00000000-0000-4000-8000-000000000002', 0.19, 'CARD', ${newMonth}, 'BOARDING', false)`;
       await tx.$executeRaw`INSERT INTO "Payment" (id, "clientId", "boardingContractId", amount, method, status, "createdAt") VALUES
         ('00000000-0000-4000-8000-000000000014', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000009', 500.00, 'TRANSFER', 'PAID', ${newMonth})`;
-      assert.deepEqual(await monthlyCashActivity(tx, beforeTransfer), {
-        main: { net: '0.00', operationsCount: 1 }, boarding: { net: '499.81', operationsCount: 3 },
-        bank: { opening: '4900.19', net: '499.81', transfers: '4900.19' },
-      });
+      await assertActivity(true);
       assert.equal((await cashboxChannelBalance(tx, 'MAIN', 'CASH', beforeTransfer)).toFixed(2), '100.00');
       assert.equal((await cashboxChannelBalance(tx, 'BOARDING', 'CARD', beforeTransfer)).toFixed(2), '499.81');
       const december = { gte: newMonth, lt: beforeTransfer };

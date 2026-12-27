@@ -73,11 +73,14 @@ export class StaffService {
     return this.prisma.$transaction(async tx => {
       const id = await this.scope(tx, user, query.staffId);
       const role = query.group ? { in: staffGroupRoles[query.group] } : query.role;
-      const where: Prisma.StaffProfileWhereInput = { id, user: role ? { role } : undefined,
+      const queryName = query.q?.trim();
+      const where: Prisma.StaffProfileWhereInput = { id,
+        ...(queryName ? { fullName: { contains: queryName.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } } : {}),
+        user: role ? { role } : undefined,
         isActive: query.activity ? query.activity === 'active' : undefined,
         ...(query.duty ? { shifts: query.duty === 'on' ? { some: this.dutyWhere() } : { none: this.dutyWhere() } } : {}) };
 
-      return { data: await tx.staffProfile.findMany({ where, include: { user: { select: { telegramUserId: true, telegramUsername: true, vkId: true, role: true, email: true, trainerId: true, trainer: { select: { commissionPercent: true, payScheme: true, fixedPay: true, isPublic: true, imageUrl: true, description: true, allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true } }, crmAccess: true } }, shifts: { where: this.dutyWhere(), select: { id: true } } }, orderBy: [{ fullName: 'asc' }, { id: 'asc' }], skip: ((query.page ?? 1) - 1) * (query.pageSize ?? 20), take: query.pageSize ?? 20 }), total: await tx.staffProfile.count({ where }) };
+      return { data: await tx.staffProfile.findMany({ where, include: { user: { select: { telegramUserId: true, telegramUsername: true, vkId: true, role: true, email: true, trainerId: true, trainer: { select: { commissionPercent: true, payScheme: true, fixedPay: true, isPublic: true, imageUrl: true, description: true, role: true, order: true, allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true } }, crmAccess: true } }, shifts: { where: this.dutyWhere(), select: { id: true } } }, orderBy: [{ fullName: 'asc' }, { id: 'asc' }], skip: ((query.page ?? 1) - 1) * (query.pageSize ?? 20), take: query.pageSize ?? 20 }), total: await tx.staffProfile.count({ where }) };
     });
   }
   candidates(user: AuthUser) {
@@ -89,14 +92,14 @@ export class StaffService {
         ...(user.role === Role.OWNER ? [{ id: user.id, role: Role.OWNER }] : []),
       ],
     };
-    return this.prisma.user.findMany({ where, select: { id: true, role: true, email: true, crmAccess: true, vkId: true, trainer: { select: { id: true, fullName: true, name: true, phone: true, isPublic: true, imageUrl: true, description: true, payScheme: true, fixedPay: true, commissionPercent: true, allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true } } }, orderBy: { email: 'asc' }, take: 500 });
+    return this.prisma.user.findMany({ where, select: { id: true, role: true, email: true, crmAccess: true, vkId: true, trainer: { select: { id: true, fullName: true, name: true, phone: true, isPublic: true, imageUrl: true, description: true, role: true, order: true, payScheme: true, fixedPay: true, commissionPercent: true, allowIndividual: true, allowGroup: true, allowWalk: true, allowSpecial: true } } }, orderBy: { email: 'asc' }, take: 500 });
   }
   async saveProfile(dto: StaffProfileDto | UpdateStaffProfileDto, user: AuthUser, id?: string) {
     this.manage(user);
     if (id && dto.userId !== undefined) throw new BadRequestException('Привязку учетной записи изменить нельзя');
-    if (['fullName', 'roleTitle', 'position', 'role', 'email', 'isActive', 'createCrmAccess', 'hasCrmAccess', 'isPublic', 'payScheme', 'commissionPercent', 'fixedPay', 'allowIndividual', 'allowGroup', 'allowWalk', 'allowSpecial'].some(key => (dto as Record<string, unknown>)[key] === null)) throw new BadRequestException('Обязательные поля не могут быть null');
+    if (['fullName', 'roleTitle', 'position', 'role', 'email', 'isActive', 'createCrmAccess', 'hasCrmAccess', 'isPublic', 'publicOrder', 'payScheme', 'commissionPercent', 'fixedPay', 'allowIndividual', 'allowGroup', 'allowWalk', 'allowSpecial'].some(key => (dto as Record<string, unknown>)[key] === null)) throw new BadRequestException('Обязательные поля не могут быть null');
     if (dto.role === Role.ADMIN && !isAdministrativeRole(user.role)) throw new ForbiddenException('Назначать администратора может только администратор');
-    const { hasCrmAccess, isPublic, imageUrl, description, payScheme, commissionPercent, fixedPay, vkId, vkScreenName, email, role, position, createCrmAccess: legacyAccess, temporaryPassword, trainerId: selectedTrainerId, allowIndividual, allowGroup, allowWalk, allowSpecial, ...profile } = dto;
+    const { hasCrmAccess, publicRole, publicOrder, isPublic, imageUrl, description, payScheme, commissionPercent, fixedPay, vkId, vkScreenName, email, role, position, createCrmAccess: legacyAccess, temporaryPassword, trainerId: selectedTrainerId, allowIndividual, allowGroup, allowWalk, allowSpecial, ...profile } = dto;
     if (hasCrmAccess !== undefined && legacyAccess !== undefined && hasCrmAccess !== legacyAccess) throw new BadRequestException('Противоречивые настройки доступа');
     const createCrmAccess = hasCrmAccess ?? legacyAccess;
     const input = vkId !== undefined ? vkId : vkScreenName;
@@ -117,7 +120,7 @@ export class StaffService {
         if ((role !== undefined && role !== Role.OWNER) || dto.isActive === false || createCrmAccess === false
           || temporaryPassword !== undefined || (email !== undefined && email.trim().toLowerCase() !== account.email.toLowerCase()))
           throw new ForbiddenException('Учётная запись владельца управляется при развёртывании');
-        if ([selectedTrainerId, isPublic, imageUrl, description, payScheme, commissionPercent, fixedPay,
+        if ([selectedTrainerId, publicRole, publicOrder, isPublic, imageUrl, description, payScheme, commissionPercent, fixedPay,
           allowIndividual, allowGroup, allowWalk, allowSpecial].some(value => value !== undefined))
           throw new BadRequestException('Специализация доступна только для тренера');
         if (normalized) await this.identity.applyStaff(tx, account.id, normalized.vkId);
@@ -140,7 +143,7 @@ export class StaffService {
         if (!remaining) throw new BadRequestException('Нельзя отключить доступ или изменить роль последнего активного администратора');
       }
       const directions = { allowIndividual, allowGroup, allowWalk, allowSpecial };
-      const trainerFields = { ...directions, isPublic, imageUrl, description, payScheme, commissionPercent, fixedPay };
+      const trainerFields = { ...directions, role: publicRole, order: publicOrder, isPublic, imageUrl, description, payScheme, commissionPercent, fixedPay };
       if (payScheme === 'PERCENT' && commissionPercent === undefined) throw new BadRequestException('Укажите процент от занятия');
       if (payScheme === 'FIXED' && fixedPay === undefined) throw new BadRequestException('Укажите ставку за занятие');
       if (nextRole !== Role.TRAINER && Object.values(trainerFields).some(value => value !== undefined)) throw new BadRequestException('Специализация доступна только для тренера');
@@ -348,7 +351,7 @@ export class StaffService {
       for (const profile of staff) {
         const saved = await tx.payrollCalculation.findUnique({ where: { staffId_periodStart_periodEnd: { staffId: profile.id, periodStart, periodEnd } } });
         const overlap = await tx.payrollCalculation.findFirst({ where: { staffId: profile.id, isPaid: true, periodStart: { lte: periodEnd }, periodEnd: { gte: periodStart } } });
-        const computed = saved && (saved.isPaid || periodClosed) ? undefined : await this.compute(tx, profile, query.from!, query.to!, saved?.bonuses, saved?.penalties);
+        const computed = periodClosed || saved?.isPaid ? undefined : await this.compute(tx, profile, query.from!, query.to!, saved?.bonuses, saved?.penalties);
         data.push({ ...saved, ...computed?.amounts, lessonBreakdown: computed?.lessonBreakdown ?? saved?.lessonBreakdown, commissionPercent: profile.user.trainer?.commissionPercent, staffId: profile.id, fullName: profile.fullName, roleTitle: profile.roleTitle, isPaid: saved?.isPaid ?? false, blocked: !!overlap && !saved?.isPaid, periodClosed });
       }
       return { data, total: await tx.staffProfile.count({ where }) };
@@ -358,6 +361,7 @@ export class StaffService {
     this.manage(user);
     const { periodStart, periodEnd } = payrollRange(dto.from, dto.to);
     return this.atomic(async tx => {
+      if (await isAccrualPeriodClosed(tx, periodStart, periodEnd)) throw new ConflictException('Период начисления закрыт');
       await this.unlocked(tx, dto.staffId, periodStart, periodEnd);
       const previous = await tx.payrollCalculation.findUnique({ where: { staffId_periodStart_periodEnd: { staffId: dto.staffId, periodStart, periodEnd } } });
       if (dto.expectedUpdatedAt !== undefined && (previous?.updatedAt.toISOString() ?? null) !== dto.expectedUpdatedAt) throw new ConflictException('Расчет изменен другим пользователем. Обновите ведомость');

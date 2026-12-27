@@ -95,7 +95,9 @@ export class LessonsController {
 
   @Get(':id/refund-quote')
   @Roles(Role.ADMIN, Role.MANAGER)
-  refundQuote(@Param('id', new ParseUUIDPipe()) id: string) { return this.lessonsService.refundQuote(id); }
+  refundQuote(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() actor: AuthUser) {
+    return this.lessonsService.refundQuote(id, actor);
+  }
 
   @Post(':id/cancel')
   @Roles(Role.ADMIN, Role.MANAGER)
@@ -168,7 +170,7 @@ export class LessonsController {
   @Patch(':id/reschedule')
   @Roles(Role.ADMIN, Role.MANAGER)
   reschedule(@Param('id', new ParseUUIDPipe()) lessonId: string, @Body() dto: RescheduleLessonDto, @CurrentUser() actor: AuthUser): Promise<LessonDetails> {
-    return this.lessonsService.rescheduleLesson(lessonId, dto.startTime, dto.durationMinutes, dto.trainerId, dto.arenaId, actor);
+    return this.lessonsService.rescheduleLesson(lessonId, dto.startTime, dto.durationMinutes, dto.trainerId, dto.arenaId, actor, ...(dto.horseId ? [{ horseId: dto.horseId }] : []));
   }
 
   @Patch(':id/trainer')

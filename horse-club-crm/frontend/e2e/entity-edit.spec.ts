@@ -1,8 +1,11 @@
 import { test, expect, type Page } from './fixtures'
 
 test('user creation shares pending guard and success notifications with catalog forms', async ({ page }) => {
-  await login(page)
-  await page.addInitScript(() => localStorage.setItem('horsecrm.role', 'ADMIN'))
+  await page.addInitScript(() => {
+    localStorage.setItem('horsecrm.access_token', 'cookie-session')
+    localStorage.setItem('horsecrm.role', 'ADMIN')
+    localStorage.setItem('horsecrm.email', 'qa@example.com')
+  })
   let posts = 0
   let release: () => void = () => {}
   const pending = new Promise<void>(resolve => { release = resolve })
@@ -184,8 +187,8 @@ for (const width of [1440, 390]) test(`staff profile edits update the list at ${
     record = { ...record, ...route.request().postDataJSON() }
     return route.fulfill({ json: record })
   })
-  await page.goto('/staff?tab=rates')
-  if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
+  await page.goto('/staff?tab=employees')
+  if (width >= 1024) await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: /Редактировать/, exact: false }).click()
   const drawer = page.getByRole('dialog', { name: /Редактирование сотрудника/ })
   await drawer.getByLabel('ФИО', { exact: true }).fill('Новый сотрудник')

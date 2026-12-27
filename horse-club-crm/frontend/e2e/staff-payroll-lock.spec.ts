@@ -10,6 +10,10 @@ for (const width of [1440, 390]) test(`paid days lock, admin reopens and edits a
     localStorage.setItem('horsecrm.role', 'ADMIN')
     localStorage.setItem('horsecrm.email', 'admin@test.local')
   })
+  const pageErrors: Error[] = []
+  page.on('pageerror', error => pageErrors.push(error))
+  let historyReads = 0
+  page.on('request', request => { if (request.url().includes('/payroll/calculations?')) historyReads++ })
   let paid = true, fail = true, reopenCount = 0
   const staff = { id, userId: id, fullName: 'Анна Иванова', roleTitle: 'Тренер', isActive: true }
   const statement = () => ({ id: statementId, staffId: id, staff, periodStart: '2026-10-10T00:00:00Z', periodEnd: '2026-10-15T00:00:00Z', createdAt: '2026-10-16T21:30:00Z', totalAmount: '1000', isPaid: paid })
@@ -50,16 +54,23 @@ for (const width of [1440, 390]) test(`paid days lock, admin reopens and edits a
   await expect(createDrawer).toBeHidden()
   expect(created).toBe(true)
   // URL navigation also covers the tab at narrow widths where Ant Design overflows tabs.
-  await page.goto('/staff?tab=statements')
-  if (width === 1440) await page.getByRole('button', { name: 'Действия down', exact: true }).click()
+  await page.route('**/api/payroll/calculate?*', route => route.fulfill({ json: { data: [], total: 0 } }))
+  await page.goto('/staff?tab=payroll')
+  await expect(page.getByText('История ведомостей', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Отменить оплату', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Отменить оплату ведомости?' })
   await expect(dialog).toContainText('Связанный расход зарплаты будет отменён')
+  const previous = historyReads
   await dialog.getByRole('button', { name: 'Отменить оплату', exact: true }).click()
   await expect(page.locator('.staff-feedback').getByText('Конфликт отмены. Повторите попытку', { exact: true })).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => historyReads).toBeGreaterThan(previous)
+  expect(reopenCount).toBe(1)
+  await page.getByRole('button', { name: 'Отменить оплату', exact: true }).click()
   await dialog.getByRole('button', { name: 'Отменить оплату', exact: true }).click()
   await expect(page.getByText('Черновик', { exact: true })).toBeVisible()
   expect(reopenCount).toBe(2)
+  expect(pageErrors).toEqual([])
   await page.goto('/staff?tab=shifts&month=2026-10')
   if (width === 1440) {
     await expect(page.locator('.staff-day-locked')).toHaveCount(0)
@@ -82,6 +93,8 @@ test('owner opens and pays a saved staff calculation from a closed month without
   const staff = { fullName: 'Анна Иванова', roleTitle: 'Администратор' }
   const statement = { id: statementId, staffId: id, staff, periodStart: from, periodEnd: to, totalAmount: '1500', isPaid: false }
   let savedAgain = false, payout: unknown
+  let selectedCalculations = 0
+  let payoutCount = 0
   await page.route('**/api/payroll/calculations?*', route => route.fulfill({ json: { data: [statement], total: 1 } }))
   await page.route('**/api/payroll/calculations', route => {
     savedAgain = true
@@ -89,17 +102,26 @@ test('owner opens and pays a saved staff calculation from a closed month without
   })
   await page.route('**/api/payroll/calculate?*', route => {
     const params = new URL(route.request().url()).searchParams
+    // The list can refresh while Playwright waits for the button to become stable.
+    if (!params.has('staffId') && !new URL(page.url()).searchParams.has('staffId') && !selectedCalculations)
+      return route.fulfill({ json: { data: [], total: 0 } })
     expect(params.get('staffId')).toBe(id)
     expect(params.get('from')).toBe(from)
     expect(params.get('to')).toBe(to)
+    selectedCalculations++
     return route.fulfill({ json: { data: [{ ...statement, ...staff, isPaid: !!payout, periodClosed: true, shiftsCount: 1, lessonsCount: 0 }], total: 1 } })
   })
   await page.route('**/api/payroll/payout', route => {
+    payoutCount++
     payout = route.request().postDataJSON()
     return route.fulfill({ json: { ...statement, isPaid: true } })
   })
   await page.goto('/staff?tab=statements')
+  await expect(page.getByRole('button', { name: 'Открыть расчет' })).toBeVisible()
   await page.getByRole('button', { name: 'Открыть расчет' }).click()
+  await expect(page).toHaveURL(url => url.searchParams.get('staffId') === id && url.searchParams.get('from') === from && url.searchParams.get('to') === to)
+  await expect(page.getByRole('button', { name: 'Выплатить', exact: true })).toBeVisible()
+  expect(selectedCalculations).toBeGreaterThan(0)
   await expect(page.getByRole('button', { name: 'Сохранить ведомость' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Выплатить', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Выплатить зарплату' })
@@ -108,5 +130,6 @@ test('owner opens and pays a saved staff calculation from a closed month without
   await expect(dialog).toBeHidden()
   await expect(page.getByText('Выплачено', { exact: true })).toBeVisible()
   expect(savedAgain).toBe(false)
+  expect(payoutCount).toBe(1)
   expect(payout).toMatchObject({ calculationId: statementId, expectedTotal: 1500, paymentMethod: 'CASH' })
 })

@@ -119,6 +119,13 @@ test('PostgreSQL payroll: actual lessons, rollback after expense insertion, conc
     const frozen = (await service.calculate(closedPeriod, actor)).data[0];
     assert.equal(frozen.periodClosed, true);
     assert.equal(frozen.totalAmount.toFixed(2), '9999.00');
+    await assert.rejects(() => service.savePayroll({ ...closedPeriod, bonuses: 10, penalties: 0 }, actor), /Период начисления закрыт/);
+    await assert.rejects(() => p.payrollCalculation.update({ where: { id: march.id }, data: { totalAmount: 10000 } }), /Период .* закрыт/);
+    const missing = { ...closedPeriod, to: '2026-03-15' };
+    const missingPreview = (await service.calculate(missing, actor)).data[0];
+    assert.equal(missingPreview.periodClosed, true);
+    assert.equal(missingPreview.totalAmount, undefined);
+    await assert.rejects(() => service.savePayroll({ ...missing, bonuses: 0, penalties: 0 }, actor), /Период начисления закрыт/);
     const settled = await service.payout({ calculationId: march.id, expectedTotal: 9999, paymentMethod: 'CASH' }, owner);
     assert.equal(settled.isPaid, true);
     const marchExpense = await p.expense.findUnique({ where: { id: settled.expenseId } });
@@ -135,6 +142,9 @@ test('PostgreSQL: a trainer draft can be approved and paid at its frozen amount 
     const admin = await p.user.create({ data: { email: 'late-trainer-admin@test.local', passwordHash: 'test', role: 'ADMIN' } });
     const owner = await p.user.create({ data: { email: 'late-trainer-owner@test.local', passwordHash: 'test', role: 'OWNER' } });
     const trainer = await p.trainer.create({ data: { name: 'Выплата после закрытия' } });
+    const client = await p.client.create({ data: { name: 'Cash funding' } });
+    await p.payment.create({ data: { clientId: client.id, amount: 1000, method: 'CASH',
+      status: 'PAID', paidAt: new Date('2026-04-01T10:00:00Z') } });
     const offering = await p.service.create({ data: { name: 'Урок', price: '1000.50', durationMinutes: 60 } });
     await p.lesson.create({ data: {
       trainerId: trainer.id, serviceId: offering.id, status: 'COMPLETED',

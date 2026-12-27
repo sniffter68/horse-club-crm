@@ -91,8 +91,8 @@ test('membership filters reset server pagination and retain query count', async 
   const request = page.waitForRequest(req => req.url().includes('/memberships?') && new URL(req.url()).searchParams.get('state') === 'expired')
   await page.getByTitle('Истёк срок', { exact: true }).click()
   expect(new URL((await request).url()).searchParams.get('_start')).toBe('0')
-  await expect(page.getByText('Найдено: 0')).toBeVisible()
-  const reset = page.waitForRequest(req => req.url().includes('/memberships?') && !new URL(req.url()).searchParams.has('state'))
+  await expect(page.getByRole('status').filter({ hasText: 'Найдено: 0' })).toBeVisible()
+  const reset = page.waitForRequest(req => req.url().includes('/memberships?') && new URL(req.url()).searchParams.get('state') === 'active')
   await page.getByRole('button', { name: 'Сбросить фильтры' }).click()
   await reset
 })

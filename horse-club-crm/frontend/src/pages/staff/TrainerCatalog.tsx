@@ -72,10 +72,10 @@ function TrainerProfile({ person, day, lessons, lessonError, lessonLoading, sche
   </Drawer>
 }
 
-export function TrainerCatalog({ staff, total, day, canReadSchedule, canEditStaff, onEdit, onShifts }: {
+export function TrainerCatalog({ selected, setSelected, staff, total, day, canReadSchedule, canEditStaff, onEdit, onShifts }: {
+  selected?: Staff; setSelected: (person?: Staff) => void
   staff: Staff[]; total: number; day: string; canReadSchedule: boolean; canEditStaff: (person: Staff) => boolean; onEdit: (person: Staff) => void; onShifts: () => void
 }) {
-  const [selected, setSelected] = useState<Staff>()
   const [lessons, setLessons] = useState<Lesson[]>()
   const [error, setError] = useState<string>()
   useEffect(() => {

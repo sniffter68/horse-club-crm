@@ -92,7 +92,7 @@ export class TrainersService {
     const vk = input === undefined ? null : await this.identity.normalize(input);
     return this.identity.atomic(async tx => {
       await this.identity.assertAvailable(tx, vk?.vkId ?? null, 'TRAINER');
-      return tx.trainer.create({ data: { ...data, vkId: vk?.vkId ? BigInt(vk.vkId) : null } });
+      return tx.trainer.create({ data: { ...data, isPublic: data.isPublic === true, vkId: vk?.vkId ? BigInt(vk.vkId) : null } });
     });
   }
 

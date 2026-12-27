@@ -24,7 +24,7 @@ for (const [width, role] of [[390, 'OWNER'], [1440, 'ADMIN']] as const) test(`${
   })
   await page.goto('/staff?tab=employees')
   const edit = async () => {
-    if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
+    if (width >= 1024) await page.getByRole('button', { name: /Действия$/ }).click()
     await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
   }
   const toggle = page.getByRole('switch', { name: 'Доступ в CRM: Анна Иванова', exact: true })
@@ -76,7 +76,7 @@ for (const role of ['ADMIN', 'OWNER'] as const) test(`${role} own CRM access is 
   await page.route('**/api/staff?*', route => route.fulfill({ json: { data: [row], total: 1 } }))
   await page.goto('/staff?tab=employees')
   await expect(page.getByRole('switch', { name: 'Доступ в CRM: Сотрудник клуба', exact: true })).toBeDisabled()
-  await page.getByRole('button', { name: /^Действия/ }).click()
+  await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: 'Редактировать', exact: true }).click()
   await expect(page.getByRole('dialog').getByRole('switch', { name: 'Доступ в CRM', exact: true })).toBeDisabled()
 })

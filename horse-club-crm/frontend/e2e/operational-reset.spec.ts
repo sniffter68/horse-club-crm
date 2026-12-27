@@ -17,6 +17,7 @@ async function setup(page: Page, role = 'ADMIN') {
 
 for (const width of [1280, 375]) test(`operational reset confirmation, error, retry, busy and dashboard at ${width}px`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 850 }); await setup(page)
+  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: { balanceCash: '0', balanceCard: '0', balanceBankAccount: '0', monthlyActivity: { main: { net: '0', operationsCount: 0 }, boarding: { net: '0', operationsCount: 0 } } } }))
   const bodies: Record<string, unknown>[] = []
   let fail = true
   let release: (() => void) | undefined
@@ -39,7 +40,7 @@ for (const width of [1280, 375]) test(`operational reset confirmation, error, re
   await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible()
   await expect(trigger).toBeFocused(); await trigger.click()
   await dialog.getByLabel('Контрольная фраза').fill('RESET_ALL_OPERATIONAL_DATA')
-  await submit.click(); await expect(dialog.getByRole('alert').filter({ hasText: 'Сброс отменён: ошибка аудита' })).toBeVisible()
+  await submit.click(); await expect(dialog.getByRole('alert').filter({ hasText: 'Внутренняя ошибка сервера. Попробуйте позже' })).toBeVisible()
   await expect(dialog.getByLabel('Контрольная фраза')).toHaveValue('RESET_ALL_OPERATIONAL_DATA')
   fail = false; await submit.click()
   await expect(dialog.getByRole('status')).toContainText('Удаление данных')
@@ -51,7 +52,11 @@ for (const width of [1280, 375]) test(`operational reset confirmation, error, re
   release!()
   await expect(page).toHaveURL('/')
   await expect(page.getByText('Тестовые данные кассы и занятий удалены. Учет обнулён', { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Баланс кассы — открыть кассу' })).toContainText('0')
+  for (const name of [/Основная касса/, /Касса постоя/]) {
+    const link = page.getByRole('link', { name })
+    await expect(link.locator('strong')).toHaveText(/^0,00\s*₽$/)
+    await expect(link).toContainText('0 оп.')
+  }
 })
 
 test('manager cannot see operational reset', async ({ page }) => {

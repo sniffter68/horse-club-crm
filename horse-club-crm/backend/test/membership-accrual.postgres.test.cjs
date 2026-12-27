@@ -57,7 +57,7 @@ test('PostgreSQL accrual: cash receipt, completed lesson, rollover, closed-perio
     await t.test('cancellation reverses earned revenue and restores lesson without touching sale receipt', async () => {
       const cancelled = await createLesson('2026-09-17T08:00:00Z');
       await lessons.updateLessonStatus(cancelled.id, 'COMPLETED', {}, actor);
-      await lessons.updateLessonStatus(cancelled.id, 'CANCELLED', {}, actor, { refund: false, reason: 'Test cancellation' });
+      await lessons.updateLessonStatus(cancelled.id, 'CANCELLED', {}, actor, { requestId: randomUUID(), refund: false, reason: 'Test cancellation' });
       assert.equal((await p.membership.findUniqueOrThrow({ where: { id: membership.id } })).remainedLessons, 7);
       const journal = await p.revenueRecognition.findMany({ where: { bookingId: cancelled.bookings[0].id } });
       assert.equal(journal.length, 2);
@@ -136,7 +136,7 @@ test('PostgreSQL accrual: cash receipt, completed lesson, rollover, closed-perio
       const journal = await p.revenueRecognition.aggregate({ where: { membershipId: rounded.id }, _sum: { amount: true } });
       assert.equal(journal._sum.amount.toString(), '100');
       assert.equal((await p.membership.findUniqueOrThrow({ where: { id: rounded.id } })).status, 'exhausted');
-      await lessons.updateLessonStatus(firstTraining.id, 'CANCELLED', {}, actor, { refund: false, reason: 'Rounding reversal' });
+      await lessons.updateLessonStatus(firstTraining.id, 'CANCELLED', {}, actor, { requestId: randomUUID(), refund: false, reason: 'Rounding reversal' });
       const replacement = await createLesson('2026-10-24T08:00:00Z', rounded.id);
       await lessons.updateLessonStatus(replacement.id, 'COMPLETED', {}, actor);
       assert.equal((await p.revenueRecognition.aggregate({ where: { membershipId: rounded.id }, _sum: { amount: true } }))._sum.amount.toString(), '100');

@@ -17,7 +17,7 @@ const run = args => {
   try {
     await admin.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`); created = true;
     run(['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
-    run(['--test', 'test/financial-month.postgres.test.cjs']);
+    run(['--test', process.argv.includes('--lessons') ? 'test/lesson-settlement.postgres.test.cjs' : 'test/financial-month.postgres.test.cjs']);
   } finally {
     if (created) await admin.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);
     await admin.$disconnect();

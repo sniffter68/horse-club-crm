@@ -32,7 +32,7 @@ import type { Trainer } from '../catalogs/types'
 
 type StaffTrainer = Trainer & { payScheme?: 'LEGACY' | 'PERCENT' | 'FIXED' | 'CLUB'; fixedPay?: string | number }
 
-type ProfileValues = TrainerDirections & { isPublic?: boolean; imageUrl?: string | null; description?: string | null; payScheme?: 'LEGACY' | 'PERCENT' | 'FIXED' | 'CLUB'; commissionPercent?: number; fixedPay?: number; userId?: string; trainerId?: string; role: Role; fullName: string; roleTitle?: string; email?: string; vkId?: string; phone?: string; temporaryPassword?: string; createCrmAccess?: boolean; isActive?: boolean; scheduleColor?: string; shiftRate?: number; lessonRate?: number; groupLessonRate?: number }
+type ProfileValues = TrainerDirections & { publicRole?: string | null; publicOrder?: number; isPublic?: boolean; imageUrl?: string | null; description?: string | null; payScheme?: 'LEGACY' | 'PERCENT' | 'FIXED' | 'CLUB'; commissionPercent?: number; fixedPay?: number; userId?: string; trainerId?: string; role: Role; fullName: string; roleTitle?: string; email?: string; vkId?: string; phone?: string; temporaryPassword?: string; createCrmAccess?: boolean; isActive?: boolean; scheduleColor?: string; shiftRate?: number; lessonRate?: number; groupLessonRate?: number }
 
 const required = [{ required: true, message: 'Заполните поле' }]
 const moneyProps = { min: 0, max: 9999999999.99, precision: 2, style: { width: '100%' } }
@@ -61,11 +61,12 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
       const payload = { ...values, vkId: values.vkId?.trim() || null, phone: phonePayload(values.phone) }
       if (values.role !== 'TRAINER') {
         for (const { key } of trainerServiceSettings) delete payload[key]
-        delete payload.trainerId; delete payload.isPublic; delete payload.imageUrl; delete payload.description
+        delete payload.trainerId; delete payload.publicRole; delete payload.publicOrder; delete payload.isPublic; delete payload.imageUrl; delete payload.description
         delete payload.payScheme; delete payload.commissionPercent; delete payload.fixedPay
       } else {
         if (values.payScheme !== 'PERCENT') delete payload.commissionPercent
         if (values.payScheme !== 'FIXED') delete payload.fixedPay
+        payload.publicRole = values.publicRole?.trim() || null
         payload.imageUrl = values.imageUrl?.trim() || null
         payload.description = values.description?.trim() || null
       }
@@ -85,7 +86,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
       form.setFieldsValue({ vkId: selected?.vkId || '', createCrmAccess: selected?.crmAccess ?? false, email: selected?.email.endsWith('@staff.invalid') ? undefined : selected?.email, temporaryPassword: undefined })
       form.setFieldValue('role', selected?.role ?? 'OTHER')
       const trainer = selected?.trainer
-      if (trainer) form.setFieldsValue({ fullName: trainer.fullName || trainer.name, isPublic: trainer.isPublic,
+      if (trainer) form.setFieldsValue({ fullName: trainer.fullName || trainer.name, isPublic: trainer.isPublic, publicRole: trainer.role, publicOrder: trainer.order ?? 0,
         imageUrl: trainer.imageUrl, description: trainer.description, payScheme: trainer.payScheme ?? 'LEGACY',
         commissionPercent: Number(trainer.commissionPercent ?? 30), fixedPay: Number(trainer.fixedPay ?? 0) })
       for (const { key } of trainerServiceSettings) form.setFieldValue(key, trainer?.[key] ?? true)
@@ -110,7 +111,7 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
     {staffRole === 'TRAINER' && !staff?.user?.trainerId && trainers?.data.some(trainer => !trainer.user) && <Form.Item name="trainerId" label="Существующая карточка тренера" extra="Выберите тренера из расписания, чтобы сохранить занятия и начисления."><Select disabled={photoBusy} aria-label="Существующая карточка тренера" virtual={false} allowClear showSearch optionFilterProp="label" onChange={id => {
       const trainer = trainers?.data.find(row => row.id === id)
       if (trainer) form.setFieldsValue({ fullName: trainer.fullName || trainer.name, phone: trainer.phone ?? undefined,
-        vkId: trainer.vkId ?? undefined, isPublic: trainer.isPublic, imageUrl: trainer.imageUrl, description: trainer.description,
+        vkId: trainer.vkId ?? undefined, isPublic: trainer.isPublic, publicRole: trainer.role, publicOrder: trainer.order ?? 0, imageUrl: trainer.imageUrl, description: trainer.description,
         payScheme: trainer.payScheme ?? 'LEGACY', commissionPercent: Number(trainer.commissionPercent ?? 30), fixedPay: Number(trainer.fixedPay ?? 0) })
       for (const { key } of trainerServiceSettings) form.setFieldValue(key, trainer?.[key] ?? true)
     }} options={(trainers?.data ?? []).filter(trainer => !trainer.user).map(trainer => ({ value: trainer.id, label: `${trainer.name}${trainer.phone ? ` · ${trainer.phone}` : ''}` }))} /></Form.Item>}
@@ -120,6 +121,12 @@ export function ProfileModal({ staff, onClose, onSaved, onTelegramChanged }: { s
         <ToggleSettingRow title={title} description="Учитывается при назначении тренера в расписании. Несовпадение покажет предупреждение." />
       </Form.Item>)}
       <Form.Item name="isPublic" valuePropName="checked" initialValue={staff?.user?.trainer?.isPublic ?? false}><ToggleSettingRow title="Показывать на сайте и в записи ВК" description="Профиль доступен клиентам для выбора тренера." /></Form.Item>
+      <Form.Item name="publicRole" label="Направление / роль на сайте" initialValue={staff?.user?.trainer?.role}>
+        <Input maxLength={150} />
+      </Form.Item>
+      <Form.Item name="publicOrder" label="Порядок на сайте" initialValue={staff?.user?.trainer?.order ?? 0} rules={required}>
+        <InputNumber min={0} max={2147483647} precision={0} />
+      </Form.Item>
       <Form.Item name="description" label="Короткое описание" initialValue={staff?.user?.trainer?.description}><Input.TextArea aria-label="Короткое описание" rows={3} maxLength={2000} style={{ resize: 'none' }} /></Form.Item>
       <Typography.Paragraph type="secondary">Загружайте фото для сайта; файл доступен по публичной ссылке.</Typography.Paragraph>
       <CatalogFormActivity.Provider value={setPhotoBusy}>

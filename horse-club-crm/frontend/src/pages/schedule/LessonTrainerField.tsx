@@ -58,7 +58,7 @@ export function LessonTrainerField({ lesson, disabled = false, compact = false, 
       options={[trainer, ...trainers.filter(row => row.id !== trainer.id && row.isActive !== false)]
         .map(trainer => ({ value: trainer.id, label: trainer.fullName || trainer.name }))} />
       : <Typography.Paragraph>{trainer.fullName || trainer.name}</Typography.Paragraph>}
-    <Typography.Paragraph type="secondary" role="status">{locked ? 'Тренер зафиксирован после оплаты' : compact ? 'Замена сохраняется сразу' : `Начисление получит: ${trainer.fullName || trainer.name}. Замена сохраняется сразу.`}</Typography.Paragraph>
+    <Typography.Paragraph type="secondary" role="status">{locked ? 'Тренер зафиксирован после оплаты' : compact ? `Начисление получит: ${trainer.fullName || trainer.name}.` : `Начисление получит: ${trainer.fullName || trainer.name}. Замена сохраняется сразу.`}</Typography.Paragraph>
     {warning && <Alert type="warning" showIcon message={warning} />}
     {error && <Alert type="error" showIcon role="alert" message={error}
       action={!trainers.length && editable ? <Button onClick={() => setCatalogRevision(value => value + 1)}>Повторить загрузку тренеров</Button> : undefined} />}

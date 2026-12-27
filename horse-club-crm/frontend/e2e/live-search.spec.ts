@@ -19,16 +19,23 @@ for (const resource of ['clients', 'horses', 'trainers']) {
     let finishSlow!: () => void
     const slowGate = new Promise<void>(resolve => { releaseSlow = resolve })
     const slowFinished = new Promise<void>(resolve => { finishSlow = resolve })
-    await page.route(`**/api/${resource}?*`, async route => {
+    const trainers = resource === 'trainers'
+    if (trainers) await page.route('**/api/lessons?*', route => route.fulfill({ json: [] }))
+    await page.route(`**/api/${trainers ? 'staff' : resource}?*`, async route => {
       const q = new URL(route.request().url()).searchParams.get('q') || ''
       queries.push(q)
       if (q === 'ошибка') return route.fulfill({ status: 400, json: { message: 'Ошибка поиска' } })
       if (q === 'Бор') await slowGate
       const data = rows.filter(row => row.name.toLowerCase().includes(q.toLowerCase()))
-      await route.fulfill({ json: data, headers: { 'x-total-count': String(data.length) } })
+      if (trainers) {
+        expect(new URL(route.request().url()).searchParams.get('role')).toBe('TRAINER')
+        await route.fulfill({ json: { data: data.map(row => ({ id: row.id, fullName: row.name, roleTitle: 'Тренер',
+          isActive: true, shifts: [], user: { role: 'TRAINER', trainerId: row.id } })), total: data.length } })
+      } else await route.fulfill({ json: data, headers: { 'x-total-count': String(data.length) } })
       if (q === 'Бор') finishSlow()
     })
     await page.goto(`/${resource}`)
+    if (trainers) await expect(page.getByRole('button', { name: 'Борис', exact: true })).toBeVisible()
     const input = page.getByRole('combobox', { name: 'Поиск', exact: true })
     await expect(input).toBeVisible()
     await expect(page.getByRole('button', { name: 'Борис', exact: true })).toBeVisible()

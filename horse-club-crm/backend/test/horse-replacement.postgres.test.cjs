@@ -36,7 +36,7 @@ test('PostgreSQL replacement race, rollback and profile/password auth versions',
     const results = await Promise.allSettled(bookings.map(b => service.replaceHorse(b.id, shared.id, 'Хромота', actor)));
     assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
     const rejected = results.find(r => r.status === 'rejected');
-    assert.ok(fail('HORSE_REST_VIOLATION')(rejected.reason));
+    assert.ok(fail('HORSE_BUSY')(rejected.reason));
     for (const original of bookings) {
       const updated = await p.booking.findUniqueOrThrow({ where: { id: original.id } });
       for (const field of ['clientId', 'trainerId', 'arenaId', 'membershipId', 'status']) assert.equal(updated[field], original[field]);

@@ -20,7 +20,7 @@ export function paymentStatus(cost: Prisma.Decimal, paid: Prisma.Decimal) {
 
 export async function postLessonReceipt(tx: Prisma.TransactionClient, actor: AuthUser | undefined,
   booking: { id: string; clientId: string }, serviceId: string, amount: Prisma.Decimal,
-  method: PaymentMethod | undefined, description: string, category: 'LESSON_PREPAYMENT' | 'LESSON_PAYMENT') {
+  method: PaymentMethod | undefined, description: string, category: 'LESSON_PREPAYMENT' | 'LESSON_PAYMENT', payerId = booking.clientId) {
   if (!method) throw new BadRequestException('Выберите способ оплаты');
   if (!actor) throw new ForbiddenException('Для приёма оплаты требуется пользователь');
   const settings = await tx.clubModuleSettings.findUnique({ where: { module: 'CASHBOX' } });
@@ -34,13 +34,13 @@ export async function postLessonReceipt(tx: Prisma.TransactionClient, actor: Aut
   }
   const shift = await tx.cashShift.findFirst({ where: { cashierId: actor.id, closedAt: null } });
   const payment = await tx.payment.create({ data: {
-    clientId: booking.clientId, bookingId: booking.id, serviceId, amount, method, ...settlement,
+    clientId: payerId, bookingId: booking.id, serviceId, amount, method, ...settlement,
     status: 'PAID', paidAt: new Date(), cashierId: actor.id, shiftId: shift?.id,
     serviceType: category, description,
   } });
   await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: 'PAYMENT_RECEIVED', actorId: actor.id, actorName: actor.email, details: { paymentId: payment.id } } });
   await tx.ledgerTransaction.create({ data: {
-    clientId: booking.clientId, bookingId: booking.id, cashDeskPaymentId: payment.id,
+    clientId: payerId, bookingId: booking.id, cashDeskPaymentId: payment.id,
     transactionType: 'purchase', amount, description,
   } });
 }

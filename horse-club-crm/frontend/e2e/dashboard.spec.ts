@@ -131,6 +131,11 @@ for (const width of [1440, 390]) test(`cash card opens matching club balances wi
   await page.route('**/api/finance/summary?*', route => fail
     ? route.fulfill({ status: 500, json: { message: 'Повторите загрузку' } })
     : route.fulfill({ json: { balanceCash: '1000', balanceCard: '2000', balanceTotal: '3000',
+      cashboxes: { mainBalance: '1000', boardingBalance: '2000' },
+      monthlyActivity: { balances: [
+        { method: 'CASH', main: '1000', boarding: '0', total: '1000' },
+        { method: 'CARD', main: '0', boarding: '2000', total: '2000' },
+      ] },
       totalCash: '0', totalCard: '0', totalRevenue: '0', totalExpenses: '0', totalExpensesCash: '0', totalExpensesCard: '0',
       netTotal: '0', operationsCount: 0, operations: [] } }))
   await page.goto('/')
@@ -139,13 +144,23 @@ for (const width of [1440, 390]) test(`cash card opens matching club balances wi
   await expect(link).toContainText(/2\s*000,00/)
   await page.goto('/cash-desk')
   await expect(page).toHaveURL(/\/cash-desk$/)
-  const cash = page.getByTestId('cash-metric-card').filter({ hasText: 'Остаток в кассе (наличные)' })
-  const bank = page.getByTestId('cash-metric-card').filter({ hasText: 'Остаток на счёте (безнал)' })
+  const overview = page.locator('.cash-overview-cards')
+  const cash = overview.locator('.ant-card').filter({ hasText: 'Касса клуба' }).locator('.ant-statistic-content')
+  const boarding = overview.locator('.ant-card').filter({ hasText: 'Касса постоя' }).locator('.ant-statistic-content')
   for (const period of ['Сегодня', 'Вчера', 'Текущая смена', 'Выбрать даты']) {
     await page.getByText(period, { exact: true }).click()
     await expect(page.getByRole('button', { name: 'Обновить', exact: true })).not.toHaveClass(/ant-btn-loading/)
     await expect(cash).toContainText(/1\s*000,00/)
-    await expect(bank).toContainText(/2\s*000,00/)
+    await expect(boarding).toContainText(/2\s*000,00/)
+    await page.getByRole('button', { name: 'Общий баланс клуба' }).click()
+    const detail = page.getByRole('dialog', { name: 'Общий баланс клуба' })
+    await expect(detail.locator('.ant-statistic-content')).toContainText(/3\s*000,00/)
+    for (const [channel, amount] of [['Наличные', /1\s*000,00/], ['Карта владельца', /2\s*000,00/]] as const) {
+      const row = detail.locator('tbody tr, .responsive-record-item').filter({ hasText: channel })
+      await expect(row.locator('td, .responsive-record-value').last()).toContainText(amount)
+    }
+    await detail.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(detail).toBeHidden()
   }
   await expect(page.getByText('Откройте смену, чтобы учитывать её платежи отдельно')).not.toBeVisible()
   await page.getByText('Текущая смена', { exact: true }).click()
@@ -433,7 +448,7 @@ test('dashboard skips inactive preferences and retries failed client details', a
   await page.route('**/api/trainers?*', route => route.fulfill({ json: trainers.map(row => ({ ...row, isActive: false })) }))
   await page.route('**/api/horses?*', route => route.fulfill({ json: horses.map(row => ({ ...row, healthStatus: 'TREATMENT' })) }))
   await choose(page, drawer, 'Клиент', 'Анна Орлова')
-  await expect(drawer.getByRole('alert')).toContainText('Не удалось загрузить предпочтения')
+  await expect(drawer.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   fail = false
   await drawer.getByRole('button', { name: 'Повторить', exact: true }).click()
   await expect(drawer.getByRole('alert')).toHaveCount(0)
@@ -536,7 +551,7 @@ for (const day of ['today', 'yesterday', 'tomorrow']) test(`expense drawer valid
   })
   await page.goto('/')
   await page.goto('/cash-desk')
-  await page.getByRole('button', { name: 'Внести расход', exact: true }).click()
+  await page.getByRole('button', { name: 'Добавить расход', exact: true }).click()
   const drawer = page.getByRole('dialog', { name: 'Внесение расхода', exact: true })
   const date = drawer.getByRole('textbox', { name: 'Дата расхода', exact: true })
   await expect(date).toHaveValue('20.10.2026')
@@ -685,8 +700,18 @@ test('narrow workspace drawers close by keyboard without losing page width', asy
     const drawer = page.getByRole('dialog', { name: title, exact: true })
     await expect(drawer).toBeVisible()
     await expect(drawer).not.toHaveClass(/ant-zoom-(enter|appear)/)
-    await drawer.getByRole('button', { name: 'Закрыть шторку', exact: true }).focus()
-    await page.keyboard.press('Escape')
+    const close = drawer.getByRole('button', { name: 'Закрыть шторку', exact: true })
+    const payment = title === 'Принять оплату / Касса'
+    if (payment) await expect(drawer.getByText('Наличные', { exact: true })).toBeVisible()
+    await close.focus()
+    await expect(close).toBeFocused()
+    await close.press('Escape')
+    if (payment) {
+      const confirm = page.getByRole('dialog', { name: 'Закрыть кассу?' })
+      await expect(confirm).toContainText('Введённые данные платежа будут потеряны.')
+      await confirm.getByRole('button', { name: 'Закрыть', exact: true }).press('Enter')
+      await expect(confirm).toBeHidden()
+    }
     await expect(drawer).not.toBeVisible()
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
@@ -695,7 +720,7 @@ test('narrow workspace drawers close by keyboard without losing page width', asy
 
 test('administrator signs in through the login screen and sees quick actions', async ({ page }) => {
   await setup(page)
-  await page.addInitScript(() => localStorage.clear())
+  await page.addInitScript(() => { if (location.pathname === '/login') localStorage.clear() })
   await page.route('**/api/auth/login', route => {
     expect(route.request().postDataJSON()).toEqual({ email: 'admin@example.com', password: 'test-password' })
     return route.fulfill({ json: { access_token: 'cookie-session', user: { id: 'admin', role: 'ADMIN', email: 'admin@example.com' } } })
@@ -723,6 +748,7 @@ test('horse overload disables the option and Escape closes only the select popup
 
 test('drawer inputs remain readable and the Moscow calendar fits a narrow viewport', async ({ page }) => {
   await setup(page)
+  await page.addInitScript(() => localStorage.setItem('horsecrm.color_mode', 'dark'))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -730,7 +756,7 @@ test('drawer inputs remain readable and the Moscow calendar fits a narrow viewpo
   const drawer = page.getByRole('dialog', { name: 'Записать на тренировку', exact: true })
   const date = drawer.getByRole('textbox', { name: /Дата и время/ })
   await expect(date).toHaveValue('20.10.2026 12:00')
-  await expect(drawer.locator('.ant-picker')).toHaveCSS('background-color', 'rgb(45, 37, 34)')
+  await expect(drawer.locator('.ant-picker')).toHaveCSS('background-color', 'rgb(36, 30, 28)')
   await expect(date).toHaveCSS('color', 'rgb(250, 247, 242)')
   await date.click()
   const popup = page.locator('.ant-picker-dropdown:visible')

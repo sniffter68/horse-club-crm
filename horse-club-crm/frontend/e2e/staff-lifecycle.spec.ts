@@ -51,20 +51,22 @@ for (const width of [1440, 390]) test(`staff lifecycle drawer, errors, shifts an
   await expect(drawer).toBeHidden()
   await expect(page.getByText('Анна Иванова', { exact: true }).first()).toBeVisible()
   await page.goto('/schedule')
-  await page.getByRole('combobox', { name: 'Фильтр по тренеру', exact: true }).click()
+  if (width === 390) await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Фильтр по тренеру', exact: true }).press('ArrowDown')
   await expect(page.locator('.ant-select-dropdown:visible').getByText(/Анна Иванова/)).toBeVisible()
   await page.keyboard.press('Escape')
+  if (width === 390) await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
   await page.getByRole('button', { name: 'Записать на тренировку', exact: true }).click()
   await page.getByRole('dialog').getByRole('combobox', { name: 'Тренер', exact: true }).click()
   await expect(page.locator('.ant-select-dropdown:visible').getByText(/Анна Иванова/)).toBeVisible()
   await page.goto('/staff')
-  if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
+  if (width >= 1024) await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: 'Начать смену', exact: true }).click()
   await expect(page.getByText('На смене', { exact: true })).toBeVisible()
-  if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
+  if (width >= 1024) await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: 'Закончить смену', exact: true }).click()
   await expect(page.getByText('Выходной', { exact: true })).toBeVisible()
-  if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
+  if (width >= 1024) await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: 'Архивировать', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Архивировать', exact: true }).click()
   await expect(page.getByText('В архиве', { exact: true })).toBeVisible()
@@ -118,7 +120,7 @@ for (const role of ['ADMIN', 'OWNER'] as const) test(`${role} login opens CRM na
     ['Занятия', ['Расписание', 'Журнал занятий']],
     ['Клиенты и финансы', ['Клиенты', 'Абонементы', 'Тарифы', 'Оплаты', 'Касса', 'Финансовые отчёты']],
     ['Лошади и постой', ['Лошади', 'Карта денников', 'Денники', 'Договоры постоя']],
-    ['Ветеринария', ['Ветжурнал', 'Процедуры', 'Препараты', 'Специалисты', 'Печать бланков А4', 'Журнал здоровья']],
+    ['Ветеринария', ['Ветжурнал', 'Процедуры', 'Препараты', 'Специалисты', 'Печать бланков А4' ]],
     ['Клуб и команда', ['Персонал', 'Услуги', 'Манежи']],
     ['Администрирование', ['Пользователи', 'Настройки']],
   ] as const) {
@@ -126,8 +128,15 @@ for (const role of ['ADMIN', 'OWNER'] as const) test(`${role} login opens CRM na
     if (await menu.getAttribute('aria-expanded') === 'false') await menu.click()
     for (const link of links) await expect(navigation.getByRole('link', { name: link, exact: true })).toBeVisible()
   }
-  for (const tab of ['Сотрудники', 'График смен', 'Табель и расчет зарплаты', 'Выплаты тренерам', 'Настройки ставок', 'Сформированные ведомости'])
+  await expect(navigation.getByRole('link', { name: 'Журнал здоровья', exact: true })).toHaveCount(0)
+  for (const tab of ['Сотрудники', 'График', 'Зарплата'])
     await expect(page.getByRole('tab', { name: tab, exact: true })).toBeVisible()
+  for (const endpoint of ['calculate', 'calculations']) await page.route('**/api/payroll/' + endpoint + '?*', route => route.fulfill({ json: { data: [], total: 0 } }))
+  await page.route('**/api/payroll/statements?*', route => route.fulfill({ json: [] }))
+  await page.getByRole('tab', { name: 'Зарплата', exact: true }).click()
+  await expect(page.getByText('История ведомостей', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Сформировать ведомость' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Сотрудники' }).click()
   const add = page.getByRole('button', { name: '+ Добавить сотрудника', exact: true })
   await expect(add).toBeEnabled()
   await navigation.getByRole('link', { name: 'Пользователи', exact: true }).click()

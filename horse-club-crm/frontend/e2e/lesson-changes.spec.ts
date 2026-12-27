@@ -36,7 +36,8 @@ for (const surface of ['web', 'telegram'] as const) for (const width of [390, 14
       start = `${day}T12:00:00+03:00`
       return route.fulfill({ json: { id, startTime: start } })
     }
-    if (path.endsWith('/scheduled-cancel') || path.endsWith('/status')) {
+    if (path.endsWith(`/lessons/${id}/${surface === 'web' ? 'scheduled-cancel' : 'status'}`)) {
+      expect(route.request().method()).toBe('PATCH')
       cancellations++
       expect(route.request().postDataJSON()).toEqual({ status: 'CANCELLED', reason: 'Погодные условия: Сильный дождь' })
       status = 'CANCELLED'

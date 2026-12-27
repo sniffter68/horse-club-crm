@@ -12,14 +12,17 @@ import { LessonDrawer, type LessonDrawerProps } from './LessonDrawer'
 import { ScheduleConflictNotice } from './ScheduleConflictNotice'
 import { scheduleConflicts } from './triad'
 import { useScheduleConflicts } from './useScheduleConflicts'
-import { ServiceCancellationAction } from '../../components/ServiceCancellationAction'
+import { usePermissions } from '../../modulePermissions'
+import { LessonCancellation } from './LessonCancellation'
+import { LessonSettlement } from './LessonSettlement'
+import { bookingBalance, rubles } from './lessonPaymentSummary'
+import './lesson-actions.css'
 import { ScheduleEventContent } from './ScheduleEventContent'
-import { DeleteLessonAction } from './DeleteLessonAction'
 import { eventSummary } from './scheduleEventPresentation'
 import { parallelLayout } from './parallelLayout'
 import { BookingDateTimeInput } from '../../components/BookingDateTimePicker'
 import { EntryOverlay } from '../../components/EntryOverlay'
-import { LessonGroupBadge, LessonGroupSummary, CompleteLessonModal, LessonPaymentBadge } from './LessonPayments'
+import { LessonGroupBadge, LessonGroupSummary, LessonPaymentBadge } from './LessonPayments'
 import { LessonTrainerField } from './LessonTrainerField'
 import { isLessonTrainerLocked } from './trainerLock'
 import { LessonDeferredPayment } from './LessonDeferredPayment'
@@ -34,7 +37,7 @@ import interactionPlugin from '@fullcalendar/interaction'
 import luxonPlugin from '@fullcalendar/luxon3'
 import ruLocale from '@fullcalendar/core/locales/ru'
 import { Alert, App, Button, Card, Descriptions, Form, Grid, Input, InputNumber, Modal, Select, Space, Spin, Tag, Typography } from 'antd'
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, ReloadOutlined, CheckOutlined, CalendarOutlined, CloseOutlined } from '@ant-design/icons'
 import { useOnError } from '@refinedev/core'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { useCatalogPermissions } from '../catalogs/permissions'
@@ -55,6 +58,7 @@ export function SchedulePage() {
   const screens = Grid.useBreakpoint()
   const compactLayout = !screens.md
   const { canManage, role } = useCatalogPermissions('schedule')
+  const permissions = usePermissions()
   const { message } = App.useApp()
   const { mutate: onError } = useOnError()
   const errorHandler = useRef(onError)
@@ -118,6 +122,7 @@ export function SchedulePage() {
   const [workloadOpen, setWorkloadOpen] = useState(false)
   const [detail, setDetail] = useState<Lesson>()
   const [completing, setCompleting] = useState<Lesson>()
+  const [cancelling, setCancelling] = useState<Lesson>()
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const setPaymentBusy = useCallback((busy: boolean) => { savingRef.current = busy; setSaving(busy) }, [])
@@ -129,7 +134,8 @@ export function SchedulePage() {
   const bookingDate = selectedStart?.slice(0, 10) ?? ''
   const bookingWorkloads = useHorseWorkloads(bookingOpen ? [bookingDate] : [], revision + workloadRevision, report, editingLesson?.id)
   const bookingLoads = bookingWorkloads.byDate[bookingDate] ?? []
-  const selectedHorseIds = (editingLesson?.bookings ?? []).map(booking => booking.horse?.id).filter((id): id is string => Boolean(id))
+  const selectedHorse = Form.useWatch('horseId', form) as string | undefined
+  const selectedHorseIds = (editingLesson?.bookings ?? []).map(booking => selectedHorse ?? booking.horse?.id).filter((id): id is string => Boolean(id))
   let conflictFrom: string | undefined, conflictTo: string | undefined
   try {
     if (bookingOpen && selectedStart && duration) {
@@ -261,7 +267,7 @@ export function SchedulePage() {
     try {
       const trainerId = editingLesson.trainer ? values.trainerId : undefined
       if (![editingLesson.id, ...(editingLesson.trainer ? [trainerId ?? ''] : []), ...(values.arenaId ? [values.arenaId] : [])].every(isUuid)) throw new Error('Выберите доступные ресурсы')
-      await httpClient.patch<Lesson>(`${API_URL}/lessons/${editingLesson.id}/reschedule`, { startTime: toInstant(values.startTime), durationMinutes: values.durationMinutes, trainerId, arenaId: values.arenaId })
+      await httpClient.patch<Lesson>(`${API_URL}/lessons/${editingLesson.id}/reschedule`, { startTime: toInstant(values.startTime), durationMinutes: values.durationMinutes, trainerId, arenaId: values.arenaId, horseId: values.horseId === editingLesson.bookings[0]?.horse?.id ? undefined : values.horseId })
       setWorkloadDate(values.startTime.slice(0, 10))
       setBookingOpen(false); setRevision(value => value + 1); void message.success(editingLesson ? 'Занятие перенесено' : 'Занятие создано')
     } catch (cause) { report(cause) }
@@ -272,7 +278,7 @@ export function SchedulePage() {
     setDetail(undefined)
     setEditingLesson(lesson)
     form.resetFields()
-    form.setFieldsValue({ serviceId: lesson.service.id, trainerId: lesson.trainer?.id, arenaId: lesson.arena?.id,
+    form.setFieldsValue({ horseId: lesson.bookings.length === 1 ? lesson.bookings[0].horse?.id : undefined, serviceId: lesson.service.id, trainerId: lesson.trainer?.id, arenaId: lesson.arena?.id,
       startTime: toLocalInput(new Date(lesson.startTime)), durationMinutes: Math.round((new Date(lesson.endTime).getTime() - new Date(lesson.startTime).getTime()) / 60000),
       participants: lesson.bookings.map(booking => ({ clientId: booking.client.id, horseId: booking.horse?.id, membershipId: booking.membership?.id })) })
     setError(undefined)
@@ -297,7 +303,10 @@ export function SchedulePage() {
   const failure = error ? <Alert type="error" showIcon message={error} /> : null
   const selectedHours = schedule ? clubHoursForDate(schedule, workloadDate) : undefined
   return <Space className="schedule-page" direction="vertical" size="middle" style={{ width: '100%' }}>
-    {completing && <CompleteLessonModal lesson={completing} onClose={updated => { setDetail(updated); setCompleting(undefined) }} onSaved={updated => { setCompleting(undefined); setDetail(updated); setRevision(v => v + 1) }} />}
+    {completing && <LessonSettlement lesson={completing} onClose={() => { setDetail(completing); setCompleting(undefined) }}
+      onSaved={updated => { setCompleting(undefined); setDetail(updated); setRevision(v => v + 1) }} />}
+    {cancelling && <LessonCancellation lesson={cancelling} onClose={() => { setDetail(cancelling); setCancelling(undefined) }}
+      onSaved={() => { setCancelling(undefined); setRevision(v => v + 1) }} />}
     <header className="schedule-page-heading">
       <div>
         <Typography.Title level={2}><ClubHeading icon="calendar">Расписание занятий</ClubHeading></Typography.Title>
@@ -387,6 +396,9 @@ export function SchedulePage() {
         <Form.Item name="serviceId" label="Услуга" rules={[{ required: true, message: 'Выберите услугу' }]}><Select disabled={Boolean(editingLesson)} showSearch optionFilterProp="label" options={services.map(row => ({ value: row.id, label: row.title || row.name }))} /></Form.Item>
         <ScheduleConflictNotice entries={conflicts.entries} trainerId={selectedTrainer} horseIds={selectedHorseIds} error={conflicts.error} />
         {editingLesson?.trainer && <Form.Item name="trainerId" label="Тренер" rules={[{ required: true, message: 'Выберите тренера' }]}><Select aria-label="Тренер" disabled={isLessonTrainerLocked(editingLesson)} showSearch optionFilterProp="label" options={trainerOptions} /></Form.Item>}
+        {editingLesson?.bookings.length === 1 && <Form.Item name="horseId" label="Лошадь">
+          <Select showSearch optionFilterProp="label" options={horseOptions} />
+        </Form.Item>}
         <Form.Item name="arenaId" label="Манеж" extra="Необязательно для выездного или теоретического занятия."><Select showSearch optionFilterProp="label" options={arenaOptions} /></Form.Item>
         <Form.Item name="startTime" label="Время начала" rules={[{ required: true }, { validator: (_, value: string) => { try { toInstant(value); return Promise.resolve() } catch (cause) { return Promise.reject(cause) } } }]}><BookingDateTimeInput /></Form.Item>
         <Form.Item name="durationMinutes" label="Длительность, мин" rules={[{ required: true }, { type: 'integer', min: 1 }]}><InputNumber min={1} precision={0} /></Form.Item>
@@ -397,41 +409,62 @@ export function SchedulePage() {
           loading={saving} disabled={!ready || workloadBlocked || horseBusy || conflicts.loading} style={{ marginTop: 16 }}>Сохранить перенос</Button>
       </Form>
     </EntryOverlay>
-    <Modal className="schedule-detail-modal" title="Карточка занятия" open={Boolean(detail)} keyboard={!saving} maskClosable={!saving} closable={!saving} onCancel={() => { if (!saving && !trainerBusy) setDetail(undefined) }} footer={null}>
+    <Modal className="schedule-detail-modal" title="Карточка занятия" open={Boolean(detail)} keyboard={!saving} maskClosable={!saving} closable={!saving} onCancel={() => { if (!saving && !trainerBusy) setDetail(undefined) }}
+      footer={detail && canManage ? <div className="lesson-primary-actions">
+      {detail.status === 'SCHEDULED' && <>
+        <Button aria-label="Провести занятие" className="lesson-complete" icon={<CheckOutlined />} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy}
+          onClick={() => { setCompleting(detail); setDetail(undefined) }}>Провести занятие</Button>
+        <Button aria-label="Перенести" className="lesson-move" icon={<CalendarOutlined />} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready} onClick={() => openReschedule(detail)}>Перенести</Button>
+      </>}
+      {detail.status !== 'CANCELLED' && <Button danger aria-label="Отменить" icon={<CloseOutlined />} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy}
+        onClick={() => { setCancelling(detail); setDetail(undefined) }}>Отменить</Button>}
+    </div> : null}>
       {failure}
       {detail && <div className="lesson-detail-content">
         <div className="schedule-detail-summary">
           <Tag className={`crm-tag crm-tag--${statuses[detail.status].badge}`} bordered={false}>{statuses[detail.status].label}</Tag>
-          <strong>{formatLessonInterval(detail.startTime, detail.endTime)}</strong>
+          <strong>{formatLessonInterval(detail.startTime, detail.endTime)} · {(+new Date(detail.endTime) - +new Date(detail.startTime)) / 60000} мин</strong>
           <Typography.Text type="secondary">{detail.service.title || detail.service.name}</Typography.Text>
         </div>
         <LessonGroupBadge lesson={detail} /><LessonGroupSummary lesson={detail} /><LessonPaymentBadge lesson={detail} />
+        {detail.trainerNote && <Typography.Text>{detail.trainerNote}</Typography.Text>}
         <LessonTrainerField compact lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
         <Descriptions title="Участники и место" column={1} items={[
-          { key: 'arena', label: 'Манеж', children: detail.arena?.name || 'Не указан' },
+          { key: 'arena', label: 'Манеж', children: detail.arena?.name || 'Без манежа' },
           { key: 'clients', label: 'Участники', children: detail.bookings.length ? <Space direction="vertical" size={4}>{detail.bookings.map(booking => <Space key={booking.id} wrap>
             <span>{personName(booking.client)}</span>
+            {(isAdministrativeRole(role) || role === 'MANAGER') && booking.client.phone && <a href={`tel:${booking.client.phone}`}>{booking.client.phone}</a>}
+            {booking.status === 'no_show' && <Tag>Неявка</Tag>}
+            {booking.attended && <Tag color="success">Присутствовал</Tag>}
             <Tag>{booking.horse?.name || 'Без лошади'}</Tag>
             <HorseWorkloadBadge date={toLocalInput(new Date(detail.startTime)).slice(0, 10)} workload={dayWorkloads.byDate[toLocalInput(new Date(detail.startTime)).slice(0, 10)]?.find(row => row.horseId === booking.horse?.id)} />
             {detail.status === 'SCHEDULED' && new Date(detail.startTime) > new Date() && <ReplaceHorseAction
               bookingId={booking.id} trainerId={detail.trainer?.id} horseId={booking.horse?.id} startTime={detail.startTime} endTime={detail.endTime} horses={horses}
               disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready} report={report} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }}
               onSaved={() => { setDetail(undefined); setRevision(value => value + 1) }} />}
-            {booking.membership && <Tag color="green">Абонемент: {booking.membership.remainedLessons} / {booking.membership.totalLessons}</Tag>}
+            {booking.membership && <Tag color="green">{booking.membership.type === 'deposit'
+              ? `Депозит · ${rubles(booking.membership.remainingUnits)}`
+              : `Абонемент: ${booking.membership.remainedLessons} / ${booking.membership.totalLessons}`}</Tag>}
+            {permissions.canRead('CASHBOX') && <div className="lesson-money">
+              {(() => {
+                const nominal = Number(detail.pricePerPerson ?? detail.service.price) * (detail.participantsCount ?? 1)
+                const { cost, paid, remaining } = bookingBalance(booking, nominal)
+                return <>Стоимость {rubles(cost)} · Скидка {rubles(Math.max(0, nominal - cost))}
+                  {!booking.membership && <> · Оплачено {rubles(paid)} · Остаток {rubles(remaining)}</>}</>
+              })()}
+            </div>}
           </Space>)}</Space> : 'Нет участников' },
         ]} />
-        <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
+
         {canManage && <div className="lesson-detail-actions">
-          <details key={detail.id} className="lesson-detail-secondary">
+          <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
+          {detail.status === 'SCHEDULED' && <details key={`other-${detail.id}`} className="lesson-detail-secondary">
             <summary>Другие действия</summary>
             <Space wrap>
-              <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'COMPLETED'} onClick={() => { setCompleting(detail); setDetail(undefined) }}>Отметить присутствие</Button>
-              <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready || detail.status !== 'SCHEDULED'} onClick={() => openReschedule(detail)}>Перенести занятие</Button>
-              <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED' || detail.status === 'NO_SHOW'} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>
-              <ServiceCancellationAction resource="lessons" id={detail.id} label="Отменить занятие" disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || detail.status === 'CANCELLED'} onChanged={() => setDetail(undefined)} />
-              <DeleteLessonAction key={detail.id} lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }} onDeleted={() => setDetail(undefined)} />
+              {detail.status === 'SCHEDULED' && <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>}
             </Space>
-          </details>
+          </details>}
+          {financial.isClosed(detail.startTime) && <Alert type="warning" message="Финансовый период закрыт" />}
         </div>}
       </div>}
     </Modal>

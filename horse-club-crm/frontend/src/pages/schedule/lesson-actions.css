@@ -1,0 +1,69 @@
+.lesson-primary-actions, .lesson-settlement-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+.lesson-primary-actions .ant-btn {
+  flex: 1 1 auto;
+  min-height: 46px;
+  font-weight: 600;
+}
+.lesson-primary-actions .lesson-complete {
+  background: #e0f5e8;
+  color: #155d39;
+  border-color: #9acfb0;
+}
+.lesson-primary-actions .lesson-move {
+  background: #fff3cf;
+  color: #684803;
+  border-color: #ebcc83;
+}
+.lesson-primary-actions .ant-btn-dangerous {
+  background: #ffebeb;
+  color: #a2232d;
+  border-color: #ebafb4;
+}
+.lesson-money, .lesson-settlement {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.lesson-money { width: 100%; }
+.lesson-settlement {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 65dvh;
+  overflow-y: auto;
+  padding: 2px 6px 2px 0;
+}
+.lesson-settlement-row > * { flex: 1 1 150px; min-width: 0; }
+.lesson-settlement .ant-select, .lesson-settlement .ant-input-number { width: 100%; }
+.lesson-settlement .ant-btn, .lesson-settlement .ant-checkbox-wrapper { min-height: 44px; }
+.lesson-settlement .ant-checkbox-wrapper { align-items: center; }
+.lesson-settlement .ant-select-selector, .lesson-settlement .ant-input-number { min-height: 40px; }
+.lesson-settlement .ant-select-single { height: 40px; }
+.lesson-settlement .ant-input-number-input { height: 38px; }
+.lesson-settlement .ant-form-item { margin-bottom: 8px; }
+.schedule-detail-modal .lesson-detail-content {
+  max-height: min(540px, calc(100dvh - 240px));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.schedule-detail-modal .lesson-detail-content > * { flex-shrink: 0; }
+.schedule-detail-modal .ant-modal-footer .lesson-primary-actions .ant-btn { margin-inline-start: 0; }
+.schedule-detail-modal .lesson-detail-content > .ant-descriptions { padding: 8px; }
+.schedule-detail-modal .lesson-detail-content .ant-descriptions-item-container { flex-wrap: wrap; }
+.schedule-detail-modal .lesson-detail-content .ant-descriptions-item-content { min-width: 0; }
+@media (max-width: 520px) {
+  .schedule-detail-modal .lesson-detail-content { gap: 8px; }
+  .schedule-detail-modal .ant-descriptions-header { display: none; }
+  .schedule-detail-modal .lesson-detail-content .ant-descriptions-row > td { padding-bottom: 4px; }
+  .schedule-detail-modal .lesson-detail-content .ant-descriptions { padding: 6px; }
+  .schedule-detail-modal .lesson-detail-content .schedule-detail-summary { padding: 8px; }
+  .schedule-detail-modal .lesson-detail-content .schedule-detail-summary > strong { font-size: 16px; }
+  .schedule-detail-modal .ant-descriptions-item-container > .ant-descriptions-item-label { display: none; }
+  .schedule-detail-modal .ant-descriptions-item-container > .ant-descriptions-item-content { flex-basis: 100%; }
+  .lesson-primary-actions .lesson-complete { flex-basis: 100%; }
+  .lesson-settlement-row > * { flex-basis: 100%; }
+}

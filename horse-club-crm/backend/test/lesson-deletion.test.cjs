@@ -8,6 +8,7 @@ const { BookingsService } = require('../dist/bookings/bookings.service');
 const { Prisma } = require('@prisma/client');
 const actor = { id: 'admin-id', role: 'ADMIN', email: 'admin@test.local' };
 
+const financial = refund => ({ refund, confirmed: refund, reason: 'Client request', requestId: require('node:crypto').randomUUID() });
 function clone(value) {
   if (value instanceof Prisma.Decimal) return new Prisma.Decimal(value);
   if (value instanceof Date) return new Date(value);
@@ -36,7 +37,7 @@ function fixture({ debited = false, refunded = false, paid = false, failDelete =
   const matches = (row, where) => Object.entries(where).every(([key, value]) => (row[key] ?? null) === value);
   const tx = { ...silentNotificationSettings,
     user: { findMany: async () => [] },
-    $queryRaw: async () => [],
+    $queryRaw: async sql => sql.join?.('').includes('AS balance') ? [{ balance: new Prisma.Decimal(paid ? 500 : 0) }] : [],
     lesson: {
       findUnique: async ({ where }) => state.lesson?.id === where.id ? { ...state.lesson, bookings: state.bookings,
         operations: state.operations.filter(op => op.lessonId === where.id) } : null,
@@ -61,7 +62,12 @@ function fixture({ debited = false, refunded = false, paid = false, failDelete =
     },
     cashShift: { findFirst: async () => null },
     expense: { create: async ({ data }) => { state.expenses.push(data); } },
-    cashAuditLog: { create: async ({ data }) => { state.audits.push(data); } },
+    financialPeriodClosing: { count: async () => 0 },
+    monthlyFinancialClosing: { count: async () => 0 },
+    clubModuleSettings: { findUnique: async () => null },
+    revenueRecognition: { create: async ({ data }) => { state.retention = data; } },
+    ledgerTransaction: { create: async ({ data }) => { state.ledger.push(data); } },
+    cashAuditLog: { findUnique: async ({ where }) => state.audits.find(a => a.requestId === where.requestId), create: async ({ data }) => { state.audits.push(data); } },
     payment: { findMany: async () => state.payments.filter(p => p.status === 'PAID' && !state.expenses.some(e => e.refundPaymentId === p.id)), updateMany: async ({ where, data }) => {
       for (const payment of state.payments) {
         const booking = state.bookings.find(b => b.id === payment.bookingId);
@@ -99,7 +105,7 @@ test('refunds a debited membership using the real ledger and preserves DEBIT/REF
   const f = fixture({ debited: true });
   // A group may contain the same membership more than once.
   f.state.bookings.push({ ...f.state.bookings[0], id: 'booking-2' });
-  await f.service.deleteLesson('lesson-1', actor, { refund: false });
+  await f.service.deleteLesson('lesson-1', actor, financial(false));
   assert.equal(f.state.memberships['membership-1'].remainedLessons, 8);
   assert.equal(f.state.operations.filter(op => op.type === 'REFUND').length, 1);
   assert.ok(f.state.operations.every(op => op.lessonId === 'lesson-1'));
@@ -108,7 +114,7 @@ test('refunds a debited membership using the real ledger and preserves DEBIT/REF
 test('does not credit an unused membership or repeat an earlier refund', async () => {
   for (const options of [{ membership: true }, { debited: true, refunded: true }]) {
     const f = fixture(options);
-    await f.service.deleteLesson('lesson-1', actor, { refund: false });
+    await f.service.deleteLesson('lesson-1', actor, financial(false));
     assert.equal(f.state.memberships['membership-1'].remainedLessons, 8);
     assert.equal(f.state.operations.filter(op => op.type === 'REFUND').length, options.refunded ? 1 : 0);
   }
@@ -118,7 +124,8 @@ test('preserves paid receipts, cash ledger amounts, actor and timestamps', async
   const f = fixture({ paid: true });
   const receipt = clone(f.state.payments.find(p => p.status === 'PAID'));
   const ledger = clone(f.state.ledger);
-  await f.service.deleteLesson('lesson-1', actor, { refund: false });
+  await f.service.deleteLesson('lesson-1', actor, financial(false));
+  assert.equal(f.state.retention.amount.toFixed(2), '500.00');
   assert.deepEqual(f.state.payments.find(p => p.status === 'PAID'), receipt);
   assert.deepEqual(f.state.ledger, ledger);
   assert.equal(f.state.ledger[0].bookingId, f.state.bookings[0].id);
@@ -127,15 +134,16 @@ test('preserves paid receipts, cash ledger amounts, actor and timestamps', async
 test('failure rolls back refund, pending debt, audit and booking detachment together', async () => {
   const f = fixture({ debited: true, paid: true, failDelete: true });
   const before = clone(f.state);
-  await assert.rejects(f.service.deleteLesson('lesson-1', actor, { refund: false }), /Delete failed/);
+  await assert.rejects(f.service.deleteLesson('lesson-1', actor, financial(false)), /Delete failed/);
   assert.deepEqual(f.state, before);
 });
 
 test('missing or repeatedly deleted lesson returns 404 without another refund', async () => {
   const f = fixture({ debited: true });
   await assert.rejects(f.service.deleteLesson('missing', actor), error => error.getStatus() === 404);
-  await f.service.deleteLesson('lesson-1', actor, { refund: false });
-  await f.service.deleteLesson('lesson-1', actor, { refund: false });
+  const dto = financial(false);
+  await f.service.deleteLesson('lesson-1', actor, dto);
+  await f.service.deleteLesson('lesson-1', actor, dto);
   assert.equal(f.state.audits.length, 1);
   assert.equal(f.state.memberships['membership-1'].remainedLessons, 8);
 });
@@ -153,19 +161,20 @@ test('resource calendar excludes detached legacy bookings in count and data quer
 
 test('cash refund decreases club balance exactly once and preserves original receipt', async () => {
   const f = fixture({ paid: true });
-  await f.service.deleteLesson('lesson-1', actor, { refund: true, reason: 'Client request' });
+  const dto = financial(true);
+  await f.service.deleteLesson('lesson-1', actor, dto);
   assert.equal(f.state.expenses.length, 1);
   assert.equal(f.state.expenses[0].amount.toString(), '500');
   assert.equal(f.state.expenses[0].paymentMethod, 'CASH');
   assert.equal(f.state.expenses[0].refundPaymentId, 'receipt');
   assert.equal(f.state.payments[1].status, 'PAID');
   assert.equal(f.state.payments[1].amount.minus(f.state.expenses[0].amount).toString(), '0');
-  await f.service.deleteLesson('lesson-1', actor, { refund: true });
+  await f.service.deleteLesson('lesson-1', actor, dto);
   assert.equal(f.state.expenses.length, 1);
 });
 test('refund and financial audit roll back when cancellation fails', async () => {
   const f = fixture({ paid: true, failDelete: true });
-  await assert.rejects(f.service.deleteLesson('lesson-1', actor, { refund: true }), /Delete failed/);
+  await assert.rejects(f.service.deleteLesson('lesson-1', actor, financial(true)), /Delete failed/);
   assert.equal(f.state.expenses.length, 0);
   assert.equal(f.state.audits.length, 0);
   assert.equal(f.state.lesson.status, 'SCHEDULED');
@@ -181,7 +190,7 @@ test('cancellation restores a debited visit for a former participant too', async
   const f = fixture({ debited: true });
   f.state.bookings[0].membershipId = null;
   f.state.bookings[0].membership = null;
-  await f.service.deleteLesson('lesson-1', actor, { refund: false });
+  await f.service.deleteLesson('lesson-1', actor, financial(false));
   assert.equal(f.state.memberships['membership-1'].remainedLessons, 8);
   assert.equal(f.state.operations.filter(op => op.type === 'REFUND').length, 1);
 });

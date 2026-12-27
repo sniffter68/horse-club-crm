@@ -13,7 +13,7 @@ export function TrainerForm({ action }: { action: 'create' | 'edit' }) {
   const { canWrite } = usePermissions()
   const editRate = canManage && canWrite('STAFF_PAYROLL')
   return <CatalogForm<Trainer, TrainerValues> resource="trainers" action={action}
-    title={action === 'create' ? 'Новый тренер' : 'Редактирование тренера'} defaults={{ isPublic: true, order: 0, maxDailyLoad: 480, maxParallelLessons: 4, baseRate: 0, commissionPercent: 30 }}
+    title={action === 'create' ? 'Новый тренер' : 'Редактирование тренера'} defaults={{ isPublic: false, order: 0, maxDailyLoad: 480, maxParallelLessons: 4, baseRate: 0, commissionPercent: 30 }}
     toPayload={({ baseRate, commissionPercent, ...values }) => ({ ...values, vkId: values.vkId?.trim() || null, phone: phonePayload(values.phone), ...(editRate ? { baseRate: Number(baseRate), commissionPercent: Number(commissionPercent ?? 30) } : {}) })}>
     <TextField name="name" label="ФИО" required />
     <PhoneField />

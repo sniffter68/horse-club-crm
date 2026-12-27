@@ -58,7 +58,7 @@ export class CashDeskService {
         return previous;
       }
       const paidAt = new Date();
-      await tx.$queryRaw`SELECT assert_financial_period_open(${paidAt}::timestamptz)::text`;
+      await tx.$queryRaw`SELECT assert_cash_operation_open(${paidAt}::timestamptz)::text`;
       if (!await tx.client.findUnique({ where: { id: dto.clientId } })) throw new NotFoundException('Клиент не найден');
       if (dto.serviceId && !await tx.service.findUnique({ where: { id: dto.serviceId } })) throw new NotFoundException('Услуга не найдена');
       let pendingId: string | undefined;
@@ -67,7 +67,7 @@ export class CashDeskService {
       if (dto.bookingId) {
         const booking = await tx.booking.findUnique({ where: { id: dto.bookingId }, include: { transactions: true, payments: { where: { status: 'PAID' } } } });
         if (!booking || booking.clientId !== dto.clientId) throw new BadRequestException('Занятие не принадлежит клиенту');
-        frozenBooking = await isAccrualPeriodClosed(tx, booking.startTime, booking.startTime);
+        frozenBooking = await isAccrualPeriodClosed(tx, booking.startTime, booking.startTime, 'booking');
         if (frozenBooking && dto.lessonCost != null) {
           await tx.$queryRaw`SELECT assert_financial_period_open(${booking.startTime}::timestamptz)::text`;
         }
@@ -145,7 +145,7 @@ export class CashDeskService {
         await tx.payment.updateMany({ where: { bookingId: dto.bookingId, status: 'PENDING' }, data: lessonSettlement?.outstanding.gt(0)
           ? { amount: lessonSettlement.outstanding } : { status: 'CANCELLED' } });
         if (lessonSettlement) {
-          const bookings = await tx.booking.findMany({ where: { lessonId: lessonSettlement.lessonId, membershipId: null }, include: { payments: { where: { status: 'PAID' } } } });
+          const bookings = await tx.booking.findMany({ where: { lessonId: lessonSettlement.lessonId, membershipId: null, status: { in: ['scheduled', 'completed', 'no_show'] } }, include: { payments: { where: { status: 'PAID' } } } });
           const cost = bookings.reduce((sum, b) => sum.plus(b.costAmount), new Prisma.Decimal(0));
           const prepaid = bookings.reduce((sum, b) => sum.plus(b.prepaymentAmount), new Prisma.Decimal(0));
           const paid = bookings.reduce((sum, b) => sum.plus(Prisma.Decimal.max(b.prepaymentAmount.plus(b.finalPaymentAmount),

@@ -47,7 +47,7 @@ for (const width of [390, 1440]) test(`weekly schedule preserves holidays and sa
   await expect(page.getByLabel('Вторник: открытие', { exact: true })).toHaveValue('10:30')
   await page.getByTestId('schedule-day-6').getByRole('switch').click()
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
-  await expect(page.getByText('Не удалось сохранить график', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert').getByText('Внутренняя ошибка сервера. Попробуйте позже', { exact: true })).toBeVisible()
   await expect(opening).toHaveValue('10:30')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('График работы сохранён', { exact: true })).toBeVisible()

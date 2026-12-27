@@ -31,6 +31,7 @@ for (const width of [1280, 390]) test(`horse archive preserves history and filte
   await page.goto('/horses')
   const filter = page.getByRole('checkbox', { name: 'Показать архивных' })
   await expect(filter).not.toBeChecked()
+  await page.getByRole('button', { name: /Действия/ }).click()
   await page.getByRole('button', { name: 'Удалить', exact: true }).click()
   await expect(page.getByText('Удалить лошадь из клуба? Если по лошади есть история занятий или постоя, она будет перенесена в архив с сохранением всех отчётов')).toBeVisible()
   await page.locator('.ant-popconfirm').getByRole('button', { name: 'Удалить', exact: true }).click()

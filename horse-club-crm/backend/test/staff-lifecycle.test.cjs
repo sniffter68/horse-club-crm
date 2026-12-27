@@ -255,12 +255,14 @@ test('unified staff request saves access, public profile, VK, directions and rat
   const { service, state } = store();
   const row = await service.saveProfile({ fullName: 'Unified Trainer', role: 'TRAINER', hasCrmAccess: true,
     email: 'unified@test.local', temporaryPassword: 'password-123', vkId: '12345',
-    isPublic: true, imageUrl: 'https://example.com/trainer.jpg', description: 'Dressage',
+    isPublic: true, publicRole: 'Dressage', publicOrder: 3, imageUrl: 'https://example.com/trainer.jpg', description: 'Dressage',
     allowIndividual: true, allowGroup: false, allowWalk: false, allowSpecial: true,
     payScheme: 'PERCENT', commissionPercent: 45 }, admin);
   assert.equal(state.transactions, 1);
   assert.equal(state.account.crmAccess, true);
   assert.equal(state.trainer.payScheme, 'PERCENT'); assert.equal(state.trainer.commissionPercent, 45);
+  assert.equal(state.account.role, 'TRAINER'); assert.equal(state.trainer.role, 'Dressage');
+  assert.equal(state.trainer.order, 3); assert.equal(state.profile.publicOrder, undefined);
   assert.equal(state.trainer.isPublic, true); assert.equal(state.trainer.description, 'Dressage');
   assert.equal(state.trainer.vkId, 12345n); assert.equal(state.trainer.allowGroup, false);
   assert.equal(state.profile.payScheme, undefined); assert.equal(state.profile.hasCrmAccess, undefined);
@@ -280,7 +282,7 @@ test('rate audit failure rolls account, profile and trainer back together', asyn
 });
 
 test('unified DTO rejects invalid rate, public and image values; access alias preserves boolean validation', async () => {
-  for (const invalid of [{ hasCrmAccess: 'false' }, { isPublic: 'false' }, { payScheme: 'UNKNOWN' }, { commissionPercent: 101 }, { fixedPay: -1 }, { imageUrl: 'javascript:alert(1)' }]) {
+  for (const invalid of [{ hasCrmAccess: 'false' }, { isPublic: 'false' }, { publicOrder: -1 }, { publicOrder: 1.5 }, { publicRole: 123 }, { payScheme: 'UNKNOWN' }, { commissionPercent: 101 }, { fixedPay: -1 }, { imageUrl: 'javascript:alert(1)' }]) {
     assert.ok((await validate(plainToInstance(StaffProfileDto, { fullName: 'Trainer', ...invalid }, { enableImplicitConversion: true }))).length);
   }
   const { service } = store();
@@ -293,4 +295,17 @@ test('stable team filter includes all stable personnel roles', async () => {
  const { service, state } = store();
  await service.profiles(admin, { group: 'stable' });
  assert.deepEqual(state.query.where.user.role.in, ['STABLE_WORKER', 'GROOM', 'VET', 'OTHER']);
+});
+
+test('trainer search combines literal case-insensitive name and staff filters', async () => {
+  let where;
+  const service = new StaffService({ $transaction: work => work({ staffProfile: {
+    findMany: args => { where = args.where; return []; },
+    count: args => { assert.deepEqual(args.where, where); return 0; },
+  } }) });
+  await service.profiles(admin, { q: ' Иван_% ', role: 'TRAINER', activity: 'active', duty: 'on' });
+  assert.deepEqual(where.fullName, { contains: 'Иван\\_\\%', mode: 'insensitive' });
+  assert.deepEqual(where.user, { role: 'TRAINER' });
+  assert.equal(where.isActive, true);
+  assert.ok(where.shifts.some);
 });

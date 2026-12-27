@@ -14,6 +14,9 @@ test('PostgreSQL: mixed 30/100 commissions, SQL constraints, audit, approved/pai
   try {
     const actor = await p.user.create({ data: { email: 'commission-admin@test', passwordHash: 'test', role: 'ADMIN' } });
     const owner = await p.user.create({ data: { email: 'owner-payroll@test.local', passwordHash: 'test', role: 'OWNER' } });
+    const client = await p.client.create({ data: { name: 'Discounted customer' } });
+    await p.payment.create({ data: { clientId: client.id, amount: 5000, method: 'CASH',
+      status: 'PAID', paidAt: new Date('2026-08-01T10:00:00Z') } });
     const trainers = await Promise.all([30, 100].map(commissionPercent => p.trainer.create({ data: { name: `Commission ${commissionPercent}`, commissionPercent } })));
     const service = await p.service.create({ data: { name: 'Lesson', price: '1000.50', durationMinutes: 60 } });
     for (const trainer of trainers) await p.lesson.create({ data: { trainerId: trainer.id, serviceId: service.id, status: 'COMPLETED', startTime: new Date('2026-08-02T07:00Z'), endTime: new Date('2026-08-02T08:00Z') } });
@@ -47,7 +50,6 @@ test('PostgreSQL: mixed 30/100 commissions, SQL constraints, audit, approved/pai
     await new TrainersService(p).update(trainers[0].id, { commissionPercent: 100 }, actor);
     await assert.rejects(() => payroll.generate({ type: 'FINAL_SALARY', month: '2026-08', trainerId: trainers[0].id }, actor));
     assert.deepEqual(await p.monthlyFinancialClosing.findUnique({ where: { id: closing.id } }), closing);
-    const client = await p.client.create({ data: { name: 'Discounted customer' } });
     const staffService = new StaffService(p);
     for (const [index, commissionPercent] of [30, 100].entries()) {
       const trainer = trainers[index];

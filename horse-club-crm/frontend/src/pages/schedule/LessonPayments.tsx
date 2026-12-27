@@ -81,7 +81,7 @@ export function LessonPriceFields({ price, perPerson = false }: { price?: number
   </>
 }
 
-function LessonMembershipReplacement({ booking, serviceId, value, disabled, onChange }: {
+export function LessonMembershipReplacement({ booking, serviceId, value, disabled, onChange }: {
   booking: Lesson['bookings'][number]
   serviceId: string
   value?: string

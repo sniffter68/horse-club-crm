@@ -1,3 +1,4 @@
+import { serveBrowserModule } from './serveBrowserModule'
 import { openCalendarLesson } from './openCalendarLesson'
 import { test, expect, type Page } from './fixtures'
 
@@ -47,10 +48,7 @@ test('schedule: slot booking preserves input and displays backend 409', async ({
   await page.route('**/api/lessons', route => route.fulfill({ status: 409, json: { message: conflict } }))
   await page.goto('/schedule')
   await expect(page.getByRole('button', { name: 'Записать на тренировку', exact: true })).toBeEnabled()
-  const column = page.locator('.fc-timegrid-col[data-date]').first()
-  const bounds = await column.boundingBox()
-  if (!bounds) throw new Error('Calendar day is not visible')
-  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + 40)
+  await openCalendarLesson(page)
   const modal = page.getByRole('dialog', { name: 'Записать на тренировку' })
   await expect(modal).toBeVisible()
   for (const [label, value] of [['Клиент', 'clients'], ['Услуга', 'services'], ['Тренер', 'trainers'], ['Лошадь', 'horses']]) {
@@ -99,6 +97,7 @@ for (const role of ['ADMIN', 'MANAGER', 'TRAINER']) {
     await login(page, role)
     expect(await page.evaluate(() => localStorage.getItem('horsecrm.access_token'))).toBe('cookie-session')
     expect(await page.evaluate(() => localStorage.getItem('horsecrm.role'))).toBe(role)
+    await serveBrowserModule(page, 'authProvider')
     expect(await page.evaluate(async () => {
       const path = '/src/authProvider.ts'
       return (await import(/* @vite-ignore */ path)).authProvider.getPermissions()
@@ -107,6 +106,8 @@ for (const role of ['ADMIN', 'MANAGER', 'TRAINER']) {
 }
 test('admin navigation and logout (mock API)', async ({ page }) => {
   const errors: string[] = []
+  await page.route('**/api/demo/status', route => route.fulfill({ json: { isDemo: false } }))
+  await page.route('**/api/staff?*', route => route.fulfill({ json: { data: [], total: 0 } }))
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource: net::') && !message.text().startsWith('Accessing element.ref was removed in React 19.')) errors.push(message.text()) })
   await login(page)
@@ -114,9 +115,11 @@ test('admin navigation and logout (mock API)', async ({ page }) => {
     const groups: Record<string, string> = { clients: 'Клиенты и финансы', horses: 'Лошади и постой', trainers: 'Клуб и команда', services: 'Клуб и команда', schedule: 'Занятия', settings: 'Администрирование' }
     const group = page.locator('aside').getByRole('menuitem', { name: new RegExp(`${groups[route]}$`) })
     if (await group.getAttribute('aria-expanded') === 'false') await group.click()
-    await page.locator(`aside a[href="/${route}"]`).click()
-    await expect(page).toHaveURL(url => url.pathname === `/${route}`)
-    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    const href = route === 'trainers' ? '/staff?role=TRAINER' : '/' + route
+    await page.locator(`aside a[href="${href}"]`).click()
+    await expect(page).toHaveURL(url => url.pathname + url.search === href)
+    if (['clients', 'horses', 'services'].includes(route)) await expect(page.locator('.club-page-heading')).toHaveText(title)
+    else await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
   }
   await page.screenshot({ path: 'e2e-layout.png', fullPage: true })
   await page.getByRole('menuitem', { name: /logout|выход/i }).click()
@@ -126,6 +129,7 @@ test('admin navigation and logout (mock API)', async ({ page }) => {
 })
 test('all catalogs use cookies, pagination and total (mock API)', async ({ page }) => {
   await login(page)
+  await serveBrowserModule(page, 'dataProvider')
   for (const resource of catalogs) {
     await page.route(`**/api/${resource}?*`, async route => {
       expect(route.request().headers().authorization).toBeUndefined()
@@ -145,18 +149,23 @@ test('all catalogs use cookies, pagination and total (mock API)', async ({ page 
 
 test('401 and failed refresh preserve session after reload', async ({ page }) => {
   await login(page)
+  await page.route('**/api/auth/refresh', route => route.fulfill({ status: 503, json: { message: 'Temporary outage' } }))
   await page.route('**/api/clients?*', route => route.fulfill({ status: 401, json: { message: 'Unauthorized' } }))
+  const outage = page.waitForResponse(response => response.url().endsWith('/auth/refresh') && response.status() === 503)
   const unauthorized = page.waitForResponse(response => response.url().includes('/api/clients?') && response.status() === 401)
   await page.reload()
-  await unauthorized
+  await Promise.all([unauthorized, outage])
   await expect(page).toHaveURL(url => url.pathname === '/clients')
   expect(await page.evaluate(() => localStorage.getItem('horsecrm.access_token'))).toBe('cookie-session')
   expect(await page.evaluate(() => localStorage.getItem('horsecrm.role'))).toBe('ADMIN')
   await expect(page.getByRole('button', { name: 'Войти', exact: true })).toHaveCount(0)
+  const current = new URL(page.url())
+  // A revoked session, unlike a temporary outage, must return to login.
+  await page.route('**/api/auth/refresh', route => route.fulfill({ status: 401, json: { message: 'Session revoked' } }))
+  await page.reload()
+  await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('to') === current.pathname + current.search)
+  expect(await page.evaluate(() => localStorage.getItem('horsecrm.access_token'))).toBeNull()
 })
-
-
-
 
 test('silent refresh restores requests after idle and session survives reopening a tab', async ({ page, context }) => {
   await login(page)

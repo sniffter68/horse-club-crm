@@ -12,6 +12,8 @@ const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class StaffProfileDto {
   @PreserveInput() @IsOptional() @IsBoolean() hasCrmAccess?: boolean;
+  @IsOptional() @IsString() @MaxLength(150) publicRole?: string | null;
+  @IsOptional() @IsInt() @Min(0) @Max(2147483647) publicOrder?: number;
   @PreserveInput() @IsOptional() @IsBoolean() isPublic?: boolean;
   @IsOptional() @IsString() @MaxLength(2000) description?: string | null;
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() || null : value)
@@ -99,6 +101,7 @@ export class PayoutDto {
 }
 
 export class StaffQueryDto extends ShiftQueryDto {
+  @Transform(empty) @IsOptional() @IsString() @MaxLength(150) q?: string;
   @Transform(empty) @IsOptional() @IsEnum(Role) role?: Role;
   @Transform(empty) @IsOptional() @IsIn(['administration', 'stable']) group?: 'administration' | 'stable';
   @Transform(empty) @IsOptional() @IsIn(['active', 'archived']) activity?: 'active' | 'archived';

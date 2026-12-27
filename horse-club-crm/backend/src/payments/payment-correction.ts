@@ -1,3 +1,4 @@
+import { assertCashFunds } from './cashbox-balances';
 import { acquiringAmounts, receiptAmounts } from './payment-channels';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type Payment } from '@prisma/client';
@@ -8,6 +9,9 @@ import { paymentStatus } from '../lessons/lesson-finance';
 
 export async function correctPayment(tx: Prisma.TransactionClient, current: Payment, dto: UpdatePaymentDto, actor?: { id: string; email: string }) {
   if (!actor) throw new BadRequestException('Для исправления оплаты нужен автор');
+  if (current.bookingId && await tx.booking.count({ where: { id: current.bookingId,
+    OR: [{ status: { in: ['cancelled_club', 'cancelled_client', 'penalty_cancellation'] } }, { lesson: { cancelledAt: { not: null } } }],
+  } })) throw new ConflictException('Оплата отменённого занятия требует отдельной сверки');
   await tx.$queryRaw`SELECT assert_financial_period_open(${current.paidAt ?? current.createdAt}::timestamptz)::text`;
   for (const key of ['clientId', 'bookingId', 'membershipId', 'boardingContractId', 'status', 'requestId'] as const) {
     if (dto[key] !== undefined && dto[key] !== current[key]) throw new BadRequestException('Можно изменить только способ, сумму, дату и комментарий оплаты');
@@ -28,6 +32,10 @@ export async function correctPayment(tx: Prisma.TransactionClient, current: Paym
   if (!amount.isFinite() || amount.lte(0) || amount.decimalPlaces() > 2) throw new BadRequestException('Укажите положительную сумму с точностью до копеек');
   const difference = amount.minus(current.amount);
   const method = dto.method ?? current.method;
+  if (current.method === 'CASH') {
+    const reduction = method === 'CASH' ? current.amount.minus(amount) : current.amount;
+    if (reduction.gt(0)) await assertCashFunds(tx, current.boardingContractId ? 'BOARDING' : 'MAIN', reduction);
+  }
   const settlement = method !== current.method ? await receiptAmounts(tx, method, amount)
     : difference.isZero() ? {} : acquiringAmounts(amount, current.acquiringPercent ?? 0);
   const payment = await tx.payment.update({ where: { id: current.id }, data: {
@@ -71,7 +79,8 @@ export async function correctPayment(tx: Prisma.TransactionClient, current: Paym
       ...(prepayment ? { prepaymentMethod: payment.method } : { finalPaymentMethod: payment.method }),
       isPaid: prepaymentAmount.plus(finalPaymentAmount).gte(booking.costAmount) } });
     if (booking.lessonId) {
-      const bookings = await tx.booking.findMany({ where: { lessonId: booking.lessonId } });
+      const bookings = await tx.booking.findMany({ where: { lessonId: booking.lessonId, membershipId: null,
+        status: { in: ['scheduled', 'completed', 'no_show'] } } });
       const cost = bookings.reduce((sum, row) => sum.plus(row.costAmount), new Prisma.Decimal(0));
       const prepaid = bookings.reduce((sum, row) => sum.plus(row.prepaymentAmount), new Prisma.Decimal(0));
       const final = bookings.reduce((sum, row) => sum.plus(row.finalPaymentAmount), new Prisma.Decimal(0));

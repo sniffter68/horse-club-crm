@@ -15,7 +15,7 @@ function fixture({ amount = 8000, method = 'CASH', remaining = 5, type = 'fixed_
   const membership = { type, totalLessons: 8, remainedLessons: remaining, totalPrice: decimal(8000), remainingUnits: decimal(remaining), cancelledAt: cancelled ? new Date() : null, client: { name: 'Анна' } };
   const payments = [{ id: 'receipt', status: 'PAID', amount: decimal(amount), method }];
   const tx = {
-    $queryRaw: async () => [],
+    $queryRaw: async sql => sql.join?.('').includes('AS balance') ? [{ balance: decimal(amount).minus(expenses.reduce((total, e) => total.plus(e.amount), decimal(0))) }] : [],
     membership: { findUnique: async () => membership },
     boardingContract: { findUnique: async () => ({ status: 'ACTIVE', client: { name: 'Анна' } }) },
     payment: {
@@ -40,6 +40,7 @@ test('unused fixed visits refund sale value and reduce cash balance by 5000 only
   await refundService(f.tx, 'memberships', 'm', { refund: true }, actor);
   assert.equal((await currentCashBalance(f.tx)).balanceCash.toString(), '3000');
   assert.equal(f.expenses[0].refundPaymentId, 'receipt');
+  assert.ok(f.expenses[0].date instanceof Date);
   assert.equal(f.audits[0].details.retained, '3000.00');
 });
 test('retaining funds creates an audit and leaves cash unchanged', async () => {

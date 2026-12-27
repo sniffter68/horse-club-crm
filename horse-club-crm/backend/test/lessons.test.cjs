@@ -474,7 +474,8 @@ function createStatusHarness(newStatus, operations = [], options = {}) {
   const refundCalls = [];
   const bookingUpdates = [];
   const paymentUpdates = [];
-  const tx = { ...silentNotificationSettings, $queryRaw: async () => [], user: { findMany: async () => [] }, cashAuditLog: { create: async () => ({}) },
+  const tx = { ...silentNotificationSettings, financialPeriodClosing: { count: async () => 0 }, monthlyFinancialClosing: { count: async () => 0 },
+    $queryRaw: async () => [], user: { findMany: async () => [] }, cashAuditLog: { findUnique: async () => null, create: async () => ({}) },
     payment: { findMany: async () => [], count: async () => options.paid ? 1 : 0, updateMany: async args => { paymentUpdates.push(args); return { count: 1 }; } },
     lesson: {
       findUnique: async () => ({
@@ -495,6 +496,7 @@ function createStatusHarness(newStatus, operations = [], options = {}) {
     },
     booking: {
       update: async (args) => { bookingUpdates.push(args); return args.data; },
+      updateMany: async (args) => { bookingUpdates.push(args); return { count: 4 }; },
     },
   };
   const prisma = { $transaction: async (callback) => callback(tx) };
@@ -503,7 +505,8 @@ function createStatusHarness(newStatus, operations = [], options = {}) {
     refundLesson: async (...args) => refundCalls.push(args),
   };
   const service = new LessonsService(prisma, ledger);
-  return service.updateLessonStatus('lesson-1', newStatus, {}, { id: 'admin', email: 'a@test', role: 'ADMIN' }).then((result) => ({
+  return service.updateLessonStatus('lesson-1', newStatus, {}, { id: 'admin', email: 'a@test', role: 'ADMIN' },
+    newStatus === 'CANCELLED' ? { requestId: require('node:crypto').randomUUID(), reason: 'Test cancellation' } : undefined).then((result) => ({
     result, debitCalls, refundCalls, bookingUpdates, paymentUpdates, tx,
   }));
 }

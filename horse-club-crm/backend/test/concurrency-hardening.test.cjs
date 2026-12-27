@@ -17,9 +17,10 @@ const { MembershipLedgerService } = require('../dist/memberships/membership-ledg
 const { JwtAuthGuard } = require('../dist/auth/guards/jwt-auth.guard');
 
 test('PostgreSQL: resource and last-balance races', { skip: !enabled, timeout: 60000 }, async t => {
+  const actor = { id: randomUUID(), email: randomUUID() + '@test.local', role: 'ADMIN' };
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(VkNotifications).useValue({})
-    .overrideGuard(JwtAuthGuard).useValue({ canActivate(context) { context.switchToHttp().getRequest().user = { role: 'ADMIN' }; return true; } }).compile();
+    .overrideGuard(JwtAuthGuard).useValue({ canActivate(context) { context.switchToHttp().getRequest().user = actor; return true; } }).compile();
   const app = module.createNestApplication(); app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
   await app.init();
@@ -27,6 +28,7 @@ test('PostgreSQL: resource and last-balance races', { skip: !enabled, timeout: 6
   const trainers = [], horses = [], clients = [], lessons = [];
   const serviceId = randomUUID(), membershipId = randomUUID();
   try {
+    await p.user.create({ data: { ...actor, passwordHash: 'test' } });
     await p.service.create({ data: { id: serviceId, name: 'QA concurrency', durationMinutes: 30 } });
     const schedule = await p.clubSchedule.findUniqueOrThrow({ where: { id: 1 } });
     let start = DateTime.now().setZone(process.env.CLUB_TIME_ZONE || 'Europe/Moscow').plus({ days: 7 }).startOf('day');
@@ -36,7 +38,7 @@ test('PostgreSQL: resource and last-balance races', { skip: !enabled, timeout: 6
     for (const resource of ['trainer', 'horse']) await t.test(`five simultaneous HTTP requests competing for one ${resource}`, async () => {
       const pairs = [];
       for (let i = 0; i < 5; i++) {
-        const trainer = await p.trainer.create({ data: { name: 'QA race trainer' } }); trainers.push(trainer.id);
+        const trainer = await p.trainer.create({ data: { name: 'QA race trainer', maxParallelLessons: 1 } }); trainers.push(trainer.id);
         const horse = await p.horse.create({ data: { name: 'QA race horse' } }); horses.push(horse.id);
         const client = await p.client.create({ data: { name: 'QA race client', firstName: 'QA', lastName: 'Client' } }); clients.push(client.id);
         pairs.push({ trainerId: trainer.id, horseId: horse.id, clientId: client.id });

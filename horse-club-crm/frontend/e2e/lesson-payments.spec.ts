@@ -53,7 +53,8 @@ for (const width of [1440, 390]) test(`optional horse creates an unpaid individu
   await expect(page.getByRole('dialog', { name: 'Карточка занятия' })).toContainText('Не оплачено')
   await page.getByRole('dialog', { name: 'Карточка занятия' }).locator('.ant-modal-close').click()
   const grouping = page.getByRole('combobox', { name: 'Группировка расписания' })
-  await grouping.focus(); await grouping.press('ArrowDown'); await grouping.press('ArrowDown'); await grouping.press('ArrowDown'); await grouping.press('Enter')
+  if (width < 768) await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
+  await grouping.focus(); await grouping.press('ArrowDown'); await page.getByTitle('По лошадям', { exact: true }).click()
   await expect(page.getByRole('region', { name: 'Без лошади', exact: true }).locator('.resource-booking')).toContainText('Без лошади')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: `test-results/optional-horse-${width}.png`, animations: 'disabled' })
@@ -185,17 +186,14 @@ test('lesson completion can settle an unpaid lesson with a membership', async ({
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Отметить присутствие' }).click()
-  const complete = page.getByRole('dialog', { name: 'Занятие состоялось' })
-  await complete.getByRole('radio', { name: 'Списать с абонемента' }).check()
-  await expect(complete.getByRole('button', { name: 'Завершить занятие' })).toBeDisabled()
-  await complete.getByRole('button', { name: 'Списать занятие' }).click()
-  await expect(complete).toContainText('Занятие оплачено абонементом.')
-  await expect(complete).not.toContainText('привязанный абонемент недоступен для списания')
-  await complete.getByRole('button', { name: 'Завершить занятие' }).click()
+  await page.getByRole('button', { name: 'Провести занятие' }).click()
+  const complete = page.getByRole('dialog', { name: 'Провести занятие' })
+  await choose(page, complete, `Абонемент или депозит для ${client.name}`, 'Абонемент · 1 посещений')
+  expect(debits).toBe(0)
+  await complete.getByRole('button', { name: 'Списать посещение и провести' }).click()
   await expect(complete).not.toBeVisible()
-  expect(debits).toBe(1)
-  expect(state.posts).toEqual([{ payRemaining: false }])
+  expect(debits).toBe(0)
+  expect(state.posts[0]).toMatchObject({ participants: [{ bookingId: id(5), membershipId: membership.id, attended: true, receipts: [] }] })
   expect(state.receipts).toHaveLength(0)
 })
 
@@ -336,16 +334,16 @@ for (const width of [1440, 390]) test(`lesson detail stays compact with payment 
   await expect(detail).toContainText('20 окт. 2026, 12:00–13:00')
   await expect(detail.getByRole('alert')).toHaveCount(0)
   await expect(detail.getByRole('button', { name: 'Принять оплату в кассу' })).toHaveCount(0)
-  await expect(detail.getByRole('button', { name: 'Перенести занятие' })).not.toBeVisible()
+  await expect(detail.getByRole('button', { name: 'Перенести' })).toBeVisible()
   await expect(detail.getByRole('button', { name: 'Оплата', exact: true })).toBeVisible()
-  await expect(detail.getByRole('button', { name: 'Отметить присутствие' })).not.toBeVisible()
+  await expect(detail.getByRole('button', { name: 'Провести занятие' })).toBeVisible()
   const bounds = await detail.boundingBox()
   expect(bounds!.height).toBeLessThan(780)
   await detail.screenshot({ path: `test-results/lesson-detail-compact-${width}.png`, animations: 'disabled' })
   await choose(page, detail, 'Оплата занятия', 'Списать с абонемента')
   await expect(detail).toContainText('У клиента нет активных абонементов')
   await detail.getByText('Другие действия', { exact: true }).click()
-  await expect(detail.getByRole('button', { name: 'Перенести занятие' })).toBeVisible()
+  await expect(detail.getByRole('button', { name: 'Перенести' })).toBeVisible()
   await detail.getByText('Другие действия', { exact: true }).click()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
@@ -366,14 +364,14 @@ test('completion lets the operator replace an exhausted membership with a newly 
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Отметить присутствие' }).click()
-  const complete = page.getByRole('dialog', { name: 'Занятие состоялось' })
+  await page.getByRole('button', { name: 'Провести занятие' }).click()
+  const complete = page.getByRole('dialog', { name: 'Провести занятие' })
   await expect(complete).toContainText('привязанный абонемент недоступен для списания')
   await complete.getByRole('button', { name: 'Выбрать другой абонемент' }).click()
   await choose(page, complete, `Абонемент для ${client.name}`, 'Новый абонемент')
-  await complete.getByRole('button', { name: 'Завершить занятие' }).click()
+  await complete.getByRole('button', { name: 'Списать посещение и провести' }).click()
   await expect(complete).not.toBeVisible()
-  expect(state.posts).toEqual([{ payRemaining: false, membershipReplacements: [{ bookingId: id(5), membershipId: renewed.id }] }])
+  expect(state.posts[0]).toMatchObject({ membershipReplacements: [{ bookingId: id(5), membershipId: renewed.id }] })
 })
 
 test('trainer can be replaced inside cash payment before receipt is posted', async ({ page }) => {
@@ -427,11 +425,11 @@ for (const width of [1440, 390]) test(`trainer settlement replacement and paymen
   await expect(detail.getByText('не входит в специализацию', { exact: false })).toBeVisible()
   await detail.screenshot({ path: `test-results/trainer-replacement-${width}.png`, animations: 'disabled' })
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await detail.getByRole('button', { name: 'Отметить присутствие' }).click()
-  const completion = page.getByRole('dialog', { name: 'Занятие состоялось', exact: true })
-  await expect(completion.getByRole('combobox', { name: 'Тренер', exact: true })).toBeEnabled()
-  await completion.getByRole('radio', { name: 'Наличные' }).check()
-  await completion.getByRole('button', { name: 'Завершить занятие', exact: true }).click()
+  await detail.getByRole('button', { name: 'Провести занятие' }).click()
+  const completion = page.getByRole('dialog', { name: 'Провести занятие', exact: true })
+  await expect(completion.getByRole('combobox', { name: 'Способ оплаты' })).toBeEnabled()
+  await expect(completion).toContainText('Ольга')
+  await completion.getByRole('button', { name: 'Оплатить и провести занятие', exact: true }).click()
   await expect(detail.getByText('Тренер зафиксирован после оплаты', { exact: true })).toBeVisible()
   await expect(detail.getByRole('combobox', { name: 'Тренер', exact: true })).toHaveCount(0)
   expect(state.lesson?.trainer.id).toBe(replacement.id)
@@ -524,6 +522,11 @@ async function setup(page: Page, prepaid?: number, group = false, trainerPartici
   await page.route('**/api/bookings/horse-issues?*', route => route.fulfill({ json: [] }))
   await page.route('**/api/bookings?*', route => route.fulfill({ json: [] }))
   await page.route('**/api/bookings/availability?*', route => route.fulfill({ json: { horseWorkloads: [], arenaOccupancy: [] } }))
+  await page.route(`**/api/lessons/${id(4)}/refund-quote`, route => route.fulfill({ json: {
+    cancelled: false, refundMethod: 'CASH', participants: [{ id: id(5), name: client.name, cost: 1500 }],
+    receipts: prepaid ? [{ id: id(7), bookingId: id(5), method: 'CASH', client, amount: prepaid }] : [],
+    balances: [{ cashbox: 'MAIN', method: 'CASH', balance: 10000 }],
+  } }))
   await page.route('**/api/lessons?*', route => route.fulfill({ json: state.lesson ? [state.lesson] : [] }))
   await page.route('**/api/lessons', async route => {
     const body = route.request().postDataJSON(); state.posts.push(body)
@@ -541,6 +544,12 @@ async function setup(page: Page, prepaid?: number, group = false, trainerPartici
     if (state.fail) return route.fulfill({ status: 500, json: { message: 'Не удалось провести доплату' } })
     const body = route.request().postDataJSON(); state.posts.push(body)
     const lesson = state.lesson!
+    const receipt = body.participants?.[0]?.receipts[0]
+    if (receipt) {
+      body.payRemaining = true
+      body.paymentMethod = receipt.method
+      expect(receipt.amount).toBe(Number(lesson.cost) - Number(lesson.prepaymentAmount))
+    }
     if (body.payRemaining && lesson.status !== 'COMPLETED' && Number(lesson.prepaymentAmount) < Number(lesson.cost)) {
       lesson.finalPaymentAmount = Number(lesson.cost) - Number(lesson.prepaymentAmount); lesson.paymentStatus = 'PAID'
       state.receipts.push({ id: id(7), amount: Number(lesson.finalPaymentAmount), method: body.paymentMethod, description: 'Доплата за занятие' })
@@ -561,7 +570,6 @@ async function setup(page: Page, prepaid?: number, group = false, trainerPartici
     return route.fulfill({ json: { totalCash: cash, totalCard: card, totalRevenue: cash + card, balanceCash: cash, balanceCard: card, balanceTotal: cash + card, totalExpenses: 0, totalExpensesCash: 0, totalExpensesCard: 0, netTotal: cash + card, operationsCount: state.receipts.length,
       operations: state.receipts.map(r => ({ ...r, service: { title: r.description }, client, paidAt: '2026-10-20T08:00:00Z', cashier: { email: 'qa@example.com' }, status: 'PAID' })) } })
   })
-  await page.route(`**/api/lessons/${id(4)}/refund-quote`, route => route.fulfill({ json: { amount: String(prepaid ?? 0), refundMethod: 'CASH', cancelled: false } }))
   return state
 }
 
@@ -575,7 +583,7 @@ async function choose(page: Page, form: Locator, label: string, text: string) {
   }
   const select = form.getByRole('combobox', { name: new RegExp(`${label}$`) })
   await select.locator('xpath=ancestor::div[contains(@class,"ant-select-selector")]').click()
-  await page.locator('.ant-select-dropdown:visible').getByText(text, { exact: false }).click()
+  await page.locator('.ant-select-dropdown:visible').getByText(text, { exact: text === 'Абонемент' }).click()
 }
 
 for (const { width, trainerParticipation } of [
@@ -607,7 +615,7 @@ for (const { width, trainerParticipation } of [
   expect(state.posts[0].trainerId).toBe(trainerParticipation ? trainer.id : undefined)
   expect(state.lesson?.bookings[0].horse).toBeNull()
   await page.goto('/cash-desk')
-  await expect(page.getByText('Предоплата за занятие', { exact: true })).toBeVisible()
+  await expect(page.locator('#cash-journal').getByText('Предоплата за занятие')).toBeVisible()
   expect(state.receipts[0].amount).toBe(3000)
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
@@ -625,7 +633,7 @@ for (const { width, trainerParticipation } of [
       return route.fulfill({ json: lesson })
     })
     if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-    await detail.getByRole('button', { name: 'Перенести занятие' }).click()
+    await detail.getByRole('button', { name: 'Перенести' }).click()
     const move = page.getByRole('dialog', { name: 'Перенос занятия' })
     await expect(move.getByRole('combobox', { name: 'Тренер', exact: true })).toHaveCount(0)
     await move.getByLabel('Длительность, мин').fill('90')
@@ -635,12 +643,12 @@ for (const { width, trainerParticipation } of [
     await page.locator('.fc-event').first().click()
   }
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Отметить присутствие' }).click()
-  const completion = page.getByRole('dialog', { name: 'Занятие состоялось' })
-  await expect(completion).toContainText('7 000 ₽')
-  await completion.getByText('Перевод на карту владельца', { exact: true }).click()
+  await page.getByRole('button', { name: 'Провести занятие' }).click()
+  const completion = page.getByRole('dialog', { name: 'Провести занятие' })
+  await expect(completion).toContainText(/7\s000 ₽/)
+  await choose(page, completion, 'Способ оплаты', 'Перевод на карту владельца')
   await page.screenshot({ path: `test-results/excursion-${width}${trainerParticipation ? '' : '-without-trainer'}.png`, fullPage: true, animations: 'disabled' })
-  await completion.getByRole('button', { name: 'Завершить занятие', exact: true }).click()
+  await completion.getByRole('button', { name: 'Оплатить и провести занятие', exact: true }).click()
   await expect(completion).not.toBeVisible()
   expect(state.receipts.map(row => row.amount)).toEqual([3000, 7000])
 })
@@ -662,23 +670,23 @@ for (const width of [1440, 390]) test(`cash prepayment and card completion appea
   await expect(form).not.toBeVisible()
   expect(state.posts[0]).toMatchObject({ cost: 1500, prepaymentAmount: 500, prepaymentMethod: 'CASH' })
   await page.goto('/cash-desk')
-  await expect(page.getByText('Предоплата за занятие', { exact: true })).toBeVisible()
+  await expect(page.locator('#cash-journal').getByText('Предоплата за занятие')).toBeVisible()
   expect(state.receipts).toHaveLength(1)
   await page.goto('/schedule')
   await page.locator('.fc-event').first().click()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Отметить присутствие' }).click()
-  const completion = page.getByRole('dialog', { name: 'Занятие состоялось' })
-  await expect(completion).toContainText('1 000 ₽')
-  await completion.getByText('Перевод на карту владельца', { exact: true }).click()
+  await page.getByRole('button', { name: 'Провести занятие' }).click()
+  const completion = page.getByRole('dialog', { name: 'Провести занятие' })
+  await expect(completion).toContainText(/1\s000 ₽/)
+  await choose(page, completion, 'Способ оплаты', 'Перевод на карту владельца')
   await page.screenshot({ path: `test-results/lesson-payment-${width}.png`, fullPage: true, animations: 'disabled' })
-  await completion.getByRole('button', { name: 'Завершить занятие', exact: true }).click()
+  await completion.getByRole('button', { name: 'Оплатить и провести занятие', exact: true }).click()
   await expect(completion).not.toBeVisible()
   expect(state.lesson?.paymentStatus).toBe('PAID')
   expect(state.receipts.map(r => [r.amount, r.method])).toEqual([[500, 'CASH'], [1000, 'CARD']])
   await page.goto('/cash-desk')
-  await expect(page.getByText('Предоплата за занятие', { exact: true })).toBeVisible()
-  await expect(page.getByText('Доплата за занятие', { exact: true })).toBeVisible()
+  await expect(page.locator('#cash-journal').getByText('Предоплата за занятие')).toBeVisible()
+  await expect(page.locator('#cash-journal').getByText(/Доплата за занятие$/)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
@@ -686,22 +694,23 @@ test('completion retains payment choice on error and fully prepaid lessons need 
   const state = await setup(page, 500)
   await page.goto('/schedule'); await page.locator('.fc-event').first().click()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Отметить присутствие' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Занятие состоялось' })
-  await dialog.getByText('Перевод на карту владельца', { exact: true }).click()
+  await page.getByRole('button', { name: 'Провести занятие' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Провести занятие' })
+  await choose(page, dialog, 'Способ оплаты', 'Перевод на карту владельца')
   state.fail = true
-  await dialog.getByRole('button', { name: 'Завершить занятие' }).click()
+  await dialog.getByRole('button', { name: 'Оплатить и провести занятие' }).click()
   await expect(dialog.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
-  await expect(dialog.getByRole('radio', { name: 'Перевод на карту владельца' })).toBeChecked()
+  await expect(dialog).toContainText('Перевод на карту владельца')
   state.fail = false
-  await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Назад', exact: true }).click()
   state.lesson!.prepaymentAmount = 1500; state.lesson!.paymentStatus = 'PAID'
+  state.lesson!.bookings[0].payments = [{ amount: 1500, status: 'PAID' }]
   await page.reload(); await page.locator('.fc-event').first().click()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Отметить присутствие' }).click()
+  await page.getByRole('button', { name: 'Провести занятие' }).click()
   await expect(dialog).toContainText('Занятие полностью предоплачено')
-  await expect(dialog.getByRole('radio')).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'Завершить занятие' }).click()
+  await expect(dialog.getByRole('combobox', { name: 'Способ оплаты' })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Подтвердить проведение' }).click()
   await expect(dialog).not.toBeVisible()
   expect(state.receipts).toHaveLength(0)
 })
@@ -750,7 +759,7 @@ for (const width of [1440, 1024, 768, 390]) test(`calendar cards show rider hors
   await expect(detail).toContainText(longName)
   await expect(detail).toContainText('Предоплата')
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await expect(detail.getByRole('button', { name: 'Отметить присутствие' })).toBeVisible()
+  await expect(detail.getByRole('button', { name: 'Провести занятие' })).toBeVisible()
 })
 
 test('calendar shows a compact excursion label or a fallback for a missing trainer', async ({ page }) => {
@@ -769,6 +778,7 @@ test('calendar shows a compact excursion label or a fallback for a missing train
 for (const width of [1440, 390]) test(`lesson deletion confirms client, membership and cash history at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 })
   const state = await setup(page, 500)
+  state.lesson!.bookings[0].isPaid = true
   state.lesson!.bookings[0].membership = { id: id(8), totalLessons: 8, remainedLessons: 7, validUntil: '2026-12-31T00:00:00Z' }
   let deletions = 0
   await page.route(`**/api/lessons/${id(4)}/cancel`, async route => {
@@ -781,25 +791,25 @@ for (const width of [1440, 390]) test(`lesson deletion confirms client, membersh
   await page.locator('.fc-event').first().click()
   const detail = page.getByRole('dialog', { name: 'Карточка занятия' })
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await detail.getByRole('button', { name: 'Удалить занятие', exact: true }).click()
-  const confirm = page.getByRole('dialog', { name: 'Удалить занятие?', exact: true })
+  await detail.getByRole('button', { name: 'Отменить', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: 'Отмена занятия', exact: true })
   await expect(confirm).toContainText('20 окт. 2026, 12:00')
   await expect(confirm).toContainText(client.name)
-  await expect(confirm).toContainText('Списанное занятие будет возвращено на баланс абонемента')
-  await expect(confirm).toContainText('Сумма к возврату:')
-  await expect(confirm.getByRole('button', { name: 'Отмена', exact: true })).toBeFocused()
-  await confirm.getByRole('button', { name: 'Отмена', exact: true }).click()
+  await expect(confirm).toContainText('Восстановить посещение')
+  await expect(confirm).toContainText('Сумма к возврату')
+  await confirm.getByRole('button', { name: 'Назад', exact: true }).click()
   expect(deletions).toBe(0)
   await expect(detail).toBeVisible()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await detail.getByRole('button', { name: 'Удалить занятие', exact: true }).click()
+  await detail.getByRole('button', { name: 'Отменить', exact: true }).click()
   await expect(confirm).toBeVisible()
-  await expect(confirm.getByRole('button', { name: 'Отмена', exact: true })).toBeFocused()
   await page.screenshot({ path: `test-results/lesson-deletion-${width}.png`, animations: 'disabled' })
-  await confirm.getByRole('button', { name: 'Удалить занятие', exact: true }).click()
+  await confirm.getByRole('textbox', { name: 'Причина отмены' }).fill('По просьбе клиента')
+  await confirm.getByRole('checkbox').check()
+  await confirm.getByRole('button', { name: 'Отменить и вернуть 500 ₽' }).click()
   await expect(confirm).not.toBeVisible()
   await expect(detail).not.toBeVisible()
-  await expect(page.getByText('Услуга отменена. Кассовая история сохранена', { exact: true })).toBeVisible()
+  await expect(page.getByText('Занятие отменено', { exact: true })).toBeVisible()
   await expect(page.locator('.fc-event')).toHaveCount(0)
   expect(deletions).toBe(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -818,14 +828,14 @@ test('lesson deletion preserves the dialog on error and blocks duplicate request
   })
   await page.goto('/schedule'); await page.locator('.fc-event').first().click()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Удалить занятие', exact: true }).click()
-  const confirm = page.getByRole('dialog', { name: 'Удалить занятие?', exact: true })
-  const remove = confirm.getByRole('button', { name: 'Удалить занятие', exact: true })
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: 'Отмена занятия', exact: true })
+  const remove = confirm.getByRole('button', { name: 'Подтвердить отмену' })
   await remove.click()
   await expect(confirm.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   await expect(page.locator('.fc-event')).toHaveCount(1)
   await remove.click()
-  await expect(confirm.getByRole('button', { name: 'Отмена', exact: true })).toBeDisabled()
+  await expect(confirm.getByRole('button', { name: 'Назад', exact: true })).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(confirm).toBeVisible()
   expect(deletions).toBe(2)
@@ -846,14 +856,14 @@ for (const mode of ['TRAINER', 'READ_ONLY']) test(`lesson deletion is hidden for
     await page.locator('.fc-event').first().click()
     await expect(page.getByRole('dialog', { name: 'Карточка занятия' })).toBeVisible()
   }
-  await expect(page.getByRole('button', { name: 'Удалить занятие', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Отменить', exact: true })).toHaveCount(0)
 })
 
 for (const refund of [true, false]) test(`paid cancellation sends financial choice refund=${refund}`, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const state = await setup(page, 500)
   let payload: Record<string, unknown> | undefined
-  await page.route(`**/api/lessons/${id(4)}/refund-quote`, route => route.fulfill({ json: { amount: '500', refundMethod: 'BANK_ACCOUNT', cancelled: false } }))
+
   await page.route(`**/api/lessons/${id(4)}/cancel`, async route => {
     payload = route.request().postDataJSON()
     state.lesson = undefined
@@ -861,37 +871,88 @@ for (const refund of [true, false]) test(`paid cancellation sends financial choi
   })
   await page.goto('/schedule'); await page.locator('.fc-event').first().click()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Удалить занятие', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Удалить занятие?', exact: true })
-  const checkbox = dialog.getByRole('checkbox', { name: 'Вернуть деньги клиенту' })
-  await expect(checkbox).toBeChecked()
-  await expect(dialog).toContainText('Расчётный счёт')
-  if (refund) {
-    await dialog.getByRole('combobox', { name: 'Способ возврата' }).focus()
-    await page.keyboard.press('ArrowDown')
-    await expect(page.locator('.ant-select-dropdown:visible')).toContainText('Наличные')
-    await page.keyboard.press('Escape')
-  } else {
-    await checkbox.uncheck()
-    await expect(dialog).toContainText('Средства будут удержаны клубом')
-  }
-  await dialog.getByRole('textbox', { name: 'Причина отмены/возврата' }).fill('По просьбе клиента')
-  await dialog.getByRole('button', { name: 'Удалить занятие', exact: true }).click()
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Отмена занятия', exact: true })
+  await dialog.getByRole('textbox', { name: 'Причина отмены' }).fill('По просьбе клиента')
+  if (refund) await dialog.getByRole('checkbox').check()
+  else await dialog.getByRole('spinbutton').fill('0')
+  await dialog.getByRole('button', { name: refund ? 'Отменить и вернуть 500 ₽' : 'Подтвердить отмену' }).click()
   await expect(dialog).not.toBeVisible()
   expect(payload).toMatchObject({ refund, reason: 'По просьбе клиента' })
-  if (refund) expect(payload?.refundMethod).toBe('BANK_ACCOUNT')
+  if (refund) expect(payload?.refundMethod).toBe('CASH')
 })
 
-test('refund requires cashbox FULL and retaining funds remains available', async ({ page }) => {
+test('refund requires cashbox FULL', async ({ page }) => {
   await setup(page, 500)
   await page.addInitScript(() => localStorage.setItem('horsecrm.role', 'MANAGER'))
   await page.route('**/api/settings/my-permissions*', route => route.fulfill({ json: { role: 'MANAGER', modules:
     ['SCHEDULE', 'STABLES', 'VETERINARY', 'CASHBOX', 'STAFF_PAYROLL'].map(module => ({ module, isEnabled: true, accessLevel: module === 'CASHBOX' ? 'READ_ONLY' : 'FULL' })) } }))
   await page.goto('/schedule'); await page.locator('.fc-event').first().click()
   if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
-  await page.getByRole('button', { name: 'Удалить занятие', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Удалить занятие?', exact: true })
-  await expect(dialog.getByRole('button', { name: 'Удалить занятие', exact: true })).toBeDisabled()
-  await dialog.getByRole('checkbox', { name: 'Вернуть деньги клиенту' }).uncheck()
-  await expect(dialog.getByRole('button', { name: 'Удалить занятие', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Отмена занятия', exact: true })
+  await dialog.getByRole('textbox', { name: 'Причина отмены' }).fill('По просьбе клиента')
+  await expect(dialog.getByRole('checkbox')).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: 'Отменить и вернуть 500 ₽' })).toBeDisabled()
+})
+
+test('tablet: partial deposit and cash are submitted only on confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 980 })
+  const state = await setup(page, 0)
+  state.lesson!.service = { ...service, allowMembership: true }
+  const deposit = { id: id(80), type: 'deposit', remainingUnits: 900, validTo: '2099-01-01', status: 'active' }
+  await page.route(`**/api/clients/${client.id}`, route => route.fulfill({ json: { ...client, memberships: [deposit] } }))
+  await page.route(`**/api/lessons/${id(4)}/complete`, route => {
+    state.posts.push(route.request().postDataJSON())
+    return route.fulfill({ json: { ...state.lesson, status: 'COMPLETED' } })
+  })
+  await page.goto('/schedule')
+  await page.locator('.fc-event').first().click()
+  const detail = page.getByRole('dialog', { name: 'Карточка занятия' })
+  await detail.getByRole('button', { name: 'Провести занятие', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Провести занятие' })
+  await choose(page, dialog, `Абонемент или депозит для ${client.name}`, 'Депозит')
+  await expect(dialog.getByRole('spinbutton')).toHaveValue('600.00')
+  await dialog.screenshot({ path: 'test-results/lesson-deposit-768.png', animations: 'disabled' })
+  await dialog.getByRole('button', { name: 'Назад' }).click()
+  expect(state.posts).toHaveLength(0)
+  await detail.getByRole('button', { name: 'Провести занятие', exact: true }).click()
+  await choose(page, dialog, `Абонемент или депозит для ${client.name}`, 'Депозит')
+  await dialog.getByRole('button', { name: 'Оплатить и провести занятие' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(state.posts).toHaveLength(1)
+  expect(state.posts[0]).toMatchObject({ participants: [{ membershipId: deposit.id, attended: true,
+    receipts: [{ method: 'CASH', amount: 600 }] }] })
+})
+
+for (const paid of [false, true]) test(`P0 hidden cashbox protects cancellation quote paid=${paid}`, async ({ page }) => {
+  const state = await setup(page, paid ? 500 : 0)
+  await page.addInitScript(() => localStorage.setItem('horsecrm.role', 'MANAGER'))
+  await page.route('**/api/settings/my-permissions*', route => route.fulfill({ json: { role: 'MANAGER', modules:
+    ['SCHEDULE', 'STABLES', 'VETERINARY', 'CASHBOX', 'STAFF_PAYROLL'].map(module => ({ module, isEnabled: true, accessLevel: module === 'CASHBOX' ? 'HIDDEN' : 'FULL' })) } }))
+  await page.route(`**/api/lessons/${id(4)}/refund-quote`, route => route.fulfill(paid
+    ? { status: 403, json: { message: 'Нет доступа к расчёту возврата' } }
+    : { json: { cancelled: false, participants: [{ id: id(5), name: client.name }], receipts: [], balances: [] } }))
+  const requests: Record<string, unknown>[] = []
+  await page.route(`**/api/lessons/${id(4)}/cancel`, async route => {
+    requests.push(route.request().postDataJSON())
+    state.lesson = undefined
+    await route.fulfill({ json: { success: true } })
+  })
+  await page.goto('/schedule')
+  await page.locator('.fc-event').first().click()
+  if (await page.locator('.lesson-detail-secondary:not([open])').count()) await page.getByText('Другие действия', { exact: true }).click()
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Отмена занятия', exact: true })
+  const submit = dialog.getByRole('button', { name: 'Подтвердить отмену' })
+  if (paid) {
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await expect(submit).toBeDisabled()
+    expect(requests).toHaveLength(0)
+  } else {
+    await submit.click()
+    await expect(dialog).not.toBeVisible()
+    expect(requests).toEqual([expect.objectContaining({ requestId: expect.stringMatching(/^[\da-f-]{36}$/i), refund: false })])
+  }
+  await expect(dialog.getByText(/Остаток|После возврата/)).toHaveCount(0)
 })

@@ -6,6 +6,9 @@ import { assertTrainerUnlocked } from './trainer-lock';
 import { DateTime } from 'luxon';
 import type { TrainerTmaRescheduleDto, TrainerTmaRescheduleQuery } from '../modules/telegram-bot/trainer-tma.dto';
 import type { TrainerStatusDto } from '../workspace/workspace.dto';
+import { wasSalaryRecordedInArchive } from '../payments/payroll-period';
+import { cashboxChannelBalance } from '../payments/cashbox-balances';
+import { cashChannels } from '../payments/payment-channels';
 import { refundService, serviceRefundQuote } from '../payments/service-refund';
 import type { CancelServiceDto } from '../payments/dto/cancel-service.dto';
 import { canUseMembership, membershipAccessWhere } from '../memberships/membership-access';
@@ -15,6 +18,7 @@ import { money, paymentStatus, postLessonReceipt } from './lesson-finance';
 import { isSerializationFailure } from '../common/serialization-failure';
 import { BookingRulesService } from '../bookings/booking-rules.service';
 import { randomUUID } from 'node:crypto';
+import { isUUID } from 'class-validator';
 import { queueStaffTrainingCancellation, queueStaffTrainingChange, staffLessonTraining, telegramStaffChatId } from '../settings/staff-chat-notifications';
 import { queueTrainingConfirmation } from '../vk-bot/vk-training-notifications';
 import { defaultModuleAccess } from '../settings/module-access.service';
@@ -106,7 +110,28 @@ export class LessonsService {
     private readonly bookingRules: BookingRulesService = new BookingRulesService(),
   ) {}
 
-  refundQuote(id: string) { return this.prisma.$transaction(tx => serviceRefundQuote(tx, 'lessons', id)).then(({ amount, refundMethod, cancelled }) => ({ amount, refundMethod, cancelled })); }
+  refundQuote(id: string, actor: AuthUser) {
+    return this.prisma.$transaction(async tx => {
+      if (!actor || (!isAdministrativeRole(actor.role) && actor.role !== 'MANAGER'))
+        throw new ForbiddenException('Нет доступа к расчёту возврата');
+      const enabled = (await tx.clubModuleSettings.findUnique({ where: { module: 'CASHBOX' } }))?.isEnabled !== false;
+      const permission = await tx.roleModulePermission.findUnique({ where: { role_module: { role: actor.role, module: 'CASHBOX' } } });
+      const access = isAdministrativeRole(actor.role) ? 'FULL' : permission?.accessLevel ?? defaultModuleAccess(actor.role, 'CASHBOX');
+      const quote = await serviceRefundQuote(tx, 'lessons', id);
+      if (!enabled || access === 'HIDDEN') {
+        if (quote.paid.gt(0)) throw new ForbiddenException('Нет доступа к расчёту возврата');
+        return { cancelled: quote.cancelled, participants: quote.participants.map(({ id, name }) => ({ id, name })),
+          receipts: [], balances: [] };
+      }
+      const receipts = await tx.payment.findMany({ where: { ...quote.where, status: 'PAID' },
+        select: { id: true, bookingId: true, clientId: true, client: { select: { name: true } }, method: true, amount: true,
+          refundExpense: { select: { amount: true } } } });
+      const balances = await Promise.all(['MAIN', 'BOARDING'].flatMap(cashbox => cashChannels.map(async method =>
+        ({ cashbox, method, balance: await cashboxChannelBalance(tx, cashbox, method, new Date()) }))));
+      return { amount: quote.amount, refundMethod: quote.refundMethod, cancelled: quote.cancelled, cost: quote.lessonCost,
+        participants: quote.participants, receipts, balances };
+    }, { isolationLevel: 'RepeatableRead' });
+  }
 
   async validateNoConflicts(
     trainerId: string,
@@ -423,6 +448,7 @@ export class LessonsService {
       const pricePerPerson = perPerson ? money(dto.pricePerPerson ?? service.price ?? 0) : null;
       const unitCost = money(dto.cost ?? pricePerPerson?.mul(participantsCount) ?? service.price ?? 0);
       const prepayment = money(dto.prepaymentAmount ?? 0);
+      if (prepayment.gt(0) && participants[0].membershipId) throw new BadRequestException('Выберите плательщика без абонемента первым');
       if (prepayment.gt(unitCost)) throw new BadRequestException('Предоплата не может превышать стоимость');
       if (prepayment.gt(0) && !dto.prepaymentMethod) throw new BadRequestException('Выберите способ предоплаты');
       const totalCost = money(unitCost.mul(participants.filter(p => !p.membershipId).length));
@@ -479,21 +505,21 @@ export class LessonsService {
         );
       }
 
-      const bookingCreateData = participants.map(participant => ({
+      const bookingCreateData = participants.map((participant, index) => ({
         trainerId,
         arenaId: dto.arenaId ?? null,
         startTime: start,
         endTime: end,
         costAmount: participant.membershipId || (!perPerson && dto.cost == null) ? service.price : unitCost,
         legacyLessonBinding: true,
-        ...(prepayment.gt(0) ? { prepaymentAmount: prepayment, prepaymentMethod: dto.prepaymentMethod } : {}),
+        ...(index === 0 && prepayment.gt(0) ? { prepaymentAmount: prepayment, prepaymentMethod: dto.prepaymentMethod } : {}),
         clientId: participant.clientId,
         ...(participant.horseId ? { horseId: participant.horseId } : {}),
         ...(participant.membershipId ? { membershipId: participant.membershipId } : {}),
-        ...(!participant.membershipId && unitCost.minus(prepayment).gt(0)
+        ...(!participant.membershipId && unitCost.minus(index === 0 ? prepayment : 0).gt(0)
           ? { payments: { create: {
               clientId: participant.clientId,
-              amount: !perPerson && dto.cost == null && prepayment.isZero() ? service.price : unitCost.minus(prepayment),
+              amount: !perPerson && dto.cost == null && (index !== 0 || prepayment.isZero()) ? service.price : unitCost.minus(index === 0 ? prepayment : 0),
               method: 'UNSPECIFIED' as const,
               status: 'PENDING' as const,
               description: `Начисление за занятие: ${service.title || service.name}`,
@@ -554,6 +580,7 @@ export class LessonsService {
       },
       orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
       ...lessonDetails,
+      include: { ...lessonDetails.include, bookings: { ...lessonDetails.include.bookings, where: { status: { notIn: ['cancelled_club', 'cancelled_client', 'penalty_cancellation'] } } } },
     });
   }
 
@@ -609,6 +636,7 @@ export class LessonsService {
     if (!lesson) {
       throw new NotFoundException('Занятие не найдено');
     }
+    if (!lesson.deletedAt) lesson.bookings = lesson.bookings.filter(b => !b.status.startsWith('cancelled') && b.status !== 'penalty_cancellation');
     return lesson;
   }
 
@@ -700,6 +728,32 @@ export class LessonsService {
     });
   }
 
+  private async assertCancellationPayrollOpen(tx: TransactionClient, lessonId: string, trainerId: string | null, start: Date) {
+    const day = new Date(DateTime.fromJSDate(start, { zone: CLUB_TIME_ZONE }).toISODate()!);
+    const period = { periodStart: { lte: day }, periodEnd: { gte: day } };
+    const byLesson = { lessonBreakdown: { array_contains: [{ id: lessonId }] } };
+    // Serializable approval reads the lesson and writes the statement. Lock drafts
+    // in a stable order and retry the entire cancellation after concurrent writes.
+    if (trainerId) await tx.$queryRaw`SELECT id FROM "TrainerPayout" WHERE "trainerId" = ${trainerId}::uuid
+      AND ${day}::date BETWEEN "periodStart" AND "periodEnd" ORDER BY id FOR UPDATE`;
+    const payroll = await tx.payrollCalculation.findMany({ where: {
+      ...period, OR: trainerId ? [byLesson, { staff: { user: { trainerId } } }] : [byLesson],
+    } });
+    for (const row of payroll) {
+      if (row.isPaid || await wasSalaryRecordedInArchive(tx, 'unpaidPayroll', row))
+        throw new ConflictException('Зарплата за этот период зафиксирована. Требуется сверка');
+    }
+    const statements = await tx.trainerPayout.findMany({ where: {
+      ...period, OR: trainerId ? [byLesson, { trainerId, type: 'FINAL_SALARY' },
+        { trainerId: null, staff: { user: { trainerId } }, type: 'FINAL_SALARY' }] : [byLesson],
+    }, include: { salaryAllocations: true } });
+    for (const statement of statements) {
+      if (statement.status !== 'DRAFT' || statement.salaryAllocations.length ||
+          await wasSalaryRecordedInArchive(tx, 'unpaidTrainers', statement))
+        throw new ConflictException('За этот период утверждена или выплачена зарплата тренера. Требуется сверка');
+    }
+  }
+
   async updateLessonStatus(
     lessonId: string,
     newStatus: LessonStatus,
@@ -711,6 +765,10 @@ export class LessonsService {
     scheduledCancellation = false,
     deletedFromSchedule = false,
   ): Promise<LessonDetails> {
+    // The schedule-only endpoint never handles cash. Give its visit reversal an
+    // audit key stable across transaction retries; paid lessons are rejected below.
+    if (scheduledCancellation && newStatus === 'CANCELLED' && !cancellation?.requestId)
+      cancellation = { ...cancellation, requestId: randomUUID() };
     if (trainerUpdate && (trainerUpdate.status !== newStatus || !['COMPLETED', 'NO_SHOW'].includes(newStatus))) {
       throw new BadRequestException('Тренеру доступны только отметки проведения и неявки');
     }
@@ -728,7 +786,7 @@ export class LessonsService {
           trainerId: true, status: true, cancelledAt: true, cost: true, prepaymentAmount: true, finalPaymentAmount: true, startTime: true, serviceId: true, pricePerPerson: true,
           service: { select: { allowMembership: true } },
           bookings: { where: { status: { in: ['scheduled', 'completed', 'no_show'] } }, select: {
-            id: true, clientId: true, membershipId: true, costAmount: true, prepaymentAmount: true, finalPaymentAmount: true, isPaid: true,
+            id: true, status: true, clientId: true, membershipId: true, costAmount: true, prepaymentAmount: true, finalPaymentAmount: true, isPaid: true,
             membership: { select: { clientId: true, type: true, status: true, deletedAt: true, cancelledAt: true, remainedLessons: true, validFrom: true, validUntil: true } },
             client: { select: { name: true } }, payments: { where: { status: 'PAID' }, select: { amount: true } },
           } },
@@ -769,7 +827,41 @@ export class LessonsService {
         if (module?.isEnabled === false || !isAdministrativeRole(user.role) && (permission?.accessLevel ?? defaultModuleAccess(user.role, 'SCHEDULE')) !== 'FULL')
           throw new ForbiddenException('Недостаточно прав для изменения занятия');
       }
-      if (newStatus === LessonStatus.CANCELLED) await refundService(tx, 'lessons', lessonId, cancellation, actor);
+      const requestId = newStatus === 'CANCELLED' ? cancellation?.requestId : payment.requestId;
+      if (requestId) {
+        if (newStatus === 'CANCELLED' && !isUUID(requestId)) throw new BadRequestException('Некорректный requestId');
+        const previous = await tx.cashAuditLog.findUnique({ where: { requestId } });
+        if (previous) {
+          const details = previous.details as Record<string, unknown>;
+          if (previous.actorId !== actor?.id || (details.lessonId ?? details.id) !== lessonId ||
+              details.request !== JSON.stringify(newStatus === 'CANCELLED' ? cancellation : payment) ||
+              previous.action !== (newStatus === 'CANCELLED' ? 'SERVICE_CANCELLED' : 'LESSON_COMPLETED'))
+            throw new ConflictException('Идентификатор уже использован для другой операции');
+          return tx.lesson.findUniqueOrThrow({ where: { id: lessonId }, ...lessonDetails });
+        }
+        if (actor) await this.assertLessonManagement(actor, lesson.trainerId, tx);
+        await tx.$queryRaw`SELECT assert_financial_period_open(${lesson.startTime}::timestamptz)::text`;
+        const closed = await tx.financialPeriodClosing.count({ where: { periodStart: { lte: lesson.startTime }, periodEnd: { gt: lesson.startTime } } });
+        const date = DateTime.fromJSDate(lesson.startTime, { zone: CLUB_TIME_ZONE });
+        if (closed || await tx.monthlyFinancialClosing.count({ where: { year: date.year, month: date.month, status: 'CLOSED' } }))
+          throw new ConflictException('Финансовый период закрыт. Изменение занятия запрещено');
+      }
+      if (newStatus === 'CANCELLED' && lesson.status === 'COMPLETED')
+        await this.assertCancellationPayrollOpen(tx, lessonId, lesson.trainerId, lesson.startTime);
+      if (newStatus === 'NO_SHOW' && lesson.status === 'COMPLETED')
+        throw new ConflictException('Проведённое занятие можно только отменить');
+      if (newStatus === 'CANCELLED' && cancellation?.requestId && lesson.status === 'CANCELLED')
+        throw new ConflictException('Занятие уже отменено. Проверьте журнал возвратов');
+      if (cancellation?.bookingId && (newStatus !== 'CANCELLED' || !cancellation.requestId || lesson.bookings.length < 2 ||
+          !lesson.bookings.some(b => b.id === cancellation.bookingId)))
+        throw new ConflictException('Выберите активного участника или отмените всё занятие');
+      if (newStatus === LessonStatus.CANCELLED) {
+        const reversal = lesson.status === 'COMPLETED' || lesson.status === 'NO_SHOW' ||
+          lesson.operations.some(op => op.type === 'DEBIT') || lesson.bookings.some(b => b.membership?.type === 'deposit' && b.isPaid);
+        await refundService(tx, 'lessons', lessonId, cancellation, actor, reversal);
+      }
+      if (requestId && newStatus === 'COMPLETED' && lesson.status !== 'SCHEDULED')
+        throw new ConflictException('Занятие уже отмечено. Обновите карточку и проверьте журнал');
       if (lesson.status === newStatus && (newStatus !== LessonStatus.CANCELLED || lesson.cancelledAt)) {
         return tx.lesson.findUniqueOrThrow({
           where: { id: lessonId },
@@ -782,7 +874,7 @@ export class LessonsService {
         );
       }
 
-      if (newStatus === LessonStatus.COMPLETED || newStatus === LessonStatus.NO_SHOW) {
+      if (!requestId && (newStatus === LessonStatus.COMPLETED || newStatus === LessonStatus.NO_SHOW)) {
         await tx.$queryRaw`SELECT assert_financial_period_open(${lesson.startTime}::timestamptz)::text`;
       }
 
@@ -794,9 +886,62 @@ export class LessonsService {
       // Один абонемент может быть указан в нескольких bookings одного урока.
       // Дедупликация не допускает второго списания, а сортировка задаёт единый
       // порядок advisory-lock и предотвращает взаимные блокировки.
+      const decisions = new Map(payment.participants?.map(row => [row.bookingId, row]));
+      if (payment.participants && (newStatus !== 'COMPLETED' || !actor || !requestId || lesson.status !== 'SCHEDULED' ||
+          decisions.size !== payment.participants.length || decisions.size !== lesson.bookings.length ||
+          lesson.bookings.some(b => !decisions.has(b.id)) || !payment.participants.some(row => row.attended) ||
+          payment.payRemaining || payment.paymentMethod || payment.customAmount != null))
+        throw new ConflictException('Проверьте участников и способы оплаты. Для общей неявки выберите «Неявка»');
       const resolvedMembershipIds: Array<string | null> = [];
+      const deposits = new Set<string>();
       for (const booking of lesson.bookings) {
         let membershipId = booking.membershipId;
+        const decision = decisions.get(booking.id);
+        if (decision && !decision.attended) {
+          if (decision.receipts?.length || decision.membershipId) throw new BadRequestException('Уберите оплату отсутствующего участника');
+          if (membershipId || booking.isPaid || booking.payments.length || money(booking.prepaymentAmount).gt(0) || money(booking.finalPaymentAmount).gt(0))
+            throw new ConflictException('Сначала согласуйте отмену или неявку оплаченного участника');
+          await tx.booking.update({ where: { id: booking.id }, data: { status: 'no_show', attended: false, attendanceStatus: 'NO_SHOW' } });
+          await tx.payment.updateMany({ where: { bookingId: booking.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+          resolvedMembershipIds.push(null);
+          continue;
+        }
+        if (decision?.membershipId && decision.membershipId !== membershipId) {
+          if (membershipId || !lesson.service.allowMembership || lesson.pricePerPerson != null || booking.isPaid)
+            throw new ConflictException('Нельзя сменить оплату участника с существующим списанием');
+          const selected = await tx.membership.findUnique({ where: { id: decision.membershipId } });
+          if (!selected || !await canUseMembership(tx, selected, booking.clientId) ||
+              (selected.serviceId && selected.serviceId !== lesson.serviceId) || !['deposit', 'fixed_lessons'].includes(selected.type))
+            throw new BadRequestException('Абонемент или депозит не подходит для занятия');
+          if (selected.type === 'fixed_lessons' && (booking.payments.length || money(booking.prepaymentAmount).gt(0) || money(booking.finalPaymentAmount).gt(0)))
+            throw new ConflictException('По участнику уже внесена денежная оплата');
+          membershipId = selected.id;
+          await tx.booking.update({ where: { id: booking.id }, data: { membershipId, financialActorId: actor!.id } });
+          await tx.payment.updateMany({ where: { bookingId: booking.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+        }
+        if (membershipId && (booking.membership?.type === 'deposit' || decision?.membershipId && decision.membershipId !== booking.membershipId)
+            && newStatus !== 'CANCELLED') {
+          const deposit = await tx.membership.findUniqueOrThrow({ where: { id: membershipId } });
+          if (deposit.type === 'deposit') {
+            const now = new Date();
+            const paid = booking.payments.reduce((sum, receipt) => sum.plus(receipt.amount), money(0));
+            const extra = (decision?.receipts ?? []).reduce((sum, receipt) => sum.plus(money(receipt.amount)), money(0));
+            const charge = money(booking.costAmount).minus(paid).minus(extra);
+            if (charge.lte(0) || paid.lt(money(booking.prepaymentAmount).plus(booking.finalPaymentAmount)))
+              throw new ConflictException('Проверьте сумму списания с депозита и ранее внесённые платежи');
+            if (deposit.deletedAt || deposit.cancelledAt || deposit.status !== 'active' || deposit.validFrom > now || deposit.validTo < now ||
+                deposit.remainingUnits.lt(charge) || !await canUseMembership(tx, deposit, booking.clientId))
+              throw new ConflictException('Депозит недоступен или недостаточен');
+            await tx.membership.update({ where: { id: membershipId }, data: { remainingUnits: { decrement: charge },
+              status: deposit.remainingUnits.eq(charge) ? 'exhausted' : 'active' } });
+            await tx.ledgerTransaction.create({ data: { bookingId: booking.id, clientId: booking.clientId, ownerClientId: deposit.clientId,
+              membershipId, transactionType: 'usage', amount: charge.negated(), description: 'Оплата занятия с депозита' } });
+            deposits.add(booking.id);
+            await tx.payment.updateMany({ where: { bookingId: booking.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+          }
+        }
+        if (membershipId && !deposits.has(booking.id) && decision?.receipts?.length)
+          throw new BadRequestException('Посещение уже покрыто абонементом');
         const replacementId = replacements.get(booking.id);
         if (replacementId && actor) {
           if (!membershipId || membershipId === replacementId)
@@ -824,7 +969,7 @@ export class LessonsService {
           membershipId = replacementId;
         }
         if (
-          !membershipId && lesson.cost == null &&
+          !decision && !membershipId && lesson.cost == null &&
           lesson.service.allowMembership &&
           (newStatus === LessonStatus.COMPLETED || newStatus === LessonStatus.NO_SHOW)
         ) {
@@ -854,7 +999,7 @@ export class LessonsService {
       }
 
       const participantsToCharge = lesson.bookings.map((booking, index) => ({
-        membershipId: resolvedMembershipIds[index], clientId: booking.clientId,
+        membershipId: deposits.has(booking.id) ? null : resolvedMembershipIds[index], clientId: booking.clientId,
       })).filter((row): row is { membershipId: string; clientId: string } => Boolean(row.membershipId))
         .sort((a, b) => a.membershipId.localeCompare(b.membershipId) || a.clientId.localeCompare(b.clientId));
       const uniqueParticipants = [...new Map(participantsToCharge.map(p => [`${p.membershipId}:${p.clientId}`, p])).values()];
@@ -871,24 +1016,61 @@ export class LessonsService {
       }
 
       if (newStatus === LessonStatus.CANCELLED) {
+        for (const booking of lesson.bookings) {
+          if (cancellation?.bookingId && booking.id !== cancellation.bookingId) continue;
+          if (booking.membership?.type !== 'deposit' || !booking.membershipId) continue;
+          const where = { bookingId: booking.id, membershipId: booking.membershipId };
+          const charge = await tx.ledgerTransaction.findFirst({ where: { ...where, transactionType: 'usage' } });
+          if (!charge || await tx.ledgerTransaction.findFirst({ where: { ...where, transactionType: 'refund' } })) continue;
+          if (booking.membership.cancelledAt || booking.membership.deletedAt) throw new ConflictException('Депозит аннулирован. Требуется сверка');
+          const amount = charge.amount.abs();
+          await tx.membership.update({ where: { id: booking.membershipId }, data: { remainingUnits: { increment: amount },
+            ...(booking.membership.status === 'exhausted' ? { status: 'active' } : {}) } });
+          await tx.ledgerTransaction.create({ data: { ...where, clientId: booking.clientId, ownerClientId: booking.membership.clientId,
+            transactionType: 'refund', amount, description: cancellation?.reason || 'Отмена занятия' } });
+        }
         // Include former participants: the journal, rather than current bookings,
         // determines which visits must be credited back.
         const key = (op: { membershipId: string; attendeeClientId: string | null }) => `${op.membershipId}:${op.attendeeClientId ?? ''}`;
         const refunded = new Set(lesson.operations.filter(op => op.type === MembershipOpType.REFUND).map(key));
         for (const debit of lesson.operations.filter(op => op.type === MembershipOpType.DEBIT)) {
+          if (cancellation?.bookingId && !lesson.bookings.some(b => b.id === cancellation.bookingId &&
+            b.membershipId === debit.membershipId && (b.clientId === debit.attendeeClientId || !debit.attendeeClientId && b.clientId === b.membership?.clientId))) continue;
           if (refunded.has(key(debit))) continue;
           await this.membershipLedgerService.refundLesson(debit.membershipId, lessonId, cancellation?.reason || 'Отмена занятия', tx, debit.attendeeClientId ?? undefined);
           refunded.add(key(debit));
         }
       }
 
+      if (cancellation?.bookingId) {
+        const bookingId = cancellation.bookingId;
+        await tx.$queryRaw`SELECT reverse_booking_revenue(${bookingId}::uuid)::text`;
+        await tx.$queryRaw`SELECT reverse_no_show_revenue(${bookingId}::uuid, ${actor!.id}::uuid)::text`;
+        await tx.booking.update({ where: { id: bookingId }, data: { status: 'cancelled_club', attended: false,
+          attendanceStatus: 'PENDING', cancellationReason: cancellation.reason, financialActorId: actor!.id } });
+        const active = lesson.bookings.filter(b => b.id !== bookingId && !b.membershipId && b.status !== 'no_show');
+        const cost = active.reduce((sum, b) => sum.plus(b.costAmount), money(0));
+        const prepaid = active.reduce((sum, b) => sum.plus(b.prepaymentAmount), money(0));
+        const final = active.reduce((sum, b) => sum.plus(b.finalPaymentAmount), money(0));
+        return tx.lesson.update({ where: { id: lessonId }, data: { cost, prepaymentAmount: prepaid, finalPaymentAmount: final,
+          paymentStatus: active.length ? paymentStatus(cost, prepaid.plus(final)) : 'PAID_BY_MEMBERSHIP' }, ...lessonDetails });
+      }
       let financialData: Prisma.LessonUpdateInput = actor ? { financialActorId: actor.id } : {};
       if (newStatus !== 'COMPLETED' && (payment.payRemaining || payment.paymentMethod || payment.customAmount != null)) {
         throw new BadRequestException('Оплата доступна при завершении занятия');
       }
       if (newStatus === 'COMPLETED') {
-        const oneOff = lesson.bookings.filter((_, index) => !resolvedMembershipIds[index]);
-        const cost = money(lesson.cost ?? oneOff.reduce((sum, b) => sum.plus(b.costAmount ?? 0), new Prisma.Decimal(0)));
+        const oneOff = lesson.bookings.filter((b, index) => (!resolvedMembershipIds[index] || deposits.has(b.id)) && decisions.get(b.id)?.attended !== false);
+        if (payment.participants) {
+          if (payment.participants.some(row => row.receipts?.length) &&
+              (await tx.clubModuleSettings.findUnique({ where: { module: 'CASHBOX' } }))?.isEnabled === false)
+            throw new ForbiddenException('Касса отключена в настройках клуба');
+          for (const booking of lesson.bookings.filter(b => decisions.get(b.id)?.attended)) {
+            await tx.booking.update({ where: { id: booking.id }, data: { status: 'completed', attended: true,
+              attendanceStatus: 'ATTENDED', financialActorId: actor!.id, ...(!oneOff.includes(booking) ? { isPaid: true } : {}) } });
+          }
+        }
+        const cost = money((payment.participants ? null : lesson.cost) ?? oneOff.reduce((sum, b) => sum.plus(b.costAmount ?? 0), new Prisma.Decimal(0)));
         const prepaid = money(lesson.prepaymentAmount ?? 0);
         const paidByBooking = oneOff.map(b => Prisma.Decimal.max(
           new Prisma.Decimal(b.prepaymentAmount ?? 0).plus(b.finalPaymentAmount ?? 0),
@@ -898,35 +1080,52 @@ export class LessonsService {
         const acceptPayment = payment.payRemaining ?? Boolean(payment.paymentMethod);
         if (acceptPayment && remaining.gt(0) && !payment.paymentMethod) throw new BadRequestException('Выберите способ доплаты');
         if (!acceptPayment && payment.customAmount != null) throw new BadRequestException('Укажите приём доплаты');
-        const amount = acceptPayment ? money(payment.customAmount ?? remaining) : new Prisma.Decimal(0);
+        const amount = payment.participants ? payment.participants.reduce((total, row) =>
+          (row.receipts ?? []).reduce((sum, receipt) => sum.plus(money(receipt.amount)), total), money(0))
+          : acceptPayment ? money(payment.customAmount ?? remaining) : money(0);
         if (amount.gt(remaining)) throw new BadRequestException('Доплата не может превышать остаток');
         let toCollect = amount;
+        let depositTotal = money(0);
         for (const [index, booking] of oneOff.entries()) {
           const bookingCost = money(booking.costAmount ?? cost);
           const allocatedPaid = Prisma.Decimal.min(bookingCost, paidByBooking[index]);
-          const collected = Prisma.Decimal.min(toCollect, bookingCost.minus(allocatedPaid));
+          const receipts = decisions.get(booking.id)?.receipts ?? [];
+          const collected = payment.participants ? receipts.reduce((sum, row) => sum.plus(row.amount), money(0))
+            : Prisma.Decimal.min(toCollect, bookingCost.minus(allocatedPaid));
+          if (collected.gt(bookingCost.minus(allocatedPaid))) throw new ConflictException('Оплата превышает остаток участника. Обновите карточку');
           if (collected.gt(0)) {
             const date = lesson.startTime.toLocaleString('ru-RU', { timeZone: CLUB_TIME_ZONE });
-            await postLessonReceipt(tx, actor, booking, lesson.serviceId, collected, payment.paymentMethod,
-              `Оплата занятия: ${booking.client?.name ?? booking.clientId}, ${date}`, 'LESSON_PAYMENT');
+            for (const receipt of payment.participants ? receipts : [{ amount: collected, method: payment.paymentMethod, payerId: undefined }]) {
+              if (receipt.payerId && !lesson.bookings.some(b => b.clientId === receipt.payerId && decisions.get(b.id)?.attended))
+                throw new BadRequestException('Плательщик должен быть участником занятия');
+              await postLessonReceipt(tx, actor, booking, lesson.serviceId, money(receipt.amount), receipt.method,
+                `Оплата занятия: ${booking.client?.name ?? booking.clientId}, ${date}`, 'LESSON_PAYMENT', receipt.payerId);
+            }
             toCollect = toCollect.minus(collected);
           }
-          if (collected.gt(0) || allocatedPaid.gte(bookingCost)) {
+          if (collected.gt(0) || allocatedPaid.gte(bookingCost) || payment.participants) {
             const outstanding = bookingCost.minus(allocatedPaid).minus(collected);
-            await tx.booking.update({ where: { id: booking.id }, data: { isPaid: outstanding.lte(0), finalPaymentAmount: allocatedPaid.minus(booking.prepaymentAmount ?? 0).plus(collected), ...(collected.gt(0) ? { finalPaymentMethod: payment.paymentMethod } : {}) } });
-            if (outstanding.lte(0)) await tx.payment.updateMany({ where: { bookingId: booking.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+            if (deposits.has(booking.id)) depositTotal = depositTotal.plus(outstanding);
+            await tx.booking.update({ where: { id: booking.id }, data: { isPaid: deposits.has(booking.id) || outstanding.lte(0), finalPaymentAmount: allocatedPaid.minus(booking.prepaymentAmount ?? 0).plus(collected), ...(collected.gt(0) ? { finalPaymentMethod: receipts.at(-1)?.method ?? payment.paymentMethod } : {}) } });
+            if (outstanding.lte(0) || deposits.has(booking.id)) await tx.payment.updateMany({ where: { bookingId: booking.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
             else await tx.payment.updateMany({ where: { bookingId: booking.id, status: 'PENDING' }, data: { amount: outstanding } });
           }
         }
-        financialData = { ...financialData, cost, paymentStatus: oneOff.length === 0 && lesson.bookings.length > 0 ? 'PAID_BY_MEMBERSHIP' : paymentStatus(cost, previouslyPaid.plus(amount)),
+        const cashCost = cost.minus(depositTotal);
+        financialData = { ...financialData, cost: cashCost, paymentStatus: cashCost.isZero() && resolvedMembershipIds.some(Boolean)
+          ? 'PAID_BY_MEMBERSHIP' : paymentStatus(cashCost, previouslyPaid.plus(amount)),
           finalPaymentAmount: previouslyPaid.minus(prepaid).plus(amount),
-          ...(amount.gt(0) ? { finalPaymentMethod: payment.paymentMethod } : {}) };
+          ...(amount.gt(0) ? { finalPaymentMethod: payment.participants?.flatMap(row => row.receipts ?? []).at(-1)?.method ?? payment.paymentMethod } : {}) };
+      }
+      if (newStatus === 'NO_SHOW') {
+        await tx.booking.updateMany({ where: { lessonId, status: 'scheduled' }, data: {
+          status: 'no_show', attended: false, attendanceStatus: 'NO_SHOW', cancellationReason: cancellation?.reason,
+        } });
       }
       const updated = await tx.lesson.update({
         where: { id: lessonId },
         data: { status: newStatus, ...financialData, ...(trainerUpdate?.trainerNote !== undefined ? { trainerNote: trainerUpdate.trainerNote.trim() } : {}),
-          ...(newStatus === 'NO_SHOW' && cancellation?.reason ? { bookings: { updateMany: { where: {}, data: { cancellationReason: cancellation.reason } } } } : {}),
-          ...(newStatus === 'CANCELLED' ? { cancelledAt: new Date(), deletedAt: new Date(), bookings: { updateMany: { where: {}, data: { status: 'cancelled_club', cancellationReason: cancellation?.reason ?? 'Отмена занятия' } } } } : {}) },
+          ...(newStatus === 'CANCELLED' ? { cancelledAt: new Date(), deletedAt: new Date(), bookings: { updateMany: { where: {}, data: { status: 'cancelled_club', attended: false, attendanceStatus: 'PENDING', cancellationReason: cancellation?.reason ?? 'Отмена занятия' } } } } : {}) },
         ...lessonDetails,
       });
       if (newStatus === LessonStatus.CANCELLED) {
@@ -934,7 +1133,7 @@ export class LessonsService {
         await this.notifyLessonChange(tx, updated, 'cancel', lessonId);
       }
       if (newStatus === LessonStatus.COMPLETED) await this.notifyLessonChange(tx, updated, 'complete', lessonId);
-      if (actor && newStatus !== 'CANCELLED') await tx.cashAuditLog.create({ data: { requestId: randomUUID(), action: `LESSON_${newStatus}`, actorId: actor.id, actorName: actor.email, details: { lessonId, status: newStatus } } });
+      if (actor && newStatus !== 'CANCELLED') await tx.cashAuditLog.create({ data: { requestId: payment.requestId ?? randomUUID(), action: `LESSON_${newStatus}`, actorId: actor.id, actorName: actor.email, details: { lessonId, status: newStatus, ...(payment.requestId ? { request: JSON.stringify(payment) } : {}) } } });
       return updated;
     });
   }
@@ -976,7 +1175,7 @@ export class LessonsService {
     arenaId?: string,
   ): Promise<void> {
     const resources: Prisma.LessonWhereInput[] = trainerId ? [{ trainerId }] : [];
-    if (horseIds.length) resources.push({ bookings: { some: { horseId: { in: [...horseIds] } } } });
+    if (horseIds.length) resources.push({ bookings: { some: { horseId: { in: [...horseIds] }, status: { in: ['scheduled', 'completed'] } } } });
     if (arenaId) resources.push({ arenaId });
     if (!resources.length) return;
     const conflicts = await client.lesson.findMany({
@@ -990,7 +1189,7 @@ export class LessonsService {
       select: {
         trainerId: true,
         arenaId: true,
-        bookings: { where: horseIds.length ? { horseId: { in: [...horseIds] } } : undefined, select: { horseId: true } },
+        bookings: { where: horseIds.length ? { horseId: { in: [...horseIds] }, status: { in: ['scheduled', 'completed'] } } : undefined, select: { horseId: true } },
       },
     });
 
@@ -1019,7 +1218,7 @@ export class LessonsService {
 
     const lessons = await client.lesson.findMany({
       where: {
-        bookings: { some: { horseId } },
+        bookings: { some: { horseId, status: { in: ['scheduled', 'completed'] } } },
         status: { not: LessonStatus.CANCELLED },
         startTime: { lt: close },
         endTime: { gt: open },

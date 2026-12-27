@@ -87,6 +87,7 @@ for (const width of [1280, 320]) test(`horse placement and confirmed release upd
   await expect(card.getByRole('button', { name: '+ Разместить в денник', exact: true })).toBeVisible()
   expect(state.released).toBe(1)
   await card.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: /Действия/ }).click()
   await expect(page.getByRole('button', { name: 'Редактировать', exact: true })).toBeVisible()
 })
 
@@ -129,7 +130,7 @@ test('loading, API retry and empty availability keep placement disabled', async 
   await expect(modal.locator('.ant-skeleton')).toBeVisible()
   await expect(modal.getByRole('button', { name: 'Заселить', exact: true })).toBeDisabled()
   release?.()
-  await expect(modal.getByRole('alert')).toContainText('Сервис временно недоступен')
+  await expect(modal.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   fail = false
   await modal.getByRole('button', { name: 'Повторить загрузку' }).click()
   await expect(modal.getByText('Свободных денников на этот период нет')).toBeVisible()
@@ -171,7 +172,7 @@ test('failed release retains occupied state and confirmation for retry, even for
   await card.getByRole('button', { name: 'Освободить денник', exact: true }).click()
   const modal = page.getByRole('dialog', { name: 'Освободить денник?', exact: true })
   await modal.getByRole('button', { name: 'Освободить денник', exact: true }).click()
-  await expect(modal.getByRole('alert')).toContainText('Повторите позже')
+  await expect(modal.getByRole('alert')).toContainText('Внутренняя ошибка сервера. Попробуйте позже')
   expect(state.occupied).toBe(true)
   await modal.getByRole('button', { name: 'Освободить денник', exact: true }).click()
   await expect(modal).not.toBeVisible()

@@ -109,6 +109,7 @@ export class PaymentsService {
             return previous;
           }
         }
+        if (data.status === 'PAID') await tx.$queryRaw`SELECT assert_cash_operation_open(${data.paidAt}::timestamptz)::text`;
         const shift = data.status === 'PAID' && actor ? await cashShiftAt(tx, actor.id, data.paidAt ?? new Date()) : null;
         const settlement = data.status === 'PAID'
           ? { ...await receiptAmounts(tx, data.method, data.amount), cashierId: actor?.id, shiftId: shift?.id } : {};

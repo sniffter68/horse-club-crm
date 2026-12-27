@@ -18,11 +18,13 @@ for (const width of [1280, 390]) test(`trainer VK binding uses unified staff for
     vkId = body.vkId ? '42' : null
     return route.fulfill({ json: person() })
   })
+  await page.route('**/api/lessons?*', route => route.fulfill({ json: [] }))
   await page.goto('/trainers')
   await expect(page).toHaveURL(/\/staff\?role=TRAINER$/)
+  await page.getByText('Таблица', { exact: true }).click()
   const edit = page.getByRole('button', { name: 'Редактировать', exact: true })
   const openEdit = async () => {
-    if (width >= 1024) await page.getByRole('button', { name: /^Действия/ }).click()
+    if (width >= 1024) await page.getByRole('button', { name: /Действия$/ }).click()
     await edit.click()
   }
   await openEdit()
@@ -104,7 +106,7 @@ test('all employee roles support direct binding from user cards', async ({ page 
     await route.fulfill({ json: { id, vkId } })
   })
   await page.goto('/users')
-  await page.getByRole('button', { name: /^Действия/ }).click()
+  await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: 'Привязать VK', exact: true }).click()
   const drawer = page.getByRole('dialog')
   await drawer.getByLabel('VK ID или ссылка на страницу').fill('@trainer')
@@ -124,8 +126,8 @@ test('staff drawer saves VK with the employee profile and displays its existing 
     person.user.vkId = '88'; saved = true
     await route.fulfill({ json: person })
   })
-  await page.goto('/staff?tab=rates')
-  await page.getByRole('button', { name: /^Действия/ }).click()
+  await page.goto('/staff?tab=employees')
+  await page.getByRole('button', { name: /Действия$/ }).click()
   await page.getByRole('button', { name: /Редактировать/ }).click()
   const drawer = page.getByRole('dialog')
   await expect(drawer.getByRole('link', { name: 'Страница ВКонтакте' })).toHaveAttribute('href', 'https://vk.com/id77')

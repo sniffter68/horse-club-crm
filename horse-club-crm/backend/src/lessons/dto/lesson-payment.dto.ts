@@ -36,7 +36,40 @@ class LessonMembershipReplacementDto {
   membershipId!: string;
 }
 
+class ReceiptDto {
+  @IsOptional() @IsUUID()
+  payerId?: string;
+
+  @IsIn([...acceptedPaymentMethods])
+  method!: PaymentMethod;
+
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(9999999999.99)
+  amount!: number;
+}
+
+class ParticipantSettlementDto {
+  @IsUUID()
+  bookingId!: string;
+
+  @IsBoolean()
+  attended!: boolean;
+
+  @IsOptional() @IsUUID()
+  membershipId?: string;
+
+  @IsOptional() @IsArray() @IsObject({ each: true }) @ValidateNested({ each: true })
+  @Type(() => ReceiptDto)
+  receipts?: ReceiptDto[];
+}
+
 export class CompleteLessonDto {
+  @IsOptional() @IsUUID()
+  requestId?: string;
+
+  @IsOptional() @IsArray() @IsObject({ each: true }) @ValidateNested({ each: true })
+  @Type(() => ParticipantSettlementDto)
+  participants?: ParticipantSettlementDto[];
+
   @ApiPropertyOptional({ type: [LessonMembershipReplacementDto] })
   @IsOptional()
   @IsArray()

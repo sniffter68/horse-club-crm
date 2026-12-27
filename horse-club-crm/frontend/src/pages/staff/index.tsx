@@ -1,3 +1,4 @@
+import { LiveSearch } from '../../components/LiveSearch'
 import { MobileFilterPanel } from '../../components/MobileFilterPanel'
 import { TrainerCatalog } from './TrainerCatalog'
 import { ClubHeading } from '../../components/ClubHeading'
@@ -71,12 +72,17 @@ export function StaffPage() {
     return next
   })
   const trainerView = tab === 'employees' && roleFilter === 'TRAINER' && !staffGroup && canViewTrainers
+  const [trainerSearch, setTrainerSearch] = useState('')
+  const [trainerQuery, setTrainerQuery] = useState('')
+  const [selectedTrainerId, setSelectedTrainerId] = useState<string>()
+  const q = trainerView ? trainerQuery || undefined : undefined
   const [trainerLayout, setTrainerLayout] = useState<'cards' | 'table'>('cards')
   const showTrainerCards = trainerView && trainerLayout === 'cards'
   const [staff, setStaff] = useState<Staff[]>([])
   const [shifts, setShifts] = useState<Shift[]>([])
   const [payroll, setPayroll] = useState<Payroll[]>([])
   const [paidPeriods, setPaidPeriods] = useState<PaidPeriod[]>([])
+  const [reopenError, setReopenError] = useState<string>()
   const [statements, setStatements] = useState<PayrollStatement[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -105,7 +111,7 @@ export function StaffPage() {
         setStatements(history.data.data)
         if (page > Math.max(1, Math.ceil(response.data.total / 10))) setParams(current => { const next = new URLSearchParams(current); next.set('page', '1'); return next })
       } else {
-        const response = await httpClient.get<PageData<Staff>>(`${API_URL}/staff`, { params: { page, pageSize: 10, ...(tab === 'employees' ? { role: roleFilter, group: staffGroup, activity, duty } : {}) }, signal: controller.signal })
+        const response = await httpClient.get<PageData<Staff>>(`${API_URL}/staff`, { params: { page, pageSize: 10, ...(tab === 'employees' ? { role: roleFilter, group: staffGroup, activity, duty, q } : {}) }, signal: controller.signal })
         if (controller.signal.aborted) return
         const people = response.data.data
         if (tab === 'shifts') {
@@ -130,7 +136,7 @@ export function StaffPage() {
       if (failure.statusCode === 401) authError(failure)
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [tab, roleFilter, staffGroup, activity, duty, page, from, to, month, payrollStaffId, version, roleLoading, role, authError, setParams])
+  }, [tab, roleFilter, staffGroup, activity, duty, q, page, from, to, month, payrollStaffId, version, roleLoading, role, authError, setParams])
 
   const changed = () => { setProfileModal(undefined); setShiftModal(undefined); setAdjustment(undefined); setPayout(undefined); refresh(value => value + 1) }
   const run = async (work: () => Promise<unknown>) => {
@@ -150,9 +156,16 @@ export function StaffPage() {
   }
   const closedLabel = (period: PaidPeriod) => `Период закрыт ведомостью от ${DateTime.fromISO(period.createdAt, { zone: 'Europe/Moscow' }).toFormat('dd.MM.yyyy')}`
   const reopen = (row: PayrollStatement) => modal.confirm({ title: 'Отменить оплату ведомости?', content: `${row.staff.fullName} · ${dayjs(row.periodStart.slice(0, 10)).format('DD.MM.YYYY')}–${dayjs(row.periodEnd.slice(0, 10)).format('DD.MM.YYYY')}. Связанный расход зарплаты будет отменён в кассе, ведомость станет черновиком, даты смен будут разблокированы. История отмены сохранится.`, okText: 'Отменить оплату', cancelText: 'Назад', autoFocusButton: 'cancel', okButtonProps: { danger: true, 'aria-label': 'Отменить оплату' }, onOk: async () => {
+    setReopenError(undefined)
     await confirmMutation(async () => {
       if (!isUuid(row.id)) throw new Error('Некорректный идентификатор ведомости')
       await httpClient.post(`${API_URL}/payroll/calculations/${row.id}/reopen`); changed(); void message.success('Оплата отменена, ведомость переведена в черновик')
+    }).catch(failure => {
+      if (failure.statusCode === 409) {
+        setReopenError(failure.message)
+        setStatements([])
+        refresh(value => value + 1)
+      } else if (failure.statusCode === 401) authError(failure)
     })
   } })
   const complete = (shift: Shift) => run(async () => { if (!isUuid(shift.id)) throw new Error('Некорректный идентификатор смены'); await httpClient.patch(`${API_URL}/staff/shifts/${shift.id}`, { status: 'COMPLETED' }); void message.success('Смена отмечена отработанной') })
@@ -184,7 +197,7 @@ export function StaffPage() {
   const shiftDate = mobileDay ?? (month.slice(0, 7) === now.toFormat('yyyy-MM') ? now.toISODate()! : month)
   const today = now.toISODate()!
   const emptyDescription = tab === 'statements' ? 'Сформированных ведомостей пока нет'
-    : tab === 'employees' && canManage ? 'Сотрудников пока нет. Нажмите «+ Добавить сотрудника».'
+    : q ? 'Нет данных' : tab === 'employees' && canManage ? 'Сотрудников пока нет. Нажмите «+ Добавить сотрудника».'
     : 'Сотрудники не найдены'
   const periodPreset = (offset: number) => {
     const start = now.plus({ months: offset }).startOf('month')
@@ -219,8 +232,20 @@ export function StaffPage() {
     <Typography.Paragraph type="secondary">График работы, табель и зарплата · время Москвы</Typography.Paragraph>
     <Tabs activeKey={tab} onChange={key => update({ tab: key, page: '1' })} items={[{ key: 'employees', label: 'Сотрудники' }, { key: 'shifts', label: 'График' }, { key: 'payroll', label: 'Зарплата' }]} />
     <Card>
+      {trainerView && <LiveSearch value={trainerSearch} onChange={setTrainerSearch} placeholder="Поиск по ФИО"
+        style={{ maxWidth: 420, marginBottom: 12 }} loading={loading}
+        onSearch={value => {
+          setTrainerQuery(value.trim())
+          if (page !== 1) update({ page: '1' })
+        }}
+        suggestions={error ? [] : staff.map(person => ({ id: person.id, text: person.fullName }))}
+        onSelectSuggestion={id => {
+          setSelectedTrainerId(id)
+          setTrainerLayout('cards')
+        }} />}
       {(tab !== 'employees' || showTrainerCards || loading || !total) && toolbar}
-      {error && <Alert className="staff-feedback" showIcon type="error" message="Не удалось выполнить операцию" description={error} />}
+      {tab === 'payroll' && reopenError && !error && <Alert className="staff-feedback" showIcon type="error" message="Не удалось отменить оплату ведомости" description={reopenError} closable onClose={() => setReopenError(undefined)} />}
+      {error && <Alert className="staff-feedback" showIcon type="error" message="Не удалось выполнить операцию" description={<span>{error}</span>} />}
       {tab === 'shifts' && !screens.md && <Space wrap className="staff-toolbar"><Typography.Text>Компактный график</Typography.Text><DatePicker aria-label="День графика" placeholder="Все дни месяца" locale={ruDatePicker} format="DD.MM.YYYY" value={mobileDay ? dayjs(mobileDay) : null} disabledDate={date => date.format('YYYY-MM') !== month.slice(0, 7)} onChange={date => update({ day: date?.format('YYYY-MM-DD') ?? '' })} /></Space>}
       {loading ? <div className="stable-loading"><Spin aria-label="Загрузка персонала" /></div> : !total && tab !== 'payroll' ? <Empty description={emptyDescription} /> : <>
         {tab === 'shifts' && (screens.md ? <div className="staff-grid-scroll"><table className="staff-grid"><caption>График смен за {DateTime.fromISO(month).setLocale('ru').toFormat('LLLL yyyy')}</caption><thead><tr><th scope="col">Сотрудник</th>{dates.map(date => <th scope="col" key={date.day}>{date.day}<small>{date.setLocale('ru').toFormat('ccc')}</small></th>)}</tr></thead>
@@ -233,7 +258,7 @@ export function StaffPage() {
           })}</tr>)}</tbody></table></div> : <ResponsiveTable<Shift> rowKey="id" dataSource={mobileDay ? shifts.filter(shift => shift.date.slice(0, 10) === mobileDay) : shifts} pagination={{ pageSize: 10 }} locale={{ emptyText: 'В этом месяце смен нет' }} columns={[
             { title: 'Сотрудник', render: (_, row) => staff.find(person => person.id === row.staffId)?.fullName }, { title: 'Дата', render: (_, row) => <>{dayjs(row.date.slice(0, 10)).format('DD.MM.YYYY')}{closedPeriod(row) && <Typography.Paragraph><LockOutlined /> {closedLabel(closedPeriod(row)!)}</Typography.Paragraph>}</> }, { title: 'Время', render: (_, row) => shiftInterval(row) }, { title: 'Статус', render: (_, row) => <Tag color={shiftColor(row)}>{shiftLabel(row)}</Tag> }, ...(canManage ? [{ key: 'actions', title: 'Действия', render: (_: unknown, row: Shift) => shiftActions(row) }] : []),
           ]} />)}
-        {showTrainerCards && <TrainerCatalog key={`${today}:${version}:${page}:${activity}:${duty}`} staff={staff} total={total} day={today} canReadSchedule={modules.canRead('SCHEDULE')} canEditStaff={canEditStaff} onEdit={setProfileModal} onShifts={() => update({ tab: 'shifts', page: '1' })} />}
+        {showTrainerCards && <TrainerCatalog selected={staff.find(person => person.id === selectedTrainerId)} setSelected={person => setSelectedTrainerId(person?.id)} key={`${today}:${version}:${page}:${activity}:${duty}`} staff={staff} total={total} day={today} canReadSchedule={modules.canRead('SCHEDULE')} canEditStaff={canEditStaff} onEdit={setProfileModal} onShifts={() => update({ tab: 'shifts', page: '1' })} />}
         {tab === 'employees' && !showTrainerCards && <ConfigurableTable<Staff> toolbar={toolbar} storageKey="horse_crm_staff_columns_v1" defaultHiddenColumns={['vk', 'roleTitle']} rowKey="id" dataSource={staff} pagination={false} columns={[
           { key: 'fullName', width: 180, fixed: 'left' as const, title: 'ФИО', dataIndex: 'fullName' },
           { key: 'role', width: 120, align: 'center', title: 'Роль', render: (_, row) => <Tag>{staffRoles[row.user?.role ?? 'OTHER']}</Tag> },
@@ -277,7 +302,7 @@ export function StaffPage() {
             { title: 'Период', render: (_, row) => `${dayjs(row.periodStart.slice(0, 10)).format('DD.MM.YYYY')}–${dayjs(row.periodEnd.slice(0, 10)).format('DD.MM.YYYY')}` },
             { title: 'Сумма', render: (_, row) => currency(row.totalAmount) },
             { title: 'Статус', render: (_, row) => <Tag color={row.isPaid ? 'green' : undefined}>{row.isPaid ? 'Выплачено' : 'Черновик'}</Tag> },
-            { title: 'Действие', render: (_, row) => <Space><Button onClick={() => update({ from: row.periodStart.slice(0, 10), to: row.periodEnd.slice(0, 10), page: '1' })}>Открыть расчет</Button>{isAdministrativeRole(role) && row.isPaid && <Button danger disabled={busy || financial.isClosed(row.periodStart)} onClick={() => reopen(row)}>Отменить оплату</Button>}</Space> },
+            { title: 'Действие', render: (_, row) => <Space><Button onClick={() => update({ staffId: row.staffId, from: row.periodStart.slice(0, 10), to: row.periodEnd.slice(0, 10), page: '1' })}>Открыть расчет</Button>{isAdministrativeRole(role) && row.isPaid && <Button danger disabled={busy || financial.isClosed(row.periodStart)} onClick={() => reopen(row)}>Отменить оплату</Button>}</Space> },
           ]} />
         </Card>}
         {tab !== 'payroll' && <Pagination className="staff-pagination" current={page} pageSize={10} total={total} showSizeChanger={false} showTotal={count => `Сотрудников: ${count}`} onChange={next => update({ page: String(next) })} />}

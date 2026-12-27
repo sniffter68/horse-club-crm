@@ -32,7 +32,7 @@ function fixture({ booking, membership, previous = null, pending = null, failLed
   const tx = {
     clubPaymentSettings: { findUnique: async () => ({ enableCash: true, enableCardTransfer: true, enableTerminal: true, enableBankAccount: true, terminalAcquiringPercent: 0 }) },
     cashAuditLog: { create: async args => calls.push(['audit', args]) },
-    $queryRaw: async (sql, at) => { if (sql.join('').includes('assert_financial_period_open')) periodChecks.push(at); return []; },
+    $queryRaw: async (sql, at) => { if (sql.join('').includes('assert_cash_operation_open')) periodChecks.push(at); return []; },
     client: { findUnique: async () => ({ id: 'c1' }) },
     cashShift: { findFirst: async () => ({ id: 'shift1' }) },
     booking: { findUnique: async () => booking, update: async args => calls.push(['booking', args]) },

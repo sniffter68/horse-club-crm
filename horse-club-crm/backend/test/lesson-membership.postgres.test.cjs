@@ -100,7 +100,7 @@ test('PostgreSQL concurrent completion/unlink refunds once and cancellation reve
     assert.equal(earned.reduce((sum, r) => sum + Number(r.amount), 0), 1500);
     assert.equal(earned.filter(r => r.membershipId).reduce((sum, r) => sum + Number(r.amount), 0), 0);
     assert.equal(await p.cashAuditLog.count({ where: { action: 'LESSON_MEMBERSHIP_UNLINKED', details: { path: ['lessonId'], equals: lesson.id } } }), 1);
-    await lessons.updateLessonStatus(lesson.id, 'CANCELLED', {}, actor, { refund: false, reason: 'Отмена после отвязки' });
+    await lessons.updateLessonStatus(lesson.id, 'CANCELLED', {}, actor, { requestId: randomUUID(), refund: false, reason: 'Отмена после отвязки' });
     const cancelled = await p.revenueRecognition.aggregate({ where: { bookingId: lesson.bookings[0].id }, _sum: { amount: true } });
     assert.equal(cancelled._sum.amount.toNumber(), 0);
     assert.equal((await p.membership.findUniqueOrThrow({ where: { id: membership.id } })).remainedLessons, 4);
@@ -135,11 +135,13 @@ test('PostgreSQL one-off settlement preserves revenue history and cancellation r
       const updated = await p.lesson.findUniqueOrThrow({ where: { id: lesson.id } });
       assert.equal(updated.paymentStatus, 'PAID'); assert.equal(updated.cost.toString(), '1750.5');
       const journal = await p.revenueRecognition.findMany({ where: { bookingId } });
-      assert.equal(journal.find(row => row.type === 'REVENUE_RECOGNITION').amount.toString(), service.price.toString());
+      assert.equal(journal.find(row => row.type === 'REVENUE_RECOGNITION').amount.toString(), String(originalCost));
       assert.equal(journal.reduce((sum, row) => sum + Number(row.amount), 0), 1750.5);
       const lessons = new LessonsService(p, new MembershipLedgerService(p));
-      await lessons.updateLessonStatus(lesson.id, 'CANCELLED', {}, actor, { refund: false, reason: 'Settlement cancellation test' });
-      const reversed = await p.revenueRecognition.aggregate({ where: { bookingId }, _sum: { amount: true } });
+      await lessons.updateLessonStatus(lesson.id, 'CANCELLED', {}, actor, { requestId: randomUUID(), refund: false, reason: 'Settlement cancellation test' });
+      const retained = await p.revenueRecognition.findFirstOrThrow({ where: { bookingId, type: 'CANCELLATION_RETENTION' } });
+      assert.equal(retained.amount.toFixed(2), '1750.50');
+      const reversed = await p.revenueRecognition.aggregate({ where: { bookingId, type: { not: 'CANCELLATION_RETENTION' } }, _sum: { amount: true } });
       assert.equal(reversed._sum.amount.toString(), '0');
     }
   } finally { await p.$disconnect(); }
@@ -177,7 +179,7 @@ test('PostgreSQL late membership payment reclassifies revenue, rejects duplicate
       assert.equal(journal.filter(row => row.membershipId === membership.id).reduce((sum, row) => sum + Number(row.amount), 0), 1000);
       assert.ok(journal.every(row => row.createdById === actor.id));
       assert.equal(await p.payment.count(), receipts);
-      await lessons.updateLessonStatus(lesson.id, 'CANCELLED', {}, actor, { refund: false, reason: 'Late payment test' });
+      await lessons.updateLessonStatus(lesson.id, 'CANCELLED', {}, actor, { requestId: randomUUID(), refund: false, reason: 'Late payment test' });
       assert.equal((await p.membership.findUniqueOrThrow({ where: { id: membership.id } })).remainedLessons, 4);
       const reversed = await p.revenueRecognition.aggregate({ where: { bookingId: lesson.bookings[0].id }, _sum: { amount: true } });
       assert.equal(reversed._sum.amount.toString(), '0');

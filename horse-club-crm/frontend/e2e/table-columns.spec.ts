@@ -33,6 +33,8 @@ for (const width of [1366, 1440]) for (const resource of resources) {
     await setup(page)
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/${resource}`)
+    if (resource === 'horses') await showHorseTable(page)
+    if (resource === 'trainers') await page.getByText('Таблица', { exact: true }).click()
     const table = page.locator('.crm-entity-table')
     await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(1)
     await expect(page.getByRole('button', { name: 'Настройка колонок', exact: true })).toBeVisible()
@@ -54,7 +56,9 @@ for (const tab of ['payroll', 'statements', 'rates']) test(`staff ${tab}: compac
   const payroll = { ...record, staffId: id, staff: record, shiftsCount: 4, lessonsCount: 8, totalAmount: 15000,
     shiftsTotal: 5000, lessonsTotal: 10000, bonuses: 0, penalties: 0, periodStart: '2026-11-01', periodEnd: '2026-11-30' }
   for (const endpoint of ['calculate', 'calculations']) await page.route(`**/api/payroll/${endpoint}?*`, route => route.fulfill({ json: { data: [payroll], total: 1 } }))
+  await page.route('**/api/payroll/statements?*', route => route.fulfill({ json: [] }))
   await page.goto(`/staff?tab=${tab}`)
+  await expect(page.getByRole('tab', { name: 'Зарплата' })).toHaveAttribute('aria-selected', 'true')
   const table = page.locator('.crm-entity-table')
   await expect(table.locator('tbody tr.ant-table-row')).toHaveCount(1)
   await expect(table.locator('th.ant-table-cell-fix-left').first()).toBeVisible()
@@ -62,7 +66,7 @@ for (const tab of ['payroll', 'statements', 'rates']) test(`staff ${tab}: compac
   if (tab === 'payroll') {
     // The lesson payout breakdown adds a wide column. Scroll the table while
     // keeping employee and actions visible; the document must still fit.
-    await expect(table.getByRole('columnheader', { name: 'Начисление за занятия' })).toBeVisible()
+    await expect(table.getByRole('columnheader', { name: 'Детали начисления' })).toBeVisible()
     await table.locator('.ant-table-content').evaluate(el => { el.scrollLeft = el.scrollWidth })
     await expect(table.locator('th.ant-table-cell-fix-left').first()).toBeInViewport({ ratio: 1 })
     await expect(table.locator('th.ant-table-cell-fix-right')).toBeInViewport({ ratio: 1 })
@@ -74,20 +78,28 @@ for (const tab of ['payroll', 'statements', 'rates']) test(`staff ${tab}: compac
   const option = page.getByRole('checkbox').first()
   const checked = await option.isChecked()
   await option.setChecked(!checked)
-  expect(await page.evaluate(key => localStorage.getItem(key), `horse_crm_staff_${tab}_columns_v1`)).not.toBeNull()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('horse_crm_staff_payroll_columns_v1'))).not.toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('horse_crm_staff_columns_v1'))).toBeNull()
 })
+
+async function showHorseTable(page: Page) {
+  await page.getByRole('button', { name: 'Таблица', exact: true }).click()
+}
 
 test('corrupt preferences do not prevent error, empty and recovered catalogue states', async ({ page }) => {
   await setup(page)
   await page.addInitScript(() => localStorage.setItem('horse_crm_horses_columns_v1', '{broken'))
   await page.route('**/api/horses?*', route => route.fulfill({ status: 403, json: { message: 'Доступ временно закрыт' } }))
   await page.goto('/horses')
+  await showHorseTable(page)
   await expect(page.getByRole('alert').filter({ hasText: 'Не удалось загрузить каталог' })).toBeVisible()
   await page.route('**/api/horses?*', route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
   await page.reload()
+  await showHorseTable(page)
   await expect(page.locator('.crm-entity-table .ant-empty')).toBeVisible()
   await page.route('**/api/horses?*', route => route.fulfill({ json: [record], headers: { 'x-total-count': '1' } }))
   await page.reload()
+  await showHorseTable(page)
   await expect(page.locator('.crm-entity-table tbody tr.ant-table-row')).toHaveCount(1)
   await page.getByRole('button', { name: 'Настройка колонок', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Порода', exact: true })).toBeChecked()
@@ -97,6 +109,7 @@ test('corrupt preferences do not prevent error, empty and recovered catalogue st
 test('visibility, order, reset and independent storage survive reload', async ({ page }) => {
   await setup(page)
   await page.goto('/horses')
+  await showHorseTable(page)
   const open = () => page.getByRole('button', { name: 'Настройка колонок', exact: true }).click()
   await open()
   await page.getByRole('checkbox', { name: 'Особенности', exact: true }).check()
@@ -104,6 +117,7 @@ test('visibility, order, reset and independent storage survive reload', async ({
   await page.getByRole('checkbox', { name: 'Порода', exact: true }).uncheck()
   const saved = await page.evaluate(() => localStorage.getItem('horse_crm_horses_columns_v1'))
   await page.reload()
+  await showHorseTable(page)
   await open()
   await expect(page.getByRole('checkbox', { name: 'Порода', exact: true })).not.toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Особенности', exact: true })).toBeChecked()
@@ -118,6 +132,7 @@ test('visibility, order, reset and independent storage survive reload', async ({
   await page.getByRole('checkbox', { name: 'Описание', exact: true }).uncheck()
   expect(await page.evaluate(() => localStorage.getItem('horse_crm_horses_columns_v1'))).toBe(saved)
   await page.goto('/horses')
+  await showHorseTable(page)
   await open()
   await page.getByRole('button', { name: 'Сбросить настройки', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Порода', exact: true })).toBeChecked()
@@ -135,6 +150,7 @@ test('read-only, failed persistence and mobile cards preserve access', async ({ 
   })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/horses')
+  await showHorseTable(page)
   await expect(page.locator('.responsive-record-list')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Редактировать', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Удалить', exact: true })).toHaveCount(0)
