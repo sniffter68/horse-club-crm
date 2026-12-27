@@ -770,3 +770,103 @@ test('cash expense can be marked as a prior-period expense at creation and editi
   await edit.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Расход закрытого периода', { exact: true })).toBeVisible()
 })
+
+// Cash V2: separate balance detail uses server-provided per-cashbox channels.
+for (const width of [1440, 390]) test(`individual cashbox breakdown stays separate at ${width}px`, async ({ page }) => {
+  await setup(page, 'OWNER')
+  await page.setViewportSize({ width, height: 900 })
+  const balances = [
+    { method: 'CASH', main: '36000', boarding: '18000', total: '54000' },
+    { method: 'CARD', main: '28450', boarding: '10800', total: '39250' },
+    { method: 'BANK_ACCOUNT', main: '14000', boarding: '4000', total: '18000' },
+    { method: 'UNSPECIFIED', main: '0', boarding: '0', total: '0' },
+  ]
+  const monthlyActivity = { revenue: { main: '184500', boarding: '96000' }, balances,
+    main: { net: '184500', operationsCount: 48 }, boarding: { net: '96000', operationsCount: 14 },
+    bank: { opening: '16000', net: '2000', transfers: '0' } }
+  const summary = { cashboxes: { mainBalance: '78450', boardingBalance: '32800' }, balanceTotal: '111250',
+    balanceCash: '54000', balanceCard: '39250', balanceBankAccount: '18000', monthlyActivity,
+    totalCash: '12500', totalCard: '8300', totalBankAccount: '2000', totalRevenue: '22800',
+    totalExpenses: '4200', totalExpensesCash: '2400', totalExpensesCard: '1800', operations: [], operationsCount: 6 }
+  await page.route('**/api/finance/summary?*', r => r.fulfill({ json: summary }))
+  await page.route('**/api/cashbox/summary', r => r.fulfill({ json: summary }))
+  const entries = [
+    ['09:12', 'INCOME', 'Анна Волкова', 'Абонемент, 4 занятия', '6000', 'CARD'],
+    ['10:07', 'INCOME', 'Игорь Белов', 'Оплата постоя', '12500', 'CASH'],
+    ['11:20', 'EXPENSE', null, 'Покупка опилок', '2400', 'CASH'],
+    ['12:36', 'INCOME', 'Денис Ковалёв', 'Разовое занятие', '2300', 'CARD'],
+    ['14:05', 'EXPENSE', null, 'Ветеринарные препараты', '1800', 'BANK_ACCOUNT'],
+    ['15:27', 'INCOME', 'Полина Котова', 'Оплата постоя', '2000', 'BANK_ACCOUNT'],
+  ] as const
+  const journal = entries.map((row, i) => ({ id: `payment:00000000-0000-4000-8000-${String(10+i).padStart(12,'0')}`, at: `2026-10-09T${row[0]}:00+03:00`,
+    kind: row[1], clientName: row[2], description: row[3], amount: row[4], method: row[5], cashier: i % 2 ? 'Ольга Соколова' : 'Мария Иванова' }))
+  await page.route('**/api/finance/journal?*', r => r.fulfill({ json: { data: journal, total: journal.length } }))
+  await page.route('**/api/payments/shifts', r => r.fulfill({ json: [] }))
+  await page.goto('/cash-desk')
+  await expect(page.getByRole('region', { name: 'Остатки и выручка' })).toContainText(/78\s450,00/)
+  await expect(page.locator('#cash-journal')).toContainText('Анна Волкова')
+  if (width < 768) {
+    const menu = await page.getByRole('button', { name: 'Открыть меню навигации' }).boundingBox()
+    const balanceHeader = await page.locator('.cash-desk-header').boundingBox()
+    expect(menu!.y + menu!.height).toBeLessThanOrEqual(balanceHeader!.y)
+  }
+  await page.screenshot({ path: `test-results/cash-v2-overview-${width}.png`, animations: 'disabled' })
+  for (const [title, total, cash, card, bank, revenue, other] of [
+    ['Касса клуба', /78\s450,00/, /36\s000,00/, /28\s450,00/, /14\s000,00/, /184\s500,00/, /32\s800,00/],
+    ['Касса постоя', /32\s800,00/, /18\s000,00/, /10\s800,00/, /4\s000,00/, /96\s000,00/, /78\s450,00/],
+  ] as const) {
+    await page.getByRole('button', { name: `Расшифровка: ${title}`, exact: true }).click()
+    const detail = page.getByRole('dialog', { name: title, exact: true })
+    await expect(detail.locator('.cash-v2-detail-hero')).toContainText(total)
+    for (const [label, value] of [['Наличные', cash], ['Карта владельца', card], ['Расчётный счёт', bank]] as const) {
+      await expect(detail.locator('.cash-v2-channel').filter({ hasText: label })).toContainText(value)
+    }
+    await expect(detail.locator('.cash-v2-terminal')).toContainText('Учтён в расчётном счёте')
+    await expect(detail.locator('.cash-v2-terminal').locator('strong')).toHaveCount(0)
+    await expect(detail.locator('.cash-v2-detail-revenue')).toContainText(revenue)
+    await expect(detail).not.toContainText(other)
+    await page.screenshot({ path: `test-results/cash-v2-detail-${title === 'Касса клуба' ? 'main' : 'boarding'}-${width}.png`, animations: 'disabled' })
+    await detail.getByRole('button', { name: 'Закрыть', exact: true }).click()
+    await expect(detail).toBeHidden()
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('cashbox breakdown never guesses unavailable channels or leaks the other cashbox', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/finance/summary?*', r => r.fulfill({ json: {
+    cashboxes: { mainBalance: '123', boardingBalance: '456' }, balanceTotal: '579', totalCash: '0', totalCard: '0', totalRevenue: '0', totalExpenses: '0', operations: [],
+  } }))
+  await page.goto('/cash-desk')
+  await page.getByRole('button', { name: 'Расшифровка: Касса клуба', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  const detail = page.getByRole('dialog', { name: 'Касса клуба', exact: true })
+  await expect(detail.locator('.cash-v2-detail-hero')).toContainText('123,00')
+  await expect(detail).toContainText('Разбивка остатков недоступна')
+  await expect(detail).not.toContainText('456,00')
+  await expect(detail.locator('.cash-v2-channel')).toHaveCount(0)
+})
+
+test('cashbox details keep missing and unspecified channels distinct', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/finance/summary?*', r => r.fulfill({ json: {
+    cashboxes: { mainBalance: '123', boardingBalance: '456' }, balanceTotal: '579', totalCash: '0', totalCard: '0', totalRevenue: '0', totalExpenses: '0', operations: [],
+    monthlyActivity: { balances: [
+      { method: 'CASH', main: '123', boarding: '200', total: '323' },
+      { method: 'CARD', main: null, boarding: '100', total: '100' },
+      { method: 'BANK_ACCOUNT', boarding: '150', total: '150' },
+      { method: 'UNSPECIFIED', main: '0', boarding: '6', total: '6' },
+    ] },
+  } }))
+  await page.goto('/cash-desk')
+  await page.getByRole('button', { name: 'Расшифровка: Касса клуба', exact: true }).click()
+  const main = page.getByRole('dialog', { name: 'Касса клуба', exact: true })
+  for (const label of ['Карта владельца', 'Расчётный счёт']) {
+    await expect(main.locator('.cash-v2-channel').filter({ hasText: label }).locator('strong')).toHaveText('—')
+  }
+  await expect(main.getByText('Не указан', { exact: true })).toHaveCount(0)
+  await main.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await page.getByRole('button', { name: 'Расшифровка: Касса постоя', exact: true }).click()
+  const boarding = page.getByRole('dialog', { name: 'Касса постоя', exact: true })
+  await expect(boarding.locator('.cash-v2-channel').filter({ hasText: 'Не указан' })).toContainText('6,00')
+})

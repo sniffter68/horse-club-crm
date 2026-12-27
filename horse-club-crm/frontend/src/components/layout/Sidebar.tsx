@@ -56,7 +56,7 @@ function toCategorizedMenuItems(resources: TreeMenuItem[], showTrainerCatalog: b
   return result
 }
 
-export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, schedulePage = false, mobileSchedule = false, mobileExtra }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; schedulePage?: boolean; mobileSchedule?: boolean; mobileExtra?: ReactNode }) {
+export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, schedulePage = false, mobileSchedule = false, mobileCash = false, mobileExtra }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; schedulePage?: boolean; mobileSchedule?: boolean; mobileCash?: boolean; mobileExtra?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('horsecrm.sidebar-collapsed') === 'true' } catch { return false }
   })
@@ -118,7 +118,7 @@ export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, sche
         Меню
       </Button>
     return <>
-      {mobileDashboard || mobileSchedule ? <header className={`mobile-dashboard-topbar${mobileSchedule ? ' schedule-mobile-topbar' : ''}`}>
+      {mobileDashboard || mobileSchedule || mobileCash ? <header className={`mobile-dashboard-topbar${mobileSchedule ? ' schedule-mobile-topbar' : ''}${mobileCash ? ' cash-v2-mobile-topbar' : ''}`}>
         <BrandMark />
         {!mobileSchedule && <LeadNotifications />}
         {menuButton}

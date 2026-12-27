@@ -18,15 +18,16 @@ export function AppLayout({ children, darkMode, onToggleTheme }: {
   const mobileDashboard = screens.md === false && /^\/(?:dashboard\/?)?$/.test(location.pathname)
   const schedulePage = /^\/schedule\/?$/.test(location.pathname)
   const mobileSchedule = screens.md === false && schedulePage
+  const mobileCash = screens.md === false && /^\/cash-desk\/?$/.test(location.pathname)
   if (isLoading) return null
   if (role === 'TRAINER') return location.pathname === '/trainer' ? <><DemoBanner />{children}</> : <Navigate to="/trainer" replace />
   const header = <div className={`cash-desk-header${mobileDashboard ? ' cash-desk-header--mobile-dashboard' : ''}`}>
     <CashboxHeaderWidget compact={mobileDashboard} />
-    {!mobileDashboard && <LeadNotifications />}
+    {!mobileDashboard && !mobileCash && <LeadNotifications />}
     <CashDeskButton />
   </div>
-  return <Layout className={`crm-app-layout${mobileDashboard ? ' crm-app-layout--mobile-dashboard' : ''}${schedulePage ? ' crm-app-layout--schedule' : ''}${mobileSchedule ? ' crm-app-layout--mobile-schedule' : ''}`} hasSider={!mobileDashboard && !mobileSchedule}>
-    <Sidebar darkMode={darkMode} onToggleTheme={onToggleTheme} mobileDashboard={mobileDashboard} schedulePage={schedulePage} mobileSchedule={mobileSchedule} mobileExtra={mobileSchedule ? header : undefined} />
+  return <Layout className={`crm-app-layout${mobileDashboard ? ' crm-app-layout--mobile-dashboard' : ''}${schedulePage ? ' crm-app-layout--schedule' : ''}${mobileSchedule ? ' crm-app-layout--mobile-schedule' : ''}${mobileCash ? ' crm-app-layout--mobile-cash' : ''}`} hasSider={!mobileDashboard && !mobileSchedule && !mobileCash}>
+    <Sidebar darkMode={darkMode} onToggleTheme={onToggleTheme} mobileDashboard={mobileDashboard} schedulePage={schedulePage} mobileSchedule={mobileSchedule} mobileCash={mobileCash} mobileExtra={mobileSchedule ? header : undefined} />
     <Layout className="crm-workspace">
       <DemoBanner />
       {!mobileDashboard && !mobileSchedule && header}

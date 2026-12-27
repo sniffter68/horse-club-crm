@@ -1,4 +1,4 @@
-import { ClubHeading } from '../../components/ClubHeading'
+import './cash-v2.css'
 import { isAdministrativeRole } from '../../administrativeRole'
 import { MonthlyReconciliation } from './MonthlyReconciliation'
 import { usePermissions as useModules } from '../../modulePermissions'
@@ -102,20 +102,21 @@ function CashDeskBook() {
     } catch (cause) { setError(toHttpError(cause).message); throw cause }
     finally { shiftPending.current = false; setShiftBusy(false) }
   } })
-  return <Space className="cash-desk-page gap-6" direction="vertical" size="large" style={{ width: '100%' }}>
+  return <Space className="cash-desk-page cash-v2-page gap-6" direction="vertical" size="large" style={{ width: '100%' }}>
     {!writable && <Alert type="info" showIcon message="Доступно только для просмотра" />}
-    <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}><Typography.Title level={2}><ClubHeading icon="wallet">Касса</ClubHeading></Typography.Title><Space wrap>
+    <header className="cash-v2-heading"><div><h1>Касса</h1><p>Остатки, обороты и кассовая книга</p></div><Space wrap className="cash-v2-actions">
       {writable && <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setExpenseOpen(true)}>Добавить расход</Button>}
       <Button onClick={() => setReconciliationOpen(true)}>Сверка остатков</Button>
       {isAdministrativeRole(role) && <CashManagement writable={writable} />}
       <Button aria-label="Обновить" title="Обновить" icon={<ReloadOutlined aria-hidden />} loading={loading} onClick={() => setRefresh(value => value + 1)} />
-    </Space></Space>
+    </Space></header>
     <CashOverview loading={loading} summary={error ? undefined : summary} />
-    <Card><Space wrap>
-      <Tag>{shift ? `Смена открыта ${cashTime(shift.openedAt)}` : 'Нет открытой смены'}</Tag>
-      {shift ? <><Typography.Text>Размен на начало: {currency(shift.startingCash)}</Typography.Text><Button disabled={!writable || shiftBusy} loading={shiftBusy} onClick={closeShift}>Закрыть смену</Button></> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); setOpening(true) }}>Открыть смену</Button>}
-    </Space></Card>
-    <section className="cash-summary-section gap-6" aria-labelledby="cash-turnover-title">
+    <Card className="cash-v2-shift"><div className="cash-v2-shift-row">
+      <div className="cash-v2-shift-info"><Tag className={shift ? "cash-v2-shift-open" : ""}>{shift ? `Смена открыта ${cashTime(shift.openedAt)}` : 'Нет открытой смены'}</Tag>
+      {shift && <Typography.Text>Размен на начало: <strong>{currency(shift.startingCash)}</strong></Typography.Text>}</div>
+      {shift ? <Button disabled={!writable || shiftBusy} loading={shiftBusy} onClick={closeShift}>Закрыть смену</Button> : <Button disabled={!writable} onClick={() => { setShiftError(undefined); setOpening(true) }}>Открыть смену</Button>}
+    </div></Card>
+    <section className="cash-summary-section cash-v2-turnover gap-6" aria-labelledby="cash-turnover-title">
       <Typography.Title level={3} id="cash-turnover-title">Обороты за выбранный период</Typography.Title>
       <Segmented size="small" aria-label="Дата учёта поступлений" value={dateBasis} onChange={value => changeParams({ dateBasis: value, page: '1' })} options={[{ value: 'service', label: 'По дате услуги' }, { value: 'payment', label: 'По дате оплаты' }]} />
     <Space className="cash-desk-filters" wrap><Segmented value={period} onChange={value => changeParams({ period: String(value), page: '1' })} options={[{ value: 'today', label: 'Сегодня' }, { value: 'shift', label: 'Текущая смена' }, { value: 'yesterday', label: 'Вчера' }, { value: 'week', label: 'Текущая неделя' }, { value: 'month', label: 'Текущий месяц' }, { value: 'custom', label: 'Выбрать даты' }]} />
@@ -133,7 +134,7 @@ function CashDeskBook() {
       ['Всего расходов', summary?.totalExpenses],
     ]} />
     </section>
-    <CashJournal {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})}
+    <CashJournal compact {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})}
       inactive={(period === 'shift' && !shift) || (period === 'custom' && (!from || !to))} refresh={refresh} />
     {!(period === 'shift' && !shift) && !(period === 'custom' && (!from || !to)) && <ExpenseHistory key={`${period}:${from}:${to}`} {...periodRange(period, from, to)} {...(period === 'shift' && shift ? { from: shift.openedAt, shiftId: shift.id } : {})} refresh={refresh} writable={writable} admin={writable && isAdministrativeRole(role)} />}
     <Drawer open={reconciliationOpen} destroyOnHidden onClose={() => setReconciliationOpen(false)} title="Сверка остатков" width={860}>

@@ -1,4 +1,5 @@
 import { channelLabel, channelOptions, paymentMethods } from '../payments/methods'
+import { EditOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, App, Button, Card, Select, Space, Tag } from 'antd'
 import { useSearchParams } from 'react-router-dom'
@@ -18,8 +19,8 @@ interface JournalRow {
   clientName: string | null; description: string | null; cashier: string | null
 }
 
-export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType }: {
-  from: string | null; to: string | null; shiftId?: string; inactive: boolean; refresh: number; cashboxType?: 'BOARDING'
+export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType, compact = false }: {
+  from: string | null; to: string | null; shiftId?: string; inactive: boolean; refresh: number; cashboxType?: 'BOARDING'; compact?: boolean
 }) {
   const { canWrite } = usePermissions()
   const financial = useFinancialPeriods()
@@ -93,25 +94,25 @@ export function CashJournal({ from, to, shiftId, inactive, refresh, cashboxType 
       </div>
       {invalidShift && <Alert type="warning" message="Некорректная смена" action={<Button onClick={() => update('journalShift', '')}>Сбросить смену</Button>} />}
       {error && <Alert role="alert" type="error" showIcon message="Не удалось загрузить журнал" description={error} action={<Button onClick={() => retry(value => value + 1)}>Повторить</Button>} />}
-      <ResponsiveTable<JournalRow> className="crm-entity-table payment-journal-table" tableLayout="fixed" size="small" rowKey="id" dataSource={error ? [] : result?.data ?? []} loading={loading}
+      <ResponsiveTable<JournalRow> compact={compact} className="crm-entity-table payment-journal-table" tableLayout="fixed" size="small" rowKey="id" dataSource={error ? [] : result?.data ?? []} loading={loading}
         locale={{ emptyText: error ? 'Журнал недоступен' : search || paymentMethod || operationType ? 'По выбранным фильтрам операций нет' : 'За выбранный период операций нет' }}
         pagination={{ current: page, pageSize: 20, total: error ? 0 : result?.total ?? 0, showSizeChanger: false, onChange: value => update('page', String(value)), showTotal: total => `Всего: ${total}` }} columns={[
-          { key: 'at', title: 'Время', render: (_, row) => cashTime(row.at) },
-          { key: 'kind', title: 'Операция', render: (_, row) => <Tag color={row.kind === 'INCOME' ? 'success' : ['ENCASHMENT', 'ADJUSTMENT'].includes(row.kind) ? 'processing' : 'error'}>
+          { key: 'at', width: compact ? 95 : undefined, title: 'Время', render: (_, row) => cashTime(row.at) },
+          { key: 'kind', width: compact ? 110 : undefined, title: 'Операция', render: (_, row) => <Tag color={row.kind === 'INCOME' ? 'success' : ['ENCASHMENT', 'ADJUSTMENT'].includes(row.kind) ? 'processing' : 'error'}>
             {row.kind === 'ADJUSTMENT' ? 'Корректировка' : row.kind === 'INCOME' ? '+ Приход' : row.kind === 'ENCASHMENT' ? 'Выдача владельцу' : row.isPriorPeriodExpense ? 'Расход закрытого периода' : '− Расход'}
           </Tag> },
-          { key: 'client', title: 'Клиент', render: (_, row) => row.clientName || '—' },
-          { key: 'description', title: 'Комментарий / основание', dataIndex: 'description' },
-          { key: 'amount', title: 'Сумма', render: (_, row) => <div className="tabular-nums">
-            <strong className="finance-amount whitespace-nowrap">{row.kind === 'ADJUSTMENT' ? currency(row.amount) : `${row.kind === 'INCOME' ? '+' : '−'}${currency(row.amount)}`}</strong>
+          { key: 'client', width: compact ? 120 : undefined, title: 'Клиент', render: (_, row) => row.clientName || '—' },
+          { key: 'description', width: compact ? 220 : undefined, title: 'Комментарий / основание', dataIndex: 'description', ellipsis: compact },
+          { key: 'amount', width: compact ? 125 : undefined, title: 'Сумма', render: (_, row) => <div className="tabular-nums">
+            <strong className={`finance-amount whitespace-nowrap${row.kind === "INCOME" ? " cash-v2-income" : row.kind === "EXPENSE" ? " cash-v2-expense" : ""}`}>{row.kind === 'ADJUSTMENT' ? currency(row.amount) : `${row.kind === 'INCOME' ? '+' : '−'}${currency(row.amount)}`}</strong>
             {Number(row.acquiringFee) > 0 && <div><small>Комиссия {currency(row.acquiringFee)} · на р/с {currency(row.netAmount)}</small></div>}
           </div> },
-          { key: 'method', title: 'Способ оплаты', render: (_, row) => {
+          { key: 'method', width: compact ? 145 : undefined, title: 'Способ оплаты', render: (_, row) => {
             const method = row.kind === 'INCOME' ? paymentMethods.find(option => option.value === row.method)?.label ?? 'Не указан' : channelLabel(row.method)
-            return <Tag color={row.method === 'CASH' ? 'green' : 'blue'}>{method}</Tag>
+            return <Tag title={method} color={row.method === 'CASH' ? 'green' : 'blue'}>{compact && row.method === 'CARD' ? channelLabel('CARD') : method}</Tag>
           } },
-          { key: 'cashier', title: 'Администратор', render: (_, row) => row.cashier || 'Ранее внесённая операция' },
-          { key: 'edit', title: 'Действия', render: (_, row) => row.kind === 'INCOME' && canWrite('CASHBOX') && <Button size="small" title={financial.reason(row.at)} disabled={financial.isClosed(row.at)} loading={editingId === row.id.replace(/^payment:/, '')} onClick={() => void edit(row)}>Изменить</Button> },
+          { key: 'cashier', width: compact ? 130 : undefined, title: 'Администратор', render: (_, row) => row.cashier || 'Ранее внесённая операция' },
+          { key: 'edit', width: compact ? 85 : undefined, title: 'Действия', render: (_, row) => row.kind === 'INCOME' && canWrite('CASHBOX') && <Button size="small" aria-label="Изменить" icon={compact ? <EditOutlined /> : undefined} title={financial.reason(row.at) || 'Изменить'} disabled={financial.isClosed(row.at)} loading={editingId === row.id.replace(/^payment:/, '')} onClick={() => void edit(row)}>{compact ? <span className="cash-v2-edit-label">Изменить</span> : 'Изменить'}</Button> },
         ]} />
     </Space>
     {editing && <PaymentEditDrawer payment={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); retry(value => value + 1) }} />}

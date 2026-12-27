@@ -1,0 +1,160 @@
+/* Cash desk V2: scope compact geometry to this route; use shared CRM theme tokens. */
+.crm-main > .cash-v2-page.ant-space, .cash-v2-page.ant-space { gap: 10px !important; color: var(--crm-ink); }
+.crm-app-layout:has(.cash-v2-page) .crm-main { padding: 14px 20px 20px; }
+.crm-app-layout:has(.cash-v2-page) .cash-desk-header { min-height: 59px; padding: 8px 20px; background: var(--crm-paper); border-bottom: 1px solid var(--crm-border); }
+@media (min-width: 1024px) {
+  .crm-app-layout:has(.cash-v2-page) .crm-sidebar:not(.ant-layout-sider-collapsed) { flex: 0 0 215px !important; max-width: 215px !important; min-width: 215px !important; width: 215px !important; }
+  .crm-app-layout:has(.cash-v2-page) .sidebar-title-row--desktop { padding-inline: 16px; }
+  .crm-app-layout:has(.cash-v2-page) .sidebar-brand__text { font-size: 17px; font-weight: 700; }
+  .crm-app-layout:has(.cash-v2-page) .crm-sidebar .ant-menu-item, .crm-app-layout:has(.cash-v2-page) .crm-sidebar .ant-menu-submenu-title { height: 40px; line-height: 40px; margin-block: 4px; font-size: 13px; }
+}
+.cash-v2-page .cash-v2-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+.cash-v2-heading h1 { margin: 0 0 3px; font-size: 28px; line-height: 1.16; letter-spacing: -.025em; font-weight: 720; color: var(--crm-ink); }
+.cash-v2-heading p { margin: 0; font-size: 12px; color: var(--crm-text-secondary); }
+.cash-v2-actions.ant-space { gap: 7px !important; margin-top: 3px; }
+.cash-v2-actions .ant-btn { height: 38px; min-height: 38px; padding-inline: 12px; font-size: 12px; font-weight: 550; border-radius: 9px; }
+.cash-v2-actions .ant-btn-primary { background: var(--crm-primary, #241e1c); color: #fff; font-weight: 650; }
+.cash-v2-page .cash-summary-section { gap: 8px; }
+.cash-v2-page .cash-overview-cards { gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cash-v2-page .ant-card { border-radius: 12px; border-color: var(--crm-border); box-shadow: none; }
+.cash-v2-page .cash-v2-balance-card > .ant-card-body { padding: 0; }
+.cash-v2-balance-button { display: block; width: 100%; background: var(--crm-paper); border: 0; border-radius: 12px; padding: 0; text-align: left; color: var(--crm-ink); font: inherit; cursor: pointer; min-width: 0; }
+.cash-v2-balance-button:hover { background: color-mix(in srgb, var(--crm-alabaster) 40%, var(--crm-paper)); }
+.cash-v2-balance-button:focus-visible { outline: 2px solid var(--crm-saddle); outline-offset: 3px; }
+.cash-v2-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--crm-border); min-height: 41px; padding: 8px 15px; font-size: 15px; font-weight: 700; }
+.cash-v2-card-heading > .anticon { font-size: 11px; color: var(--crm-text-secondary); }
+.cash-v2-card-values { display: grid; gap: 3px; padding: 10px 15px 12px; }
+.cash-v2-card-values .ant-statistic-title { color: var(--crm-text-secondary); font-size: 12px; margin-bottom: 3px; }
+.cash-v2-card-values .ant-statistic-content { font-size: clamp(22px, 2.2vw, 30px); color: var(--crm-ink); line-height: 1.18; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cash-v2-secondary { color: var(--crm-text-secondary); font-size: 12px; line-height: 1.45; }
+.cash-v2-card-values .cash-v2-secondary { margin-top: 6px; }
+.cash-v2-revenue { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cash-v2-page .cash-summary-section > div > .ant-btn { min-height: 31px; height: 31px; padding-inline: 12px; font-size: 12px; }
+.cash-v2-page .cash-v2-shift > .ant-card-body { padding: 8px 12px; }
+.cash-v2-shift-row, .cash-v2-shift-info { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+.cash-v2-shift-row { justify-content: space-between; }
+.cash-v2-shift-info .ant-tag { padding: 3px 9px; margin: 0; font-size: 12px; border-radius: 7px; }
+.cash-v2-shift-info .ant-tag.cash-v2-shift-open { color: var(--crm-success); background: color-mix(in srgb, var(--crm-success) 10%, var(--crm-paper)); border-color: transparent; font-weight: 650; }
+.cash-v2-shift-open::before { content: ''; display: inline-block; vertical-align: middle; width: 8px; height: 8px; background: var(--crm-success); border-radius: 99px; margin-right: 7px; }
+.cash-v2-shift-info .ant-typography { font-size: 12px; color: var(--crm-text-secondary); }
+.cash-v2-shift-info strong { color: var(--crm-ink); }
+.cash-v2-shift-row .ant-btn { height: 33px; min-height: 33px; font-size: 12px; }
+.cash-v2-turnover h3.ant-typography { font-size: 20px; line-height: 1.2; margin: 0; font-weight: 650; }
+.cash-v2-turnover .ant-segmented { width: fit-content; max-width: 100%; font-size: 12px; background: color-mix(in srgb, var(--crm-beige) 35%, var(--crm-paper)); padding: 3px; border-radius: 9px; }
+.cash-v2-turnover .ant-segmented .ant-segmented-item-label { min-height: 28px; padding-inline: 11px; line-height: 28px; }
+.cash-v2-turnover .ant-segmented[aria-label="Дата учёта поступлений"] .ant-segmented-item-label { line-height: 25px; min-height: 25px; }
+.cash-v2-turnover .cash-desk-filters { gap: 8px !important; }
+.cash-v2-turnover .cash-metrics--turnover { gap: 10px !important; }
+.cash-v2-page .cash-metric-card > .ant-card-body { padding: 11px 12px; }
+.cash-v2-page .cash-metric-card .ant-statistic-title { min-height: 36px; margin-bottom: 4px; font-size: 12px; line-height: 1.4; }
+.cash-v2-page .cash-metric-card .ant-statistic-content { font-size: clamp(16px, 9.2cqi, 23px); line-height: 1.24; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cash-v2-page .cash-metric-card--income .ant-statistic-content, .cash-v2-page .cash-v2-income { color: var(--crm-success); }
+.cash-v2-page .cash-metric-card--expense .ant-statistic-content, .cash-v2-page .cash-v2-expense { color: var(--crm-danger); }
+.cash-v2-page #cash-journal > .ant-card-head { min-height: 42px; padding: 8px 14px; }
+.cash-v2-page #cash-journal .ant-card-head-title { font-size: 17px; font-weight: 700; }
+.cash-v2-page #cash-journal .ant-card-extra { font-size: 12px; color: var(--crm-text-secondary); }
+.cash-v2-page #cash-journal > .ant-card-body { padding: 8px 12px 12px; }
+.cash-v2-page #cash-journal > .ant-card-body > .ant-space { gap: 8px !important; }
+.cash-v2-page .cash-journal-filters { gap: 8px; grid-template-columns: minmax(200px, 1.5fr) repeat(4, minmax(0, 1fr)); align-items: start; }
+.cash-v2-page .cash-journal-filters > :nth-child(2) { order: -1; }
+.cash-v2-page .cash-journal-filters > * { min-width: 0; }
+.cash-v2-page .cash-journal-filters .ant-select, .cash-v2-page .cash-journal-filters .ant-input-affix-wrapper { font-size: 12px; }
+.cash-v2-page .payment-journal-table .ant-table { font-size: 12px; }
+.cash-v2-page .payment-journal-table .ant-table-thead > tr > th { font-size: 11px; padding: 7px 8px; line-height: 1.3; }
+.cash-v2-page .payment-journal-table .ant-table-tbody > tr > td { padding: 6px 8px; height: 36px; }
+.cash-v2-page .payment-journal-table .ant-tag { border-radius: 8px; font-size: 11px; max-width: 100%; white-space: normal; }
+.cash-v2-page .payment-journal-table .finance-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cash-v2-detail .ant-drawer-header { border-color: var(--crm-border); padding: 18px 22px 12px; }
+.cash-v2-detail .ant-drawer-title { font-size: 24px; font-weight: 720; color: var(--crm-ink); }
+.cash-v2-detail .ant-drawer-body { padding: 10px 22px 22px; background: var(--crm-paper); }
+.cash-v2-detail .ant-drawer-footer { padding: 13px 22px 18px; border-color: var(--crm-border); }
+.cash-v2-detail .ant-drawer-footer .ant-btn { height: 42px; border-radius: 9px; font-weight: 650; background: var(--crm-primary, #241e1c); color: #fff; }
+.cash-v2-detail-content { display: grid; gap: 12px; color: var(--crm-ink); min-width: 0; }
+.cash-v2-detail-content > p { margin: 0; }
+.cash-v2-detail-hero, .cash-v2-detail-revenue { display: grid; gap: 5px; background: color-mix(in srgb, var(--crm-alabaster) 60%, var(--crm-paper)); padding: 15px 16px; border-radius: 12px; }
+.cash-v2-detail-hero .ant-statistic-title, .cash-v2-detail-revenue > span { font-size: 13px; color: var(--crm-text-secondary); }
+.cash-v2-detail-hero .ant-statistic-content { color: var(--crm-ink); font-size: clamp(26px, 5vw, 37px); font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cash-v2-detail-content h3 { margin: 6px 0 0; font-size: 20px; line-height: 1.2; font-weight: 680; }
+.cash-v2-channel-list { display: grid; gap: 8px; }
+.cash-v2-channel { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; border: 1px solid var(--crm-border); border-radius: 10px; padding: 10px 14px; }
+.cash-v2-channel > span { display: flex; align-items: center; gap: 11px; min-width: 0; font-size: 14px; }
+.cash-v2-channel .anticon { font-size: 21px; color: var(--crm-text-accent); flex-shrink: 0; }
+.cash-v2-channel strong { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.cash-v2-terminal { margin-top: 7px; }
+.cash-v2-terminal small { color: var(--crm-text-secondary); text-align: right; font-size: 12px; }
+.cash-v2-detail-note { display: flex; align-items: baseline; gap: 7px; font-size: 12px; color: var(--crm-text-secondary); margin: 4px 0 6px; }
+.cash-v2-detail-revenue strong { font-size: 23px; font-weight: 680; font-variant-numeric: tabular-nums; }
+@media (max-width: 1279px) {
+  .cash-v2-page .cash-journal-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cash-v2-page .cash-journal-filters > :nth-child(2) { grid-column: 1 / -1; }
+  .cash-v2-page .cash-metric-card .ant-statistic-content { font-size: clamp(17px, 8.5cqi, 22px); }
+}
+@media (max-width: 767px) {
+  .crm-app-layout:has(.cash-v2-page) .crm-main { padding: 12px 16px 20px; }
+  .crm-app-layout:has(.cash-v2-page) .cash-desk-header { padding: 8px 16px; }
+  .cash-v2-heading h1 { font-size: 24px; }
+  .cash-v2-actions .ant-btn { height: 34px; min-height: 34px; padding-inline: 9px; }
+  .cash-v2-actions { width: 100%; }
+  .cash-v2-page .cash-overview-cards { gap: 8px; grid-template-columns: minmax(0, 1fr); }
+  .cash-v2-card-values .ant-statistic-content { font-size: 28px; }
+  .cash-v2-turnover h3.ant-typography { font-size: 18px; }
+  .cash-v2-turnover .ant-segmented-group { flex-wrap: wrap; justify-content: flex-start; }
+  .cash-v2-page .cash-journal-filters { grid-template-columns: minmax(0, 1fr); }
+  .cash-v2-detail .ant-drawer-header { padding: 14px 16px 10px; }
+  .cash-v2-detail .ant-drawer-title { font-size: 21px; }
+  .cash-v2-detail .ant-drawer-body { padding: 8px 16px 18px; }
+  .cash-v2-detail .ant-drawer-footer { padding: 12px 16px 14px; }
+  .cash-v2-channel { flex-wrap: wrap; gap: 5px 10px; min-height: 48px; }
+  .cash-v2-channel > span { font-size: 13px; }
+  .cash-v2-channel strong { font-size: 14px; }
+}
+
+/* Refine compact density after checking the actual desktop and phone renders. */
+.crm-main > .cash-v2-page.ant-space, .cash-v2-page.ant-space { gap: 8px !important; }
+@media (min-width: 1024px) {
+  .crm-app-layout:has(.cash-v2-page) .crm-sidebar:not(.ant-layout-sider-collapsed) .ant-layout-sider-trigger { width: 215px !important; }
+}
+.cash-v2-card-heading { min-height: 36px; padding-block: 6px; }
+.cash-v2-card-values { padding-block: 8px 9px; gap: 2px; }
+.cash-v2-card-values .cash-v2-secondary { margin-top: 3px; }
+.cash-v2-card-values .ant-statistic-content { font-size: clamp(22px, 2.1vw, 29px); }
+.cash-v2-page .cash-metric-card > .ant-card-body { padding: 9px 11px; }
+.cash-v2-page .cash-metric-card .ant-statistic-title { min-height: 29px; }
+.cash-v2-page #cash-journal > .ant-card-head { min-height: 36px; padding-block: 5px; }
+.cash-v2-page .payment-journal-table .ant-table-thead > tr > th { padding-block: 5px; }
+.cash-v2-page .payment-journal-table .ant-table-tbody > tr > td { padding-block: 4px; height: 34px; }
+.cash-v2-page .payment-journal-table .ant-tag-success { background: color-mix(in srgb, var(--crm-success) 12%, var(--crm-paper)); color: var(--crm-success); border-color: transparent; }
+.cash-v2-page .payment-journal-table .ant-tag-error { background: color-mix(in srgb, var(--crm-danger) 12%, var(--crm-paper)); color: var(--crm-danger); border-color: transparent; }
+.cash-v2-page .payment-journal-table .ant-tag-blue, .cash-v2-page .payment-journal-table .ant-tag-green { background: color-mix(in srgb, var(--crm-alabaster) 60%, var(--crm-paper)); color: var(--crm-ink); border-color: var(--crm-border); }
+.cash-v2-detail .ant-drawer-header-title { flex-direction: row-reverse; gap: 8px; }
+.cash-v2-detail .ant-drawer-close { margin-inline: 0; border: 1px solid var(--crm-border); border-radius: 8px; width: 34px; height: 34px; }
+@media (min-width: 1280px) {
+  .cash-v2-page .payment-journal-table col:nth-child(1) { width: 9% !important; }
+  .cash-v2-page .payment-journal-table col:nth-child(2) { width: 11% !important; }
+  .cash-v2-page .payment-journal-table col:nth-child(3) { width: 12% !important; }
+  .cash-v2-page .payment-journal-table col:nth-child(4) { width: 19% !important; }
+  .cash-v2-page .payment-journal-table col:nth-child(5) { width: 12% !important; }
+  .cash-v2-page .payment-journal-table col:nth-child(6) { width: 15% !important; }
+  .cash-v2-page .payment-journal-table col:nth-child(7) { width: 14% !important; }
+  .cash-v2-page .payment-journal-table col:nth-child(8) { width: 8% !important; }
+}
+@media (min-width: 375px) and (max-width: 767px) {
+  .cash-v2-page .cash-metrics--turnover { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px !important; }
+  .cash-v2-page .cash-metric-card:last-child { grid-column: 1 / -1; }
+  .cash-v2-page .cash-metric-card .ant-statistic-content { font-size: clamp(14px, 8.5cqi, 20px); }
+}
+
+@media (min-width: 1280px) {
+  .cash-v2-page .payment-journal-table .ant-table-tbody > tr > td { line-height: 1.25; padding: 5px 8px; height: 34px; }
+  .cash-v2-page .payment-journal-table .ant-table-thead > tr > th { white-space: nowrap; overflow-wrap: normal; font-size: 10px; height: 30px; }
+  .cash-v2-page .payment-journal-table .ant-table-thead > tr > th:nth-child(4) { white-space: normal; }
+}
+
+@media (min-width: 768px) { .cash-v2-page .cash-v2-edit-label { display:none; } .cash-v2-page .payment-journal-table .ant-btn:has(.cash-v2-edit-label) { width:32px; min-width:32px; padding-inline:0; } }
+
+.crm-app-layout--mobile-cash { flex-direction:column; }
+.crm-app-layout--mobile-cash > .crm-workspace { width:100%; min-width:0; }
+.cash-v2-mobile-topbar { min-height:57px; background:var(--crm-paper); border-bottom:1px solid var(--crm-border); }
+.cash-v2-mobile-topbar .mobile-menu-button.ant-btn { width:36px; min-width:36px; height:36px; padding:0; color:var(--crm-ink); background:var(--crm-paper); border:1px solid var(--crm-border); border-radius:10px; }
+.cash-v2-mobile-topbar .mobile-menu-button > span:not(.ant-btn-icon) { display:none; }
+.crm-app-layout--mobile-cash .cash-desk-header { min-height:0; padding:7px 16px; }

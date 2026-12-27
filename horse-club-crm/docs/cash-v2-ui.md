@@ -1,0 +1,8 @@
+# Cash desk V2 UI contract
+
+- Match Schedule V2 visual language: 215px expanded desktop sidebar, warm neutral surfaces, 28px page heading, 12px card radius, compact spacing, tabular amounts, semantic income/expense color. Preserve real account header information and permissions.
+- Keep club cashbox and boarding cashbox separate. The entire balance card is an accessible button that opens a right-hand detail drawer (full-screen on narrow phones). A compact chevron signals the action.
+- The drawer displays the selected cashbox's existing current balance and monthly revenue, separately. Its channel amounts come directly from the selected `main` or `boarding` field of `monthlyActivity.balances`. Never allocate the aggregate balance proportionally, substitute another cashbox amount, or use period turnover as a balance.
+- Cash, owner's card, and bank account are actual balance channels; terminal receipts are already included in the bank account, so display an explanation, not an additional amount. Show legacy unspecified amounts only for the selected cashbox when relevant. Missing balances remain unavailable.
+- The overall club balance drawer stays available. Shift, expense, withdrawal, archive reconciliation, reconciliation entry, payment editing, journal filters and totals retain their existing queries, authorization, error handling and accounting safeguards. No changes to backend or database.
+- Regression scope: cash desk, boarding cash corrections, dashboard linked cash balance, cash module access, and dedicated channel isolation plus responsive screenshot checks. Mock tests do not depend on third-party font CDN.
