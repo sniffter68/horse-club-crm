@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { queueStaffChatBooking, staffTrainingTime, telegramStaffChatId } from '../settings/staff-chat-notifications';
+import { queueStaffChatBooking, staffTrainingTime, staffChatsEnabled } from '../settings/staff-chat-notifications';
 import { queueClubNotification, queueClubTrainer, readNotificationSettings } from '../settings/club-notifications';
 
 interface VkPerson {
@@ -29,13 +29,13 @@ const horseName = (horse?: { name: string } | null) => horse?.name?.trim() || 'Ð
 
 export async function queueTrainingConfirmation(tx: Prisma.TransactionClient, key: string, training: TrainingNotification): Promise<void> {
   const hasPrivateRecipient = training.trainer?.id || training.participants.some(row => row.client?.vkUserId || row.client?.telegramUserId);
-  if (!hasPrivateRecipient && !telegramStaffChatId()) return;
+  if (!hasPrivateRecipient && !staffChatsEnabled()) return;
   const zone = process.env.CLUB_TIME_ZONE || 'Europe/Moscow';
   const format = (date: Date) => new Intl.DateTimeFormat('ru-RU', {
     dateStyle: 'short', timeStyle: 'short', timeZone: zone,
   }).format(date);
   const when = `${format(training.startTime)} â€” ${format(training.endTime)} (${zone})`;
-  if (telegramStaffChatId()) {
+  if (staffChatsEnabled()) {
     // Shared staff group: no phone numbers, private notes, payment or membership details.
     const short = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, 120);
     const participants = training.participants.length ? training.participants.map(row =>

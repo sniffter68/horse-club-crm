@@ -19,7 +19,7 @@ import { isSerializationFailure } from '../common/serialization-failure';
 import { BookingRulesService } from '../bookings/booking-rules.service';
 import { randomUUID } from 'node:crypto';
 import { isUUID } from 'class-validator';
-import { queueStaffTrainingCancellation, queueStaffTrainingChange, staffLessonTraining, telegramStaffChatId } from '../settings/staff-chat-notifications';
+import { queueStaffTrainingCancellation, queueStaffTrainingChange, staffLessonTraining, staffChatsEnabled } from '../settings/staff-chat-notifications';
 import { queueTrainingConfirmation } from '../vk-bot/vk-training-notifications';
 import { defaultModuleAccess } from '../settings/module-access.service';
 import { RoleAccessService } from '../auth/role-access.service';
@@ -368,7 +368,7 @@ export class LessonsService {
         ...(options?.horseId ? { horseId: options.horseId } : {}),
         ...(+lesson.startTime !== +start ? { clientConfirmed: false, clientCancellationRequested: false } : {}) } });
       const updated = await tx.lesson.update({ where: { id: lessonId }, data: { startTime: start, endTime: end, ...(trainerId ? { trainerId } : {}), ...(arenaId ? { arenaId } : {}) }, ...lessonDetails });
-      if (telegramStaffChatId()) await queueStaffTrainingChange(tx, `lesson:${lessonId}:change:${eventId}`, staffLessonTraining(lesson), staffLessonTraining(updated));
+      if (staffChatsEnabled()) await queueStaffTrainingChange(tx, `lesson:${lessonId}:change:${eventId}`, staffLessonTraining(lesson), staffLessonTraining(updated));
       if (trainerId && trainerId !== lesson.trainerId || arenaId && arenaId !== lesson.arenaId || lesson.startTime.getTime() !== start.getTime() || lesson.endTime.getTime() !== end.getTime()) {
         await this.notifyLessonChange(tx, updated, 'reschedule', eventId, lesson.startTime, lesson.trainerId);
         if (actor) await tx.cashAuditLog.create({ data: { requestId: eventId, action: 'LESSON_RESCHEDULED', actorId: actor.id, actorName: actor.email,
@@ -1129,7 +1129,7 @@ export class LessonsService {
         ...lessonDetails,
       });
       if (newStatus === LessonStatus.CANCELLED) {
-        if (telegramStaffChatId()) await queueStaffTrainingCancellation(tx, `lesson:${lessonId}:cancelled`, staffLessonTraining(updated), deletedFromSchedule);
+        if (staffChatsEnabled()) await queueStaffTrainingCancellation(tx, `lesson:${lessonId}:cancelled`, staffLessonTraining(updated), deletedFromSchedule);
         await this.notifyLessonChange(tx, updated, 'cancel', lessonId);
       }
       if (newStatus === LessonStatus.COMPLETED) await this.notifyLessonChange(tx, updated, 'complete', lessonId);

@@ -11,6 +11,7 @@ import { reminderKeyboard } from './vk-booking-response';
 import { vetReminderPending, vetReminderPrefix } from '../boarding/vet-dates';
 import { clubNotificationPending, clubReminderBooking, isClubNotification } from '../settings/club-notifications';
 import { notificationRule } from '../settings/notification-rules';
+import { isStaffChatNotification, vkStaffChatNotificationPending } from '../settings/staff-chat-notifications';
 
 const MAX_ATTEMPTS = 5;
 const FATAL_VK_ERROR_CODES = new Set([900, 901, 902]);
@@ -100,22 +101,27 @@ export class VkNotifications implements OnModuleInit, OnModuleDestroy {
       }, orderBy: { createdAt: 'asc' }, take: 20 });
       for (const row of rows) {
         const club = isClubNotification(row.key);
+        const staff = isStaffChatNotification(row.key);
         const isLegacyReminder = reminderKind(row.key) !== undefined;
         const bookingId = clubReminderBooking(row.key) ?? (isLegacyReminder ? row.key.split(':')[1] : undefined);
         let claimed = false;
         try {
+          if (staff && !vkStaffChatNotificationPending(row.key, row.peerId)) {
+            await this.prisma.vkNotification.updateMany({ where: { id: row.id, sentAt: null }, data: { attemptCount: MAX_ATTEMPTS } });
+            continue;
+          }
           if (club && !await clubNotificationPending(this.prisma, row.key, 'VK', row.peerId)) {
             await this.prisma.vkNotification.deleteMany({ where: { id: row.id, sentAt: null } });
             if (bookingId) this.logger.warn({ event: 'vk_reminder_discarded', notificationId: row.id, key: row.key });
             continue;
           }
           if (await this.discardStaleReminder(row)) continue;
-          if (club || isLegacyReminder) {
+          if (club || staff || isLegacyReminder) {
             // Persist the attempt before contacting VK. Atomic claim prevents duplicate
             // attempts across workers and restarts, including blocked private messages.
             const result = await this.prisma.vkNotification.updateMany({
-              where: { id: row.id, sentAt: null, attemptCount: club ? row.attemptCount : 0 },
-              data: { attemptCount: { increment: 1 }, ...(club ? { nextAttemptAt: new Date(Date.now() + 60_000) } : {}) },
+              where: { id: row.id, sentAt: null, attemptCount: club || staff ? row.attemptCount : 0 },
+              data: { attemptCount: { increment: 1 }, ...(club || staff ? { nextAttemptAt: new Date(Date.now() + 60_000) } : {}) },
             });
             if (result.count === 0) continue;
             claimed = true;
