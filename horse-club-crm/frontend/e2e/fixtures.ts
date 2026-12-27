@@ -6,6 +6,11 @@ export type { Page, Locator } from '@playwright/test'
 export const test = base.extend<{ modulePolicy: void }>({
   modulePolicy: [async ({ page }, use) => {
     page.on('pageerror', error => console.error(`[browser] ${error.stack ?? error.message}`))
+    // Mock browser suites must not depend on third-party font CDN availability.
+    // On slow DNS/TLS, the stylesheet blocks window.load even after local assets finish.
+    await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }))
+    await page.route('https://fonts.gstatic.com/**', route => route.abort('blockedbyclient'))
+
     await page.route('**/api/leads/events', route => route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' }))
     await page.route('**/api/workspace/trainer-board?*', route => route.fulfill({ json: {
       date: new URL(route.request().url()).searchParams.get('date'), timeZone: 'Europe/Moscow',

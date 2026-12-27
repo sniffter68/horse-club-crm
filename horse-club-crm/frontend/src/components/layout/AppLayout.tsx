@@ -16,6 +16,8 @@ export function AppLayout({ children, darkMode, onToggleTheme }: {
   const location = useLocation()
   const screens = Grid.useBreakpoint()
   const mobileDashboard = screens.md === false && /^\/(?:dashboard\/?)?$/.test(location.pathname)
+  const schedulePage = /^\/schedule\/?$/.test(location.pathname)
+  const mobileSchedule = screens.md === false && schedulePage
   if (isLoading) return null
   if (role === 'TRAINER') return location.pathname === '/trainer' ? <><DemoBanner />{children}</> : <Navigate to="/trainer" replace />
   const header = <div className={`cash-desk-header${mobileDashboard ? ' cash-desk-header--mobile-dashboard' : ''}`}>
@@ -23,11 +25,11 @@ export function AppLayout({ children, darkMode, onToggleTheme }: {
     {!mobileDashboard && <LeadNotifications />}
     <CashDeskButton />
   </div>
-  return <Layout className={`crm-app-layout${mobileDashboard ? ' crm-app-layout--mobile-dashboard' : ''}`} hasSider={!mobileDashboard}>
-    <Sidebar darkMode={darkMode} onToggleTheme={onToggleTheme} mobileDashboard={mobileDashboard} />
+  return <Layout className={`crm-app-layout${mobileDashboard ? ' crm-app-layout--mobile-dashboard' : ''}${schedulePage ? ' crm-app-layout--schedule' : ''}${mobileSchedule ? ' crm-app-layout--mobile-schedule' : ''}`} hasSider={!mobileDashboard && !mobileSchedule}>
+    <Sidebar darkMode={darkMode} onToggleTheme={onToggleTheme} mobileDashboard={mobileDashboard} schedulePage={schedulePage} mobileSchedule={mobileSchedule} mobileExtra={mobileSchedule ? header : undefined} />
     <Layout className="crm-workspace">
       <DemoBanner />
-      {!mobileDashboard && header}
+      {!mobileDashboard && !mobileSchedule && header}
       <main className="crm-main">{mobileDashboard && header}{children}</main>
     </Layout>
   </Layout>

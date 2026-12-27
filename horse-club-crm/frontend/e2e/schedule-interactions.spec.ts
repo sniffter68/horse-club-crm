@@ -30,6 +30,7 @@ async function board(page: Page, label = 'По тренерам') {
   const grouping = page.getByRole('combobox', { name: 'Группировка расписания' })
   await grouping.focus(); await grouping.press('ArrowDown'); await page.getByTitle(label, { exact: true }).click()
   await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0)
+  if ((page.viewportSize()?.width ?? 1280) < 768 && label === 'По тренерам') await page.getByRole('button', { name: 'Все интервалы', exact: true }).click()
   await expect(page.locator('.resource-lane').first()).toBeVisible()
 }
 

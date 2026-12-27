@@ -12,9 +12,10 @@ import { trainerServiceWarning } from '../staff/specialization'
 import type { Lesson } from './types'
 import { isLessonTrainerLocked } from './trainerLock'
 import { catalog } from '../catalogs/loadCatalog'
+import { trainerInitials } from './scheduleOverview'
 
-export function LessonTrainerField({ lesson, disabled = false, compact = false, onSaved, onBusyChange }: {
-  lesson: Lesson; disabled?: boolean; compact?: boolean; onSaved: (lesson: Lesson) => void; onBusyChange?: (busy: boolean) => void
+export function LessonTrainerField({ lesson, disabled = false, compact = false, card = false, onSaved, onBusyChange }: {
+  lesson: Lesson; disabled?: boolean; compact?: boolean; card?: boolean; onSaved: (lesson: Lesson) => void; onBusyChange?: (busy: boolean) => void
 }) {
   const financial = useFinancialPeriods()
   const modules = usePermissions()
@@ -51,13 +52,13 @@ export function LessonTrainerField({ lesson, disabled = false, compact = false, 
     } catch (cause) { setError(toHttpError(cause).message) }
     finally { pending.current = false; setBusy(false); onBusyChange?.(false) }
   }
-  return <div style={{ width: '100%' }}>
-    <label htmlFor={id}>Тренер</label>
-    {editable ? <Select id={id} aria-label="Тренер" showSearch optionFilterProp="label" style={{ width: '100%' }}
+  return <div className={card ? "lesson-trainer-field" : undefined} style={{ width: '100%' }}>
+    {card ? <div className="lesson-trainer-identity"><span className="schedule-initials">{trainerInitials(trainer.fullName || trainer.name)}</span><div><strong>{trainer.fullName || trainer.name}</strong><label htmlFor={id}>Тренер</label></div></div> : <label htmlFor={id}>Тренер</label>}
+    {editable ? <Select id={id} aria-label="Тренер" showSearch optionFilterProp="label" style={{ width: card ? 96 : '100%' }} labelRender={card ? () => 'Заменить' : undefined}
       value={trainer.id} title={financial.reason(lesson.startTime)} disabled={disabled || busy || financial.isClosed(lesson.startTime)} loading={busy} onChange={value => void change(value)}
       options={[trainer, ...trainers.filter(row => row.id !== trainer.id && row.isActive !== false)]
         .map(trainer => ({ value: trainer.id, label: trainer.fullName || trainer.name }))} />
-      : <Typography.Paragraph>{trainer.fullName || trainer.name}</Typography.Paragraph>}
+      : !card ? <Typography.Paragraph>{trainer.fullName || trainer.name}</Typography.Paragraph> : null}
     <Typography.Paragraph type="secondary" role="status">{locked ? 'Тренер зафиксирован после оплаты' : compact ? `Начисление получит: ${trainer.fullName || trainer.name}.` : `Начисление получит: ${trainer.fullName || trainer.name}. Замена сохраняется сразу.`}</Typography.Paragraph>
     {warning && <Alert type="warning" showIcon message={warning} />}
     {error && <Alert type="error" showIcon role="alert" message={error}

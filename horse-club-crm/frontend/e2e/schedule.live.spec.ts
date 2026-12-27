@@ -69,7 +69,7 @@ test('schedule: real booking, workload, filters, attendance and cancellation', a
     await detail.getByRole('button', { name: 'Отменить занятие', exact: true }).click()
     await page.getByRole('button', { name: 'Да', exact: true }).click()
     await expect(detail.locator('.ant-tag')).toHaveText('Отменено')
-    await detail.getByRole('button', { name: 'Close', exact: true }).click()
+    await detail.getByRole('button', { name: 'Закрыть шторку', exact: true }).click()
     const filtered = page.waitForResponse(response => response.url().includes('/api/lessons?') && new URL(response.url()).searchParams.get('horseId') === ids.horses)
     await page.getByRole('combobox', { name: 'Фильтр по лошади' }).fill(name)
     await page.getByTitle(name, { exact: true }).last().click()

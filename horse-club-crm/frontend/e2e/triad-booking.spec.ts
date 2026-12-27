@@ -33,6 +33,7 @@ for (const width of [1280, 375]) test(`parallel trainer cards remain separate an
   if (width < 768) await page.getByRole('button', { name: 'Фильтры', exact: true }).click()
   const grouping = page.getByRole('combobox', { name: 'Группировка расписания' })
   await grouping.focus(); await grouping.press('ArrowDown'); await page.getByTitle('По тренерам', { exact: true }).click()
+  if (width < 768) await page.getByRole('button', { name: 'Все интервалы', exact: true }).click()
   const cards = page.locator('.resource-booking')
   await expect(cards).toHaveCount(2)
   const first = await cards.nth(0).boundingBox(), next = await cards.nth(1).boundingBox()
@@ -40,7 +41,7 @@ for (const width of [1280, 375]) test(`parallel trainer cards remain separate an
   await grouping.press('Escape')
   await page.screenshot({ path: `test-results/parallel-trainer-${width}.png` })
   for (const name of ['Анна Орлова', 'Борис']) {
-    await page.getByRole('button', { name: new RegExp(name) }).click()
+    await cards.filter({ hasText: name }).click()
     const detail = page.getByRole('dialog', { name: 'Карточка бронирования', exact: true })
     await expect(detail).toContainText(name)
     await detail.locator('.ant-modal-close').click()

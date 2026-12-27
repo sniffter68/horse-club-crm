@@ -11,6 +11,7 @@ export async function openTriadBooking(page: Page) {
   await grouping.focus()
   await grouping.press('ArrowDown')
   await page.getByTitle('По тренерам', { exact: true }).click()
+  if ((page.viewportSize()?.width ?? 1280) < 768) await page.getByRole('button', { name: 'Все интервалы', exact: true }).click()
   await page.getByRole('button', { name: /^Забронировать:/ }).first().click()
   await page.getByRole('button', { name: 'Расширенные параметры', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Бронирование тройного ресурса', exact: true })).toBeVisible()

@@ -257,3 +257,8 @@ Compact UI (27.11.2026): page gutter 16px, section gap 12px, card padding 16px, 
 - Это первый интеграционный пакет, а не утверждение о полном визуальном совпадении всех макетов. Для точного переноса отдельных экранов нужно сравнить реальные страницы с прототипом при 1440/1024/390 px в двух темах, включая пустые и длинные данные, состояния доступа и формы.
 
 Проверки: `frontend/src/components/ClubIcon.test.tsx`, `frontend/e2e/dashboard.spec.ts`, существующая матрица CRM checks. Выкладка только после проверки и согласования; merge в main автоматически запускает production deploy.
+
+## Schedule V2 (local visual iteration)
+- Use the existing CRM typeface and shared semantic palette; warm neutral cards, not per-trainer accent colors. Payment and lifecycle retain their semantic badges.
+- Reference desktop geometry: 215px expanded sidebar, 59px top bar, 20px content inset, 28px title, 12px panels, 60px/hour timeline, 294px day overview and 522px lesson detail. Week uses the full available width. Narrow screens use scrolling when necessary, not overlapping labels.
+- Three visible modes: day, day by trainers, week. The daily trainer agenda adapts to mobile, with an explicit detailed timeline. Participant details and fiscal status use a right-hand drawer (full-screen on mobile), always-visible status actions, and existing settlement controls.

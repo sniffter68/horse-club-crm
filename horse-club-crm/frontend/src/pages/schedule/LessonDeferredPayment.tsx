@@ -82,7 +82,7 @@ export function LessonDeferredPayment({ lesson, onSaved, onBusyChange, disabled 
     } catch (cause) { setError(toHttpError(cause).message) }
     finally { pending.current = false; setBusy(false) }
   }
-  return <Space direction="vertical" style={{ width: '100%' }}>
+  return <Space className="lesson-deferred-payment" data-open={open} direction="vertical" style={{ width: '100%' }}>
     <Button type="primary" disabled={disabled || busy} onClick={() => setOpen(value => !value)} aria-expanded={open}>Оплата</Button>
     {open && <>
     {error && <Alert role="alert" type="error" showIcon message={error} />}

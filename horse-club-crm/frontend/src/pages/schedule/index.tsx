@@ -1,5 +1,7 @@
 import { MobileFilterPanel } from '../../components/MobileFilterPanel'
-import { ClubHeading } from '../../components/ClubHeading'
+import { ClubIcon } from '../../components/ClubIcon'
+import { ScheduleDayPanel, ScheduleWeekStrip } from './ScheduleChrome'
+import { entriesForDay, paymentCaption, paymentTone, scheduleWeek, trainerInitials, trainerWindows, windowStart, type ScheduleMode } from './scheduleOverview'
 import { isAdministrativeRole } from '../../administrativeRole'
 import { useFinancialPeriods } from '../../financialPeriods'
 import { clubHoursForDate, clubWeekDays } from './clubHours'
@@ -15,14 +17,15 @@ import { useScheduleConflicts } from './useScheduleConflicts'
 import { usePermissions } from '../../modulePermissions'
 import { LessonCancellation } from './LessonCancellation'
 import { LessonSettlement } from './LessonSettlement'
-import { bookingBalance, rubles } from './lessonPaymentSummary'
+import { bookingBalance, lessonBalance, lessonPaymentSummary, rubles } from './lessonPaymentSummary'
 import './lesson-actions.css'
+import './schedule-v2.css'
 import { ScheduleEventContent } from './ScheduleEventContent'
 import { eventSummary } from './scheduleEventPresentation'
 import { parallelLayout } from './parallelLayout'
 import { BookingDateTimeInput } from '../../components/BookingDateTimePicker'
 import { EntryOverlay } from '../../components/EntryOverlay'
-import { LessonGroupBadge, LessonGroupSummary, LessonPaymentBadge } from './LessonPayments'
+import { LessonGroupBadge, LessonGroupSummary } from './LessonPayments'
 import { LessonTrainerField } from './LessonTrainerField'
 import { isLessonTrainerLocked } from './trainerLock'
 import { LessonDeferredPayment } from './LessonDeferredPayment'
@@ -37,12 +40,12 @@ import interactionPlugin from '@fullcalendar/interaction'
 import luxonPlugin from '@fullcalendar/luxon3'
 import ruLocale from '@fullcalendar/core/locales/ru'
 import { Alert, App, Button, Card, Descriptions, Form, Grid, Input, InputNumber, Modal, Select, Space, Spin, Tag, Typography } from 'antd'
-import { PlusOutlined, ReloadOutlined, CheckOutlined, CalendarOutlined, CloseOutlined } from '@ant-design/icons'
+import { PlusOutlined, ReloadOutlined, CheckOutlined, CalendarOutlined, CloseOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons'
 import { useOnError } from '@refinedev/core'
 import { API_URL, httpClient, toHttpError } from '../../httpClient'
 import { useCatalogPermissions } from '../catalogs/permissions'
 import type { Arena, Client, Horse, Service, Trainer } from '../catalogs/types'
-import { CLUB_TIME_ZONE, formatLessonInterval, formatTime, toInstant, toLocalInput } from './time'
+import { CLUB_TIME_ZONE, formatTime, toInstant, toLocalInput } from './time'
 import { statuses, type BookingValues, type ClubSchedule, type Lesson, type Status } from './types'
 import { HorseWorkloadBadge, HorseWorkloadList } from './workload'
 import { useHorseWorkloads } from './useHorseWorkloads'
@@ -103,6 +106,8 @@ export function SchedulePage() {
   const [triadLoading, setTriadLoading] = useState(false)
   const [triadError, setTriadError] = useState<string>()
   const [grouping, setGrouping] = useState<ResourceGrouping>('calendar')
+  const [calendarMode, setCalendarMode] = useState<'day' | 'week'>(() => window.matchMedia('(min-width: 768px)').matches ? 'week' : 'day')
+  const [mobileWindowsOpen, setMobileWindowsOpen] = useState(false)
   const [triadSeed, setTriadSeed] = useState<Partial<TriadValues>>()
   const [editingTriad, setEditingTriad] = useState<TriadBooking>()
   const [triadDetail, setTriadDetail] = useState<TriadBooking>()
@@ -116,9 +121,21 @@ export function SchedulePage() {
   const [workloadDate, setWorkloadDate] = useState(() => toLocalInput(new Date()).slice(0, 10))
   const [workloadRevision, setWorkloadRevision] = useState(0)
   const dayRange = dayBounds(workloadDate)
+  const week = scheduleWeek(workloadDate)
+  const weekFrom = week[0].toUTC().toISO()!
+  const weekTo = week[6].plus({ days: 1 }).toUTC().toISO()!
+  const overview = useScheduleConflicts(weekFrom, weekTo, undefined, revision + workloadRevision)
   const triadAvailability = useTriadAvailability(dayRange.from, dayRange.to, revision + workloadRevision, report)
   const entries = useMemo(() => scheduleEntries(lessons, triadBookings), [lessons, triadBookings])
   const parallelCount = useMemo(() => Math.max(1, ...parallelLayout(entries).map(row => row.lanes)), [entries])
+  const dayEntries = entriesForDay(entries, workloadDate)
+  const visibleTrainers = trainers.filter(t => !trainerId || t.id === trainerId)
+  const [windowClock, setWindowClock] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = globalThis.setInterval(() => setWindowClock(Date.now()), 30_000)
+    return () => globalThis.clearInterval(timer)
+  }, [])
+  const windows = schedule && !overview.loading && !overview.error ? trainerWindows(schedule, workloadDate, visibleTrainers, overview.entries, windowClock) : []
   const [workloadOpen, setWorkloadOpen] = useState(false)
   const [detail, setDetail] = useState<Lesson>()
   const [completing, setCompleting] = useState<Lesson>()
@@ -302,55 +319,86 @@ export function SchedulePage() {
   const arenaOptions = arenas.map(row => ({ value: row.id, label: row.name, disabled: row.isUnavailable }))
   const failure = error ? <Alert type="error" showIcon message={error} /> : null
   const selectedHours = schedule ? clubHoursForDate(schedule, workloadDate) : undefined
-  return <Space className="schedule-page" direction="vertical" size="middle" style={{ width: '100%' }}>
+  const mode: ScheduleMode = grouping === 'trainers' ? 'trainers' : calendarMode
+  const dayMode = grouping !== 'calendar' || calendarMode === 'day'
+  const showDayPanel = grouping === 'trainers' || grouping === 'calendar' && calendarMode === 'day'
+  const weekTitle = week[0].month === week[6].month
+    ? `${week[0].day}–${week[6].setLocale('ru').toFormat('d MMMM yyyy')}`
+    : `${week[0].setLocale('ru').toFormat('d MMMM')} – ${week[6].setLocale('ru').toFormat('d MMMM yyyy')}`
+  const dayTitle = DateTime.fromISO(workloadDate, { zone: CLUB_TIME_ZONE }).setLocale('ru').toFormat('EEEE, d MMMM')
+  const goDate = (date: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
+    setWorkloadDate(date); calendarRef.current?.getApi().gotoDate(date)
+  }
+  const chooseMode = (next: ScheduleMode) => {
+    setGrouping(next === 'trainers' ? 'trainers' : 'calendar')
+    if (next !== 'trainers') setCalendarMode(next)
+    calendarRef.current?.getApi().changeView(next === 'week' ? 'timeGridWeek' : 'timeGridDay', workloadDate)
+  }
+  const shift = (direction: number) => goDate(DateTime.fromISO(workloadDate, { zone: CLUB_TIME_ZONE }).plus({ days: direction * (dayMode ? 1 : 7) }).toISODate()!)
+  return <Space className="schedule-page schedule-v2-page" direction="vertical" size={10} style={{ width: '100%' }}>
     {completing && <LessonSettlement lesson={completing} onClose={() => { setDetail(completing); setCompleting(undefined) }}
       onSaved={updated => { setCompleting(undefined); setDetail(updated); setRevision(v => v + 1) }} />}
     {cancelling && <LessonCancellation lesson={cancelling} onClose={() => { setDetail(cancelling); setCancelling(undefined) }}
       onSaved={() => { setCancelling(undefined); setRevision(v => v + 1) }} />}
     <header className="schedule-page-heading">
       <div>
-        <Typography.Title level={2}><ClubHeading icon="calendar">Расписание занятий</ClubHeading></Typography.Title>
-        <Typography.Text type="secondary">Часовой пояс клуба: {CLUB_TIME_ZONE}</Typography.Text>
+        <h1 className="schedule-v2-title">Расписание<span className="schedule-title-desktop"> занятий</span></h1>
+        <Typography.Text type="secondary">{compactLayout ? dayTitle.charAt(0).toUpperCase() + dayTitle.slice(1) + ' · МСК' : 'Планирование тренировок · Москва, UTC+3'}</Typography.Text>
       </div>
-      {canManage && <Button type="primary" icon={<PlusOutlined aria-hidden="true" />} disabled={!ready} onClick={() => openBooking()}>Записать на тренировку</Button>}
+      {canManage && <Button className="schedule-v2-create" type="primary" aria-label="Записать на тренировку" icon={<PlusOutlined aria-hidden="true" />} disabled={!ready} onClick={() => openBooking()}><span>Записать на тренировку</span></Button>}
     </header>
     {failure}
     <HorseIssues revision={revision} />
-    <MobileFilterPanel activeCount={[trainerId, horseId, arenaId, grouping !== 'calendar'].filter(Boolean).length}><div className="schedule-toolbar schedule-filters">
+    <section className="schedule-v2-toolbar" aria-label="Управление расписанием">
+      <div className="schedule-v2-toolbar-top">
+        <div className="schedule-date-nav">
+          <Button className="fc-prev-button" icon={<LeftOutlined />} aria-label={dayMode ? 'Предыдущий день' : 'Предыдущая неделя'} onClick={() => shift(-1)} />
+          <Button className="fc-next-button" icon={<RightOutlined />} aria-label={dayMode ? 'Следующий день' : 'Следующая неделя'} onClick={() => shift(1)} />
+          <Button className="fc-today-button" onClick={() => goDate(toLocalInput(new Date()).slice(0, 10))}>Сегодня</Button>
+          <label className="schedule-date-title"><strong className="fc-toolbar-title">{dayMode ? dayTitle.charAt(0).toUpperCase() + dayTitle.slice(1) : weekTitle}</strong>
+            <Input aria-label="Дата нагрузки" type="date" value={workloadDate} onClick={event => { try { event.currentTarget.showPicker?.() } catch { /* Native picker may be unavailable. */ } }} onChange={event => goDate(event.target.value)} />
+          </label>
+        </div>
+        <div className="schedule-mode-switch" role="group" aria-label="Вид расписания">
+          {([{ value: 'day', label: 'День' }, { value: 'trainers', label: 'День по тренерам' }, { value: 'week', label: 'Неделя' }] as const).map(item =>
+            <button type="button" className={mode === item.value && (grouping === 'trainers' || grouping === 'calendar') ? 'is-selected' : ''} aria-pressed={mode === item.value && (grouping === 'trainers' || grouping === 'calendar')} key={item.value} onClick={() => chooseMode(item.value)}>{item.label}</button>)}
+        </div>
+      </div>
+      <div className="schedule-filter-row">
+      <MobileFilterPanel activeCount={[trainerId, horseId, arenaId, grouping === 'horses' || grouping === 'arenas'].filter(Boolean).length}><div className="schedule-toolbar schedule-filters">
       <Select aria-label="Фильтр по тренеру" placeholder="Все тренеры" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={trainerOptions} value={trainerId} onChange={setTrainerId} />
       <Select aria-label="Фильтр по лошади" placeholder="Все лошади" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={horseOptions.map(option => ({ ...option, disabled: false }))} value={horseId} onChange={setHorseId} />
       <Select aria-label="Фильтр по манежу" placeholder="Все манежи" allowClear showSearch optionFilterProp="label" style={{ width: '100%' }} options={arenaOptions.map(option => ({ ...option, disabled: false }))} value={arenaId} onChange={setArenaId} />
-      <Button icon={<ReloadOutlined />} onClick={() => { setError(undefined); setRevision(value => value + 1) }}>Обновить</Button>
-      <label className="horse-workload-date">Дата нагрузки<Input aria-label="Дата нагрузки" type="date" value={workloadDate} onChange={event => {
-        const date = event.target.value
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
-        setWorkloadDate(date); calendarRef.current?.getApi().gotoDate(date)
-      }} /></label>
-      <Button onClick={() => setWorkloadOpen(true)}>Нагрузка лошадей</Button>
       <Select aria-label="Группировка расписания" value={grouping} style={{ width: '100%' }} onChange={setGrouping}
         options={[{ value: 'calendar', label: 'Календарь' }, { value: 'trainers', label: 'По тренерам' }, { value: 'horses', label: 'По лошадям' }, { value: 'arenas', label: 'По локациям' }]} />
+      <Button className="schedule-v2-reload" aria-label="Обновить" title="Обновить" icon={<ReloadOutlined />} onClick={() => { setError(undefined); setRevision(value => value + 1) }} />
+      <Button className="schedule-v2-workload" icon={<ClubIcon name="activity" />} onClick={() => setWorkloadOpen(true)}>Нагрузка лошадей</Button>
     </div></MobileFilterPanel>
+    {showDayPanel && <Button className="schedule-mobile-windows" icon={<PlusOutlined />} aria-expanded={mobileWindowsOpen} onClick={() => setMobileWindowsOpen(value => !value)}>Ближайшие окна{windows.length ? ` (${windows.length})` : ''}</Button>}
+    </div></section>
+    {dayMode && <ScheduleWeekStrip date={workloadDate} entries={overview.entries} loading={overview.loading || Boolean(overview.error)} onDate={goDate} />}
     {(triadError || triadAvailability.error) && <Alert type="error" showIcon message="Не удалось загрузить бронирования или доступность ресурсов" description={triadError || triadAvailability.error}
       action={<Button icon={<ReloadOutlined />} onClick={() => setRevision(r => r + 1)}>Повторить загрузку</Button>} />}
-    {grouping !== 'calendar' && <Space wrap><Button onClick={() => { const next = DateTime.fromISO(workloadDate).minus({ days: 1 }).toISODate()!; setWorkloadDate(next); calendarRef.current?.getApi().gotoDate(next) }}>Предыдущий день</Button>
-      <Button onClick={() => { const next = DateTime.fromISO(workloadDate).plus({ days: 1 }).toISODate()!; setWorkloadDate(next); calendarRef.current?.getApi().gotoDate(next) }}>Следующий день</Button></Space>}
     {dayWorkloads.error && <Alert type="error" showIcon message="Не удалось загрузить нагрузку лошадей" description={dayWorkloads.error}
       action={<Button icon={<ReloadOutlined />} onClick={() => setWorkloadRevision(value => value + 1)}>Повторить</Button>} />}
-    <Space wrap className="schedule-status-legend">{Object.entries(statuses).map(([status, item]) => <Tag className={`crm-tag crm-tag--${item.badge}`} bordered={false} key={status}>{item.label}</Tag>)}</Space>
     {selectedHours && !selectedHours.isWorkingDay && <ClubClosedNotice canConfigure={isAdministrativeRole(role) || role === 'MANAGER'} />}
-    <Card className="schedule-calendar"><Spin spinning={loading || triadLoading || (!ready && !error)}>
+    <div className={`schedule-v2-board-layout${showDayPanel ? ' has-day-panel' : ''}`}>
+    <Card className="schedule-calendar schedule-v2-calendar"><Spin spinning={loading || triadLoading || (!ready && !error)}>
+      {grouping === 'calendar' && calendarMode === 'week' && <div className="schedule-week-overview"><div><strong>Обзор недели</strong><small>{overview.loading || overview.error ? 'Загрузка расписания' : `${overview.entries.length} занятий`}</small></div><div className="schedule-payment-legend"><span className="schedule-tone-paid">● Оплачено</span><span className="schedule-tone-partial">● Предоплата</span><span className="schedule-tone-unpaid">● Не оплачено</span></div></div>}
       {grouping !== 'calendar' && schedule && <ResourceSchedule grouping={grouping} date={workloadDate} schedule={schedule} entries={entries}
-        trainers={trainers.filter(t => !trainerId || t.id === trainerId)} horses={horses.filter(h => !horseId || h.id === horseId)} arenas={arenas.filter(a => !arenaId || a.id === arenaId)}
+        windows={windows} compact={compactLayout} allTrainers={trainers} trainerFilter={trainerId} onTrainerFilter={setTrainerId} trainers={visibleTrainers} horses={horses.filter(h => !horseId || h.id === horseId)} arenas={arenas.filter(a => !arenaId || a.id === arenaId)}
         workloads={triadAvailability.data?.horseWorkloads ?? []} occupancy={triadAvailability.data?.arenaOccupancy} moving={moving} onMove={moveEntry} renderQuick={(values, close) => <QuickSlotBooking initial={{ trainerId, arenaId, ...values }} horses={horses} trainers={trainers} arenas={arenas} report={report}
           onAdvanced={seed => { close(); openTriad(seed) }} onSaved={() => { close(); setRevision(r => r + 1) }} />} canManage={canManage && ready} onBook={openBooking} onOpen={openEntry} />}
-      <div hidden={grouping !== 'calendar'} className="schedule-calendar-grid" style={{ '--schedule-week-width': `${56 + 7 * Math.max(136, parallelCount * 106)}px` } as React.CSSProperties}>
+      <div hidden={grouping !== 'calendar'} className="schedule-calendar-grid" style={{ '--schedule-week-width': `${56 + 7 * Math.max(105, parallelCount * 72)}px` } as React.CSSProperties}>
       {schedule && <FullCalendar ref={calendarRef} plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin, luxonPlugin]} locale={ruLocale}
-        timeZone={CLUB_TIME_ZONE} initialView={compactLayout ? 'timeGridDay' : 'timeGridWeek'}
-        headerToolbar={compactLayout ? { left: 'prev,next', center: 'title', right: 'today' } : { left: 'prev,next today', center: 'title', right: 'timeGridWeek,timeGridDay' }}
+        timeZone={CLUB_TIME_ZONE} initialView={calendarMode === 'day' ? 'timeGridDay' : 'timeGridWeek'}
+        headerToolbar={false} slotDuration="00:30:00" slotLabelInterval="01:00:00" dayHeaderFormat={{ weekday: 'short', day: 'numeric' }}
         buttonText={{ today: 'Сегодня', week: 'Неделя', day: 'День' }} firstDay={1} allDaySlot={false} nowIndicator height="auto"
         slotMinTime={schedule.openTime} slotMaxTime={schedule.closeTime} businessHours={clubWeekDays(schedule).filter(day => day.isWorkingDay).map(day => ({ daysOfWeek: [day.dayOfWeek % 7], startTime: day.openTime, endTime: day.closeTime }))}
         selectable={canManage && ready} selectMirror selectOverlap={true} slotEventOverlap={false} eventMinHeight={0} eventDisplay="block"
         datesSet={({ start, end, view }) => {
+          setCalendarMode(view.type === 'timeGridWeek' ? 'week' : 'day')
           setRange(previous => previous?.from === start.toISOString() && previous.to === end.toISOString() ? previous : { from: start.toISOString(), to: end.toISOString() })
           setWorkloadDate(toLocalInput(view.calendar.getDate()).slice(0, 10))
         }}
@@ -367,11 +415,13 @@ export function SchedulePage() {
           backgroundColor: 'transparent', borderColor: 'transparent', textColor: 'var(--crm-ink)' }))}
         eventContent={({ event }) => {
           const entry = entries.find(item => (item.source === 'booking' ? `triad:${item.id}` : item.id) === event.id)
-          return entry ? <ScheduleEventContent entry={entry} trainerColor={trainers.find(trainer => trainer.id === entry.trainerId)?.scheduleColor} /> : null
+          return entry ? <ScheduleEventContent entry={entry} week={calendarMode === 'week'} /> : null
         }}
         eventClick={({ event }) => { if (event.id.startsWith('triad:')) { setTriadDetail(triadBookings.find(b => `triad:${b.id}` === event.id)); return } setError(undefined); const lesson = lessons.find(lesson => lesson.id === event.id); setDetail(lesson); if (lesson) setWorkloadDate(toLocalInput(new Date(lesson.startTime)).slice(0, 10)) }} />}
       </div>
     </Spin></Card>
+    {showDayPanel && <div className={`schedule-day-panel-holder${mobileWindowsOpen ? ' is-mobile-open' : ''}`}><ScheduleDayPanel trainers={visibleTrainers} windows={windows} dayEntries={dayEntries} loading={overview.loading} error={overview.error} canBook={canManage && ready} onBook={window => openBooking({ trainerId: window.trainerId, startTime: windowStart(window) })} /></div>}
+    </div>
     {lessonSeed && canManage && <LessonDrawer {...lessonSeed} onClose={() => setLessonSeed(undefined)} onSaved={start => {
       setLessonSeed(undefined); setWorkloadDate(start.slice(0, 10)); calendarRef.current?.getApi().gotoDate(start.slice(0, 10)); setRevision(r => r + 1)
     }} />}
@@ -409,65 +459,95 @@ export function SchedulePage() {
           loading={saving} disabled={!ready || workloadBlocked || horseBusy || conflicts.loading} style={{ marginTop: 16 }}>Сохранить перенос</Button>
       </Form>
     </EntryOverlay>
-    <Modal className="schedule-detail-modal" title="Карточка занятия" open={Boolean(detail)} keyboard={!saving} maskClosable={!saving} closable={!saving} onCancel={() => { if (!saving && !trainerBusy) setDetail(undefined) }}
-      footer={detail && canManage ? <div className="lesson-primary-actions">
+    <EntryOverlay variant="drawer" className="schedule-detail-modal schedule-v2-detail" width={compactLayout ? '100%' : 522} title="Карточка занятия" open={Boolean(detail)} keyboard={!saving && !trainerBusy} maskClosable={!saving && !trainerBusy} closable={!saving && !trainerBusy} onCancel={() => { if (!saving && !trainerBusy) setDetail(undefined) }} destroyOnHidden
+      footer={detail && canManage ? <div className="lesson-status-footer"><small>Статус занятия</small><div className="lesson-primary-actions">
       {detail.status === 'SCHEDULED' && <>
         <Button aria-label="Провести занятие" className="lesson-complete" icon={<CheckOutlined />} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy}
-          onClick={() => { setCompleting(detail); setDetail(undefined) }}>Провести занятие</Button>
-        <Button aria-label="Перенести" className="lesson-move" icon={<CalendarOutlined />} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready} onClick={() => openReschedule(detail)}>Перенести</Button>
+          onClick={() => { setCompleting(detail); setDetail(undefined) }}>Проведено</Button>
+        <Button aria-label="Перенести" className="lesson-move" icon={<CalendarOutlined />} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready} onClick={() => openReschedule(detail)}>Перенос</Button>
       </>}
       {detail.status !== 'CANCELLED' && <Button danger aria-label="Отменить" icon={<CloseOutlined />} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy}
-        onClick={() => { setCancelling(detail); setDetail(undefined) }}>Отменить</Button>}
-    </div> : null}>
+        onClick={() => { setCancelling(detail); setDetail(undefined) }}>Отмена</Button>}
+    </div></div> : null}>
       {failure}
-      {detail && <div className="lesson-detail-content">
+      {detail && <div className="lesson-detail-content schedule-v2-lesson-content">
+        <p className="lesson-detail-breadcrumb">Расписание / {DateTime.fromISO(detail.startTime, { zone: CLUB_TIME_ZONE }).setLocale('ru').toFormat('EEEE, d MMMM yyyy')}</p>
         <div className="schedule-detail-summary">
           <Tag className={`crm-tag crm-tag--${statuses[detail.status].badge}`} bordered={false}>{statuses[detail.status].label}</Tag>
-          <strong>{formatLessonInterval(detail.startTime, detail.endTime)} · {(+new Date(detail.endTime) - +new Date(detail.startTime)) / 60000} мин</strong>
-          <Typography.Text type="secondary">{detail.service.title || detail.service.name}</Typography.Text>
+          <strong>{DateTime.fromISO(detail.startTime, { zone: CLUB_TIME_ZONE }).toFormat('HH:mm')}–{DateTime.fromISO(detail.endTime, { zone: CLUB_TIME_ZONE }).toFormat('HH:mm')}</strong>
+          <Typography.Text type="secondary">{detail.service.title || detail.service.name} · {(+new Date(detail.endTime) - +new Date(detail.startTime)) / 60000} мин</Typography.Text>
+          <ClubIcon name="calendar" className="lesson-summary-icon" />
         </div>
-        <LessonGroupBadge lesson={detail} /><LessonGroupSummary lesson={detail} /><LessonPaymentBadge lesson={detail} />
-        {detail.trainerNote && <Typography.Text>{detail.trainerNote}</Typography.Text>}
-        <LessonTrainerField compact lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
-        <Descriptions title="Участники и место" column={1} items={[
-          { key: 'arena', label: 'Манеж', children: detail.arena?.name || 'Без манежа' },
-          { key: 'clients', label: 'Участники', children: detail.bookings.length ? <Space direction="vertical" size={4}>{detail.bookings.map(booking => <Space key={booking.id} wrap>
-            <span>{personName(booking.client)}</span>
-            {(isAdministrativeRole(role) || role === 'MANAGER') && booking.client.phone && <a href={`tel:${booking.client.phone}`}>{booking.client.phone}</a>}
-            {booking.status === 'no_show' && <Tag>Неявка</Tag>}
-            {booking.attended && <Tag color="success">Присутствовал</Tag>}
-            <Tag>{booking.horse?.name || 'Без лошади'}</Tag>
-            <HorseWorkloadBadge date={toLocalInput(new Date(detail.startTime)).slice(0, 10)} workload={dayWorkloads.byDate[toLocalInput(new Date(detail.startTime)).slice(0, 10)]?.find(row => row.horseId === booking.horse?.id)} />
-            {detail.status === 'SCHEDULED' && new Date(detail.startTime) > new Date() && <ReplaceHorseAction
-              bookingId={booking.id} trainerId={detail.trainer?.id} horseId={booking.horse?.id} startTime={detail.startTime} endTime={detail.endTime} horses={horses}
-              disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready} report={report} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }}
-              onSaved={() => { setDetail(undefined); setRevision(value => value + 1) }} />}
-            {booking.membership && <Tag color="green">{booking.membership.type === 'deposit'
-              ? `Депозит · ${rubles(booking.membership.remainingUnits)}`
-              : `Абонемент: ${booking.membership.remainedLessons} / ${booking.membership.totalLessons}`}</Tag>}
-            {permissions.canRead('CASHBOX') && <div className="lesson-money">
-              {(() => {
+        <section className="lesson-info-section">
+          <h3>Участники <LessonGroupBadge lesson={detail} /></h3>
+          {detail.bookings.length ? detail.bookings.map(booking => <div className="lesson-participant" key={booking.id}>
+            <span className="schedule-initials">{trainerInitials(personName(booking.client))}</span>
+            <div><strong>{personName(booking.client)}</strong><small>Всадник</small>
+              {(isAdministrativeRole(role) || role === 'MANAGER') && booking.client.phone && <a className="lesson-participant-phone" href={`tel:${booking.client.phone}`}>{booking.client.phone}</a>}
+              {booking.status === 'no_show' && <Tag>Неявка</Tag>}
+              {booking.attended && <Tag color="success">Присутствовал</Tag>}
+              {booking.membership && <Tag color="green">{booking.membership.type === 'deposit'
+                ? permissions.canRead('CASHBOX') ? `Депозит · ${rubles(booking.membership.remainingUnits)}` : 'Депозит'
+                : `Абонемент: ${booking.membership.remainedLessons} / ${booking.membership.totalLessons}`}</Tag>}
+            </div>
+          </div>) : <div className="lesson-participant">Нет участников</div>}
+          {detail.trainerNote && <Typography.Text>{detail.trainerNote}</Typography.Text>}
+        </section>
+        <section className="lesson-info-section">
+          <h3>Тренер и ресурсы</h3>
+          <div className="lesson-resource-trainer"><LessonTrainerField card compact lesson={detail} disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onBusyChange={setTrainerBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} /></div>
+          <div className="lesson-resource-grid">
+            {detail.bookings.map(booking => {
+              const date = toLocalInput(new Date(detail.startTime)).slice(0, 10)
+              const workload = dayWorkloads.byDate[date]?.find(row => row.horseId === booking.horse?.id)
+              return <div key={booking.id} className="lesson-resource-card"><small>{detail.bookings.length > 1 ? `Лошадь · ${personName(booking.client)}` : 'Лошадь'}</small><strong>{booking.horse?.name || 'Без лошади'}</strong>
+                <HorseWorkloadBadge date={date} workload={workload} />
+                {workload && <div className="lesson-workload-track" aria-hidden="true"><span style={{ width: `${workload.maxDailyWorkloadMinutes > 0 ? Math.min(100, workload.currentWorkloadMinutes / workload.maxDailyWorkloadMinutes * 100) : 0}%` }} /></div>}
+                {detail.status === 'SCHEDULED' && new Date(detail.startTime) > new Date() && <ReplaceHorseAction
+                  bookingId={booking.id} trainerId={detail.trainer?.id} horseId={booking.horse?.id} startTime={detail.startTime} endTime={detail.endTime} horses={horses}
+                  disabled={financial.isClosed(detail.startTime) || saving || trainerBusy || !ready} report={report} onBusyChange={busy => { savingRef.current = busy; setSaving(busy) }}
+                  onSaved={() => { setDetail(undefined); setRevision(value => value + 1) }} />}
+              </div>
+            })}
+            <div className="lesson-resource-card"><small>Манеж</small><strong>{detail.arena?.name || 'Без манежа'}</strong></div>
+          </div>
+        </section>
+        {(permissions.canRead('CASHBOX') || canManage) && <section className="lesson-info-section">
+          <h3>Оплата <span className={`lesson-payment-caption schedule-tone-${paymentTone(lessonPaymentSummary(detail))}`} title={permissions.canRead('CASHBOX') ? lessonPaymentSummary(detail) : undefined}>{paymentCaption(lessonPaymentSummary(detail))}</span></h3>
+          <div className="lesson-payment-panel">
+            {permissions.canRead('CASHBOX') && <>
+              {detail.bookings.some(booking => !booking.membership && !booking.membershipId) && (() => {
+                const { cost, paid, remaining } = lessonBalance(detail)
+                return <div className="lesson-payment-metrics"><div><small>Стоимость</small><strong>{rubles(cost)}</strong></div><div><small>Внесено</small><strong>{rubles(paid)}</strong></div><div><small>К доплате</small><strong className={remaining > 0 ? 'schedule-tone-partial' : ''}>{rubles(remaining)}</strong></div></div>
+              })()}
+              <LessonGroupSummary lesson={detail} />
+              {detail.bookings.length > 1 && <details className="lesson-payment-breakdown"><summary>Оплата по участникам</summary>{detail.bookings.map(booking => {
                 const nominal = Number(detail.pricePerPerson ?? detail.service.price) * (detail.participantsCount ?? 1)
                 const { cost, paid, remaining } = bookingBalance(booking, nominal)
-                return <>Стоимость {rubles(cost)} · Скидка {rubles(Math.max(0, nominal - cost))}
-                  {!booking.membership && <> · Оплачено {rubles(paid)} · Остаток {rubles(remaining)}</>}</>
+                return <div key={booking.id} className="lesson-money"><strong>{personName(booking.client)}</strong> · Стоимость {rubles(cost)} · Скидка {rubles(Math.max(0, nominal - cost))}{!booking.membership && <> · Оплачено {rubles(paid)} · Остаток {rubles(remaining)}</>}</div>
+              })}</details>}
+              {detail.bookings.length === 1 && (() => {
+                const nominal = Number(detail.pricePerPerson ?? detail.service.price) * (detail.participantsCount ?? 1)
+                const { cost } = bookingBalance(detail.bookings[0], nominal)
+                return nominal > cost && <small className="schedule-secondary">Скидка {rubles(nominal - cost)}</small>
               })()}
-            </div>}
-          </Space>)}</Space> : 'Нет участников' },
-        ]} />
-
+            </>}
+            <div className="lesson-payment-action"><small>Разовое занятие / абонемент</small>{canManage && <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />}</div>
+          </div>
+        </section>}
         {canManage && <div className="lesson-detail-actions">
-          <LessonDeferredPayment disabled={trainerBusy} key={detail.id} lesson={detail} onBusyChange={setPaymentBusy} onSaved={updated => { setDetail(updated); setRevision(v => v + 1) }} />
           {detail.status === 'SCHEDULED' && <details key={`other-${detail.id}`} className="lesson-detail-secondary">
             <summary>Другие действия</summary>
             <Space wrap>
-              {detail.status === 'SCHEDULED' && <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>}
+              <Button disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onClick={() => void changeStatus('NO_SHOW')}>Неявка</Button>
+              <Button danger disabled={financial.isClosed(detail.startTime) || saving || trainerBusy} onClick={() => { setCancelling(detail); setDetail(undefined) }}>Убрать из расписания</Button>
             </Space>
           </details>}
+          {detail.status === 'SCHEDULED' && <small className="schedule-secondary">Неявка и удаление доступны в дополнительных действиях. Удаление выполняется безопасной отменой.</small>}
           {financial.isClosed(detail.startTime) && <Alert type="warning" message="Финансовый период закрыт" />}
         </div>}
       </div>}
-    </Modal>
+    </EntryOverlay>
     <Modal title={`Нагрузка лошадей · ${workloadDate.split('-').reverse().join('.')}`} open={workloadOpen} onCancel={() => setWorkloadOpen(false)} footer={null} width={600} destroyOnHidden>
       <HorseWorkloadList key={workloadDate} rows={triadAvailability.data?.horseWorkloads ?? dayWorkloads.byDate[workloadDate] ?? []} loading={dayWorkloads.loading || triadAvailability.loading}
         error={triadAvailability.error || dayWorkloads.error} onRefresh={() => setWorkloadRevision(value => value + 1)} />

@@ -455,3 +455,9 @@ TrainerScheduleView, trainer.css, syncTrainerTheme и существующие -
 Проверки: tma/e2e/vk.spec.ts, tma/test/deadline.test.cjs, tma/test/vk-deployment.test.cjs,
 backend/test/vk-archive-rebinding.test.cjs. Архивирование освобождает VK ID; восстановление
 из архива требует новой привязки, старый VK автоматически не возвращается.
+
+## Schedule V2 presentation
+- Trainer grouping and ordinary day stay distinct; grouping by horse/arena remains accessible through the existing grouping filter. Desktop initial calendar is week; mobile initial calendar is day. Date navigation uses the club time zone.
+- Next trainer windows are conservative hints: one completely unoccupied 60-minute interval per active trainer, rounded to the next 15 minutes within working hours. Data are queried independently of visible filters; no availability is claimed when the query fails or loads. Horse/arena and final booking are still verified by the existing guarded flow.
+- Neutral event cards expose full event metadata and payment amounts through the accessible summary and detail even when space requires condensed text. The 15-minute slots, drag/drop validation, read-only permissions, payment, settlement, cancellation, reschedule and horse replacement remain subject to the existing guards.
+- The lesson drawer uses existing business handlers. Its footer contains complete, reschedule and cancel actions; no-show and removal remain available in additional actions subject to original restrictions.

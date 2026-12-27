@@ -89,7 +89,7 @@ for (const width of [1280, 320, 768]) {
     await page.locator('.fc-event').first().click()
     const detail = page.getByRole('dialog', { name: 'Карточка занятия' })
     await expect(detail.locator('.horse-workload-badge').first()).toHaveText('60 / 120 мин')
-    await detail.getByRole('button', { name: 'Close', exact: true }).click()
+    await detail.getByRole('button', { name: 'Закрыть шторку', exact: true }).click()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 }

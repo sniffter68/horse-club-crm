@@ -1,6 +1,6 @@
 import { isAdministrativeRole } from '../../administrativeRole'
 import { usePermissions as useModules, moduleForResource } from '../../modulePermissions'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useLogout, useMenu, usePermissions, type TreeMenuItem } from '@refinedev/core'
 import type { Role } from '../../authStorage'
 import {
@@ -56,7 +56,7 @@ function toCategorizedMenuItems(resources: TreeMenuItem[], showTrainerCatalog: b
   return result
 }
 
-export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean }) {
+export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, schedulePage = false, mobileSchedule = false, mobileExtra }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; schedulePage?: boolean; mobileSchedule?: boolean; mobileExtra?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('horsecrm.sidebar-collapsed') === 'true' } catch { return false }
   })
@@ -118,9 +118,9 @@ export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false }: { 
         Меню
       </Button>
     return <>
-      {mobileDashboard ? <header className="mobile-dashboard-topbar">
+      {mobileDashboard || mobileSchedule ? <header className={`mobile-dashboard-topbar${mobileSchedule ? ' schedule-mobile-topbar' : ''}`}>
         <BrandMark />
-        <LeadNotifications />
+        {!mobileSchedule && <LeadNotifications />}
         {menuButton}
       </header> : menuButton}
       <Drawer
@@ -138,13 +138,18 @@ export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false }: { 
       >
         <Menu theme="dark" mode="inline" items={items} selectedKeys={[activeKey]} defaultOpenKeys={initialOpenKeys}
           onClick={() => setMobileOpen(false)} />
+        {mobileExtra && <div className="schedule-mobile-menu-extra">{mobileExtra}</div>}
       </Drawer>
+      {mobileSchedule && <nav className="schedule-mobile-bottom-nav" aria-label="Быстрая навигация">{dashboardItems.length > 0 && <Link to="/"><ClubIcon name="dashboard" /><span>Главная</span></Link>}
+        <Link aria-current="page" to="/schedule"><ClubIcon name="calendar" /><span>Занятия</span></Link>
+        {visibleMenuItems.some(item => item.name === 'clients') && <Link to="/clients"><ClubIcon name="clients" /><span>Клиенты</span></Link>}
+        <button type="button" onClick={() => setMobileOpen(true)}><MenuOutlined /><span>Ещё</span></button></nav>}
     </>
   }
 
   return (
     <Layout.Sider className="crm-sidebar" theme="dark" collapsible collapsed={collapsed} onCollapse={changeCollapsed}
-      width={264} collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
+      width={schedulePage ? 215 : 264} collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
       <div className="sidebar-title-row sidebar-title-row--desktop">
         <BrandMark collapsed={collapsed} />
         <Button type="text" shape="circle" icon={darkMode ? <BulbOutlined /> : <MoonOutlined />}

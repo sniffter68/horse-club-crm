@@ -31,6 +31,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('schedule: slot booking preserves input and displays backend 409', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-09T06:00:00Z'))
   await login(page)
   const ids: Record<string, string> = Object.fromEntries(['clients', 'horses', 'trainers', 'services'].map((resource, index) => [resource, `0000000${index + 1}-1111-4111-8111-111111111111`]))
   for (const resource of ['clients', 'horses', 'trainers', 'services']) {
