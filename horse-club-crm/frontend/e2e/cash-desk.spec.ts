@@ -870,3 +870,39 @@ test('cashbox details keep missing and unspecified channels distinct', async ({ 
   const boarding = page.getByRole('dialog', { name: 'Касса постоя', exact: true })
   await expect(boarding.locator('.cash-v2-channel').filter({ hasText: 'Не указан' })).toContainText('6,00')
 })
+
+for (const width of [1440, 390]) test(`header cashboxes navigate into their own cash detail at ${width}px`, async ({ page }) => {
+  await setup(page, 'MANAGER')
+  await page.setViewportSize({ width, height: 900 })
+  const summary = {
+    cashboxes: { mainBalance: '4000', boardingBalance: '2000' }, balanceTotal: '6000',
+    totalCash: '6000', totalCard: '0', totalRevenue: '3000', totalExpenses: '0', operations: [],
+    monthlyActivity: {
+      main: { net: '1500', operationsCount: 3 }, boarding: { net: '2000', operationsCount: 2 },
+      balances: [{ method: 'CASH', total: '6000', main: '4000', boarding: '2000' }],
+      revenue: { main: '1500', boarding: '2000' },
+    },
+  }
+  await page.route('**/api/cashbox/summary', route => route.fulfill({ json: summary }))
+  await page.route('**/api/finance/summary?*', route => route.fulfill({ json: summary }))
+  await page.route('**/api/payments?*', route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
+  await page.goto('/payments')
+  const boardingLink = page.locator('.cashbox-header-link').nth(1)
+  await boardingLink.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/cash-desk\?period=month&cashboxDetail=BOARDING$/)
+  const boarding = page.getByRole('dialog', { name: 'Касса постоя', exact: true })
+  await expect(boarding.locator('.cash-v2-detail-hero')).toContainText(/2\s000,00/)
+  await expect(boarding).not.toContainText(/4\s000,00/)
+  await boarding.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await expect(boarding).toBeHidden()
+  await expect(page).toHaveURL(/\/cash-desk\?period=month$/)
+  await page.locator('.cashbox-header-link').first().click()
+  await expect(page).toHaveURL(/\/cash-desk\?period=month&cashboxDetail=MAIN$/)
+  const main = page.getByRole('dialog', { name: 'Касса клуба', exact: true })
+  await expect(main.locator('.cash-v2-detail-hero')).toContainText(/4\s000,00/)
+  await expect(main).not.toContainText(/2\s000,00/)
+  await main.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await expect(main).toBeHidden()
+  await expect(page).toHaveURL(/\/cash-desk\?period=month$/)
+})

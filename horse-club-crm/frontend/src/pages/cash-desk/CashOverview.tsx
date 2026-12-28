@@ -2,6 +2,7 @@ import { ClubIcon } from '../../components/ClubIcon'
 import { Alert, Button, Card, Drawer, Grid, Space, Spin, Statistic } from 'antd'
 import { BankOutlined, CreditCardOutlined, InfoCircleOutlined, MobileOutlined, RightOutlined, WalletOutlined } from '@ant-design/icons'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ResponsiveTable } from '../../components/ResponsiveTable'
 import { channelLabel } from '../payments/methods'
 import { currency, type CashSummary } from './shared'
@@ -12,7 +13,15 @@ const amount = (value?: string | number | null) => value == null || (typeof valu
 
 export function CashOverview({ summary, loading }: { summary?: CashSummary; loading: boolean }) {
   const [open, setOpen] = useState(false)
-  const [selected, setSelected] = useState<Cashbox>()
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('cashboxDetail')
+  const selected: Cashbox | undefined = requested === 'MAIN' ? 'main' : requested === 'BOARDING' ? 'boarding' : undefined
+  const setSelected = (cashbox?: Cashbox) => {
+    const next = new URLSearchParams(params)
+    if (cashbox) next.set('cashboxDetail', cashbox === 'main' ? 'MAIN' : 'BOARDING')
+    else next.delete('cashboxDetail')
+    setParams(next, { replace: true })
+  }
   const screens = Grid.useBreakpoint()
   const activity = summary?.monthlyActivity
   const balances = activity?.balances?.filter(row => row.method !== 'UNSPECIFIED' || Number(row.total) || Number(row.main) || Number(row.boarding))

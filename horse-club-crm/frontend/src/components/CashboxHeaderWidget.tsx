@@ -59,7 +59,7 @@ export function CashboxHeaderWidget({ compact = false }: { compact?: boolean }) 
         : <span>Расчётный счёт <strong>{currency(data.balanceBankAccount)}</strong></span>)}
     </div>
   const hasFunds = data.balanceCash !== undefined || data.balanceCard !== undefined || data.balanceBankAccount !== undefined
-  const links = boxes.map(([type, label, activity]) => <Link key={type} className="cashbox-header-link crm-card-link" to={`/payments?cashboxType=${type}`}>
+  const links = boxes.map(([type, label, activity]) => <Link key={type} className="cashbox-header-link crm-card-link" to={`/cash-desk?period=month&cashboxDetail=${type}`}>
       <ClubIcon name="wallet" />
       <span>{label} (за месяц)</span>
       {activity ? <><strong>{currency(activity.net)}</strong><span>{activity.operationsCount.toLocaleString('ru-RU')} оп.</span></> : <><strong>—</strong>{compact && <span>Нет данных</span>}</>}
