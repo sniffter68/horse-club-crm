@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { workspaceSummary } from './workspaceSummary'
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
 const trainers=['Мария Иванова','Ольга Соколова','Анна Волкова'].map((name,i)=>({id:id(i+1),name,fullName:name,isActive:true,maxParallelLessons:2}))
 const horses=['Луна','Каштан','Ветер','Гранат'].map((name,i)=>({id:id(i+10),name,status:'active',isUnavailable:false,maxDailyWorkloadMinutes:180,requiredRestMinutes:15,maxRiderWeight:90}))
@@ -82,4 +83,58 @@ test('three schedule views and compact lesson detail at desktop and mobile',asyn
   await page.setViewportSize({width:320,height:780})
   await expect(detail.getByRole('button',{name:'Отменить'})).toBeVisible()
   await page.screenshot({path:'test-results/schedule-v2-detail-320.png',animations:'disabled'})
+})
+
+
+for (const width of [1024, 1440, 1920]) test(`desktop sidebar is stable across dashboard, cash, schedule and catalog at ${width}px`, async ({ page }, info) => {
+  await page.setViewportSize({ width, height: 900 })
+  await page.route('**/api/finance/summary?*', route => route.fulfill({ json: {
+    cashboxes: { mainBalance: '4000', boardingBalance: '2000' }, balanceTotal: '6000',
+    totalCash: '6000', totalCard: '0', totalRevenue: '3000', totalExpenses: '0', operations: [],
+  } }))
+  await page.route('**/api/payments/shifts/current', route => route.fulfill({ json: null }))
+  await page.route('**/api/workspace/admin-summary', route => route.fulfill({ json: workspaceSummary() }))
+  await page.route('https://api.open-meteo.com/**', route => route.fulfill({ json: {} }))
+  await page.goto('/clients')
+  const sidebar = page.locator('.crm-sidebar')
+  const check = async (targetWidth = 215) => {
+    await expect(sidebar).toHaveCSS('width', `${targetWidth}px`)
+    await expect(sidebar.locator('.ant-layout-sider-trigger')).toHaveCSS('width', `${targetWidth}px`)
+    expect(await sidebar.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(targetWidth)
+    if (targetWidth !== 215) return
+    const layout = await sidebar.evaluate(el => {
+      const byText = Array.from(el.querySelectorAll('.ant-menu-inline:not(.ant-menu-sub) > .ant-menu-submenu > .ant-menu-submenu-title > .ant-menu-title-content, .sidebar-brand__text'))
+      return byText.map(label => {
+        const range = document.createRange(); range.selectNodeContents(label)
+        const box = label.getBoundingClientRect()
+        const text = range.getBoundingClientRect()
+        return { label: label.textContent, fits: text.width <= box.width + 1, lines: range.getClientRects().length }
+      })
+    })
+    expect(layout.length).toBeGreaterThan(4)
+    for (const label of layout) expect(label, label.label ?? '').toMatchObject({ fits: true, lines: 1 })
+  }
+  await check()
+  await sidebar.locator('.sidebar-brand').click()
+  await expect(page.locator('.workspace-kpis .ant-statistic')).toHaveCount(4)
+  await check()
+  await page.locator('.cashbox-header-link').first().click()
+  await expect(page).toHaveURL(/\/cash-desk\?period=month&cashboxDetail=MAIN/)
+  await expect(page.getByRole('dialog', { name: 'Касса клуба', exact: true })).toBeVisible()
+  await check()
+  await page.getByRole('dialog', { name: 'Касса клуба', exact: true }).getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await sidebar.getByRole('menuitem', { name: 'Занятия', exact: true }).click()
+  await sidebar.getByRole('link', { name: 'Расписание', exact: true }).click()
+  await expect(page).toHaveURL(/\/schedule$/)
+  await expect(page.locator('.schedule-v2-page')).toBeVisible()
+  await check()
+  await page.screenshot({path: info.outputPath('sidebar-schedule.png'), animations: 'disabled'})
+  await sidebar.locator('.ant-layout-sider-trigger').click()
+  await check(80)
+  await page.locator('.cashbox-header-link').first().click()
+  await expect(page).toHaveURL(/\/cash-desk\?period=month&cashboxDetail=MAIN/)
+  await check(80)
+  await page.getByRole('dialog', { name: 'Касса клуба', exact: true }).getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await sidebar.locator('.ant-layout-sider-trigger').click()
+  await check()
 })

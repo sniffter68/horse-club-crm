@@ -482,3 +482,34 @@ html[data-theme="dark"] .admin-workspace-v21 .workspace-lesson-status :is(.ant-t
 :is(.crm-sidebar:not(.ant-layout-sider-collapsed), .mobile-navigation-drawer) .ant-menu-inline .ant-menu-title-content {
   min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.35;
 }
+
+/* One desktop navigation geometry for every route, including cash and schedule. */
+.crm-sidebar:not(.ant-layout-sider-collapsed) .sidebar-title-row--desktop {
+  padding-inline: 10px; gap: 6px;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .sidebar-brand { gap: 7px; }
+.crm-sidebar:not(.ant-layout-sider-collapsed) .sidebar-brand__mark {
+  width: 32px; height: 32px; flex-basis: 32px;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .sidebar-brand__mark svg { width: 26px; height: 26px; }
+.crm-sidebar:not(.ant-layout-sider-collapsed) .sidebar-brand__text {
+  font-size: 15px; font-weight: 650; white-space: nowrap;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .sidebar-title-row--desktop > .ant-btn {
+  width: 28px; min-width: 28px; height: 28px; padding: 0;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .ant-menu-inline :is(.ant-menu-item, .ant-menu-submenu-title) {
+  min-height: 40px; height: auto; line-height: 1.35; font-size: 13px;
+  padding-block: 8px; padding-inline-end: 10px;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .ant-menu-inline:not(.ant-menu-sub) > .ant-menu-item,
+.crm-sidebar:not(.ant-layout-sider-collapsed) .ant-menu-inline:not(.ant-menu-sub) > .ant-menu-submenu > .ant-menu-submenu-title {
+  padding-inline-start: 10px !important;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .ant-menu-inline .ant-menu-submenu-title { padding-inline-end: 25px; }
+.crm-sidebar:not(.ant-layout-sider-collapsed) .ant-menu-sub.ant-menu-inline :is(.ant-menu-item, .ant-menu-submenu-title) {
+  padding-inline-start: 24px !important;
+}
+.crm-sidebar:not(.ant-layout-sider-collapsed) .ant-menu-inline .ant-menu-title-content {
+  margin-inline-start: 8px; overflow-wrap: break-word;
+}

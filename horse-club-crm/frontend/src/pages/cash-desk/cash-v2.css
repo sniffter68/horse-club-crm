@@ -2,12 +2,6 @@
 .crm-main > .cash-v2-page.ant-space, .cash-v2-page.ant-space { gap: 10px !important; color: var(--crm-ink); }
 .crm-app-layout:has(.cash-v2-page) .crm-main { padding: 14px 20px 20px; }
 .crm-app-layout:has(.cash-v2-page) .cash-desk-header { min-height: 59px; padding: 8px 20px; background: var(--crm-paper); border-bottom: 1px solid var(--crm-border); }
-@media (min-width: 1024px) {
-  .crm-app-layout:has(.cash-v2-page) .crm-sidebar:not(.ant-layout-sider-collapsed) { flex: 0 0 215px !important; max-width: 215px !important; min-width: 215px !important; width: 215px !important; }
-  .crm-app-layout:has(.cash-v2-page) .sidebar-title-row--desktop { padding-inline: 16px; }
-  .crm-app-layout:has(.cash-v2-page) .sidebar-brand__text { font-size: 17px; font-weight: 700; }
-  .crm-app-layout:has(.cash-v2-page) .crm-sidebar .ant-menu-item, .crm-app-layout:has(.cash-v2-page) .crm-sidebar .ant-menu-submenu-title { height: 40px; line-height: 40px; margin-block: 4px; font-size: 13px; }
-}
 .cash-v2-page .cash-v2-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
 .cash-v2-heading h1 { margin: 0 0 3px; font-size: 28px; line-height: 1.16; letter-spacing: -.025em; font-weight: 720; color: var(--crm-ink); }
 .cash-v2-heading p { margin: 0; font-size: 12px; color: var(--crm-text-secondary); }
@@ -111,9 +105,6 @@
 
 /* Refine compact density after checking the actual desktop and phone renders. */
 .crm-main > .cash-v2-page.ant-space, .cash-v2-page.ant-space { gap: 8px !important; }
-@media (min-width: 1024px) {
-  .crm-app-layout:has(.cash-v2-page) .crm-sidebar:not(.ant-layout-sider-collapsed) .ant-layout-sider-trigger { width: 215px !important; }
-}
 .cash-v2-card-heading { min-height: 36px; padding-block: 6px; }
 .cash-v2-card-values { padding-block: 8px 9px; gap: 2px; }
 .cash-v2-card-values .cash-v2-secondary { margin-top: 3px; }

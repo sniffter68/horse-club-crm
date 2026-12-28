@@ -13,9 +13,6 @@
 .crm-main > .schedule-v2-page.ant-space { gap: 10px !important; }
 .crm-app-layout--schedule .crm-main { padding: 14px 20px 20px; }
 .crm-app-layout--schedule .cash-desk-header { min-height: 59px; padding: 10px 20px; border-bottom: 1px solid var(--crm-border); background: var(--crm-paper); }
-.crm-app-layout--schedule .sidebar-title-row--desktop { padding-inline: 16px; }
-.crm-app-layout--schedule .sidebar-brand__text { font-size: 17px; font-weight: 700; }
-.crm-app-layout--schedule .crm-sidebar .ant-menu-item, .crm-app-layout--schedule .crm-sidebar .ant-menu-submenu-title { height: 40px; line-height: 40px; margin-block: 4px; font-size: 13px; }
 .schedule-v2-page .schedule-page-heading { gap: 10px; align-items: flex-start; }
 .schedule-v2-title { font-size: 28px; font-weight: 720; line-height: 1.16; letter-spacing: -.025em; margin: 0 0 3px; color: var(--crm-ink); }
 .schedule-page-heading > div > .ant-typography { font-size: 12px; }

@@ -56,7 +56,7 @@ function toCategorizedMenuItems(resources: TreeMenuItem[], showTrainerCatalog: b
   return result
 }
 
-export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, schedulePage = false, mobileSchedule = false, mobileCash = false, mobileExtra }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; schedulePage?: boolean; mobileSchedule?: boolean; mobileCash?: boolean; mobileExtra?: ReactNode }) {
+export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, mobileSchedule = false, mobileCash = false, mobileExtra }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; mobileSchedule?: boolean; mobileCash?: boolean; mobileExtra?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('horsecrm.sidebar-collapsed') === 'true' } catch { return false }
   })
@@ -149,7 +149,7 @@ export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, sche
 
   return (
     <Layout.Sider className="crm-sidebar" theme="dark" collapsible collapsed={collapsed} onCollapse={changeCollapsed}
-      width={schedulePage ? 215 : 264} collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
+      width={215} collapsedWidth={80} style={{ height: '100dvh', position: 'sticky', top: 0, flexShrink: 0 }}>
       <div className="sidebar-title-row sidebar-title-row--desktop">
         <BrandMark collapsed={collapsed} />
         <Button type="text" shape="circle" icon={darkMode ? <BulbOutlined /> : <MoonOutlined />}
