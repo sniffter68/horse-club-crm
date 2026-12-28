@@ -23,6 +23,8 @@ import './schedule-v2.css'
 import { ScheduleEventContent } from './ScheduleEventContent'
 import { eventSummary } from './scheduleEventPresentation'
 import { parallelLayout } from './parallelLayout'
+import { calendarBlocks, lessonCount, type ScheduleDensity } from './calendarBlocks'
+import { ScheduleGroupContent } from './ScheduleGroupContent'
 import { BookingDateTimeInput } from '../../components/BookingDateTimePicker'
 import { EntryOverlay } from '../../components/EntryOverlay'
 import { LessonGroupBadge, LessonGroupSummary } from './LessonPayments'
@@ -108,6 +110,8 @@ export function SchedulePage() {
   const [grouping, setGrouping] = useState<ResourceGrouping>('calendar')
   const [calendarMode, setCalendarMode] = useState<'day' | 'week'>(() => window.matchMedia('(min-width: 768px)').matches ? 'week' : 'day')
   const [mobileWindowsOpen, setMobileWindowsOpen] = useState(false)
+  const [densities, setDensities] = useState<Record<ScheduleMode, ScheduleDensity>>({day:'detailed', trainers:'detailed', week:'compact'})
+  const [openGroup, setOpenGroup] = useState<string>()
   const [triadSeed, setTriadSeed] = useState<Partial<TriadValues>>()
   const [editingTriad, setEditingTriad] = useState<TriadBooking>()
   const [triadDetail, setTriadDetail] = useState<TriadBooking>()
@@ -128,6 +132,8 @@ export function SchedulePage() {
   const triadAvailability = useTriadAvailability(dayRange.from, dayRange.to, revision + workloadRevision, report)
   const entries = useMemo(() => scheduleEntries(lessons, triadBookings), [lessons, triadBookings])
   const parallelCount = useMemo(() => Math.max(1, ...parallelLayout(entries).map(row => row.lanes)), [entries])
+  const blocks = useMemo(() => calendarBlocks(entries, calendarMode === 'week'), [entries, calendarMode])
+  const blockById = useMemo(() => new Map(blocks.map(block => [block.id,block])), [blocks])
   const dayEntries = entriesForDay(entries, workloadDate)
   const visibleTrainers = trainers.filter(t => !trainerId || t.id === trainerId)
   const [windowClock, setWindowClock] = useState(() => Date.now())
@@ -322,21 +328,23 @@ export function SchedulePage() {
   const mode: ScheduleMode = grouping === 'trainers' ? 'trainers' : calendarMode
   const dayMode = grouping !== 'calendar' || calendarMode === 'day'
   const showDayPanel = grouping === 'trainers' || grouping === 'calendar' && calendarMode === 'day'
+  const density = densities[mode]
+  const panelVisible = showDayPanel && mobileWindowsOpen
   const weekTitle = week[0].month === week[6].month
     ? `${week[0].day}–${week[6].setLocale('ru').toFormat('d MMMM yyyy')}`
     : `${week[0].setLocale('ru').toFormat('d MMMM')} – ${week[6].setLocale('ru').toFormat('d MMMM yyyy')}`
   const dayTitle = DateTime.fromISO(workloadDate, { zone: CLUB_TIME_ZONE }).setLocale('ru').toFormat('EEEE, d MMMM')
   const goDate = (date: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
-    setWorkloadDate(date); calendarRef.current?.getApi().gotoDate(date)
+    setOpenGroup(undefined); setWorkloadDate(date); calendarRef.current?.getApi().gotoDate(date)
   }
   const chooseMode = (next: ScheduleMode) => {
-    setGrouping(next === 'trainers' ? 'trainers' : 'calendar')
+    setOpenGroup(undefined); setGrouping(next === 'trainers' ? 'trainers' : 'calendar')
     if (next !== 'trainers') setCalendarMode(next)
     calendarRef.current?.getApi().changeView(next === 'week' ? 'timeGridWeek' : 'timeGridDay', workloadDate)
   }
   const shift = (direction: number) => goDate(DateTime.fromISO(workloadDate, { zone: CLUB_TIME_ZONE }).plus({ days: direction * (dayMode ? 1 : 7) }).toISODate()!)
-  return <Space className="schedule-page schedule-v2-page" direction="vertical" size={10} style={{ width: '100%' }}>
+  return <Space className={`schedule-page schedule-v2-page schedule-density-${density}`} direction="vertical" size={10} style={{ width: '100%' }}>
     {completing && <LessonSettlement lesson={completing} onClose={() => { setDetail(completing); setCompleting(undefined) }}
       onSaved={updated => { setCompleting(undefined); setDetail(updated); setRevision(v => v + 1) }} />}
     {cancelling && <LessonCancellation lesson={cancelling} onClose={() => { setDetail(cancelling); setCancelling(undefined) }}
@@ -375,6 +383,9 @@ export function SchedulePage() {
       <Button className="schedule-v2-reload" aria-label="Обновить" title="Обновить" icon={<ReloadOutlined />} onClick={() => { setError(undefined); setRevision(value => value + 1) }} />
       <Button className="schedule-v2-workload" icon={<ClubIcon name="activity" />} onClick={() => setWorkloadOpen(true)}>Нагрузка лошадей</Button>
     </div></MobileFilterPanel>
+    {grouping !== 'horses' && grouping !== 'arenas' && <div className="schedule-density-switch" role="group" aria-label="Плотность расписания">
+      {([{value:'compact',label:'Компактно'},{value:'detailed',label:'Подробно'}] as const).map(item=><button type="button" key={item.value} aria-pressed={density === item.value} onClick={() => setDensities(previous => ({...previous,[mode]:item.value}))}>{item.label}</button>)}
+    </div>}
     {showDayPanel && <Button className="schedule-mobile-windows" icon={<PlusOutlined />} aria-expanded={mobileWindowsOpen} onClick={() => setMobileWindowsOpen(value => !value)}>Ближайшие окна{windows.length ? ` (${windows.length})` : ''}</Button>}
     </div></section>
     {dayMode && <ScheduleWeekStrip date={workloadDate} entries={overview.entries} loading={overview.loading || Boolean(overview.error)} onDate={goDate} />}
@@ -383,18 +394,24 @@ export function SchedulePage() {
     {dayWorkloads.error && <Alert type="error" showIcon message="Не удалось загрузить нагрузку лошадей" description={dayWorkloads.error}
       action={<Button icon={<ReloadOutlined />} onClick={() => setWorkloadRevision(value => value + 1)}>Повторить</Button>} />}
     {selectedHours && !selectedHours.isWorkingDay && <ClubClosedNotice canConfigure={isAdministrativeRole(role) || role === 'MANAGER'} />}
-    <div className={`schedule-v2-board-layout${showDayPanel ? ' has-day-panel' : ''}`}>
+    <div className={`schedule-v2-board-layout${panelVisible ? ' has-day-panel' : ''}`}>
     <Card className="schedule-calendar schedule-v2-calendar"><Spin spinning={loading || triadLoading || (!ready && !error)}>
-      {grouping === 'calendar' && calendarMode === 'week' && <div className="schedule-week-overview"><div><strong>Обзор недели</strong><small>{overview.loading || overview.error ? 'Загрузка расписания' : `${overview.entries.length} занятий`}</small></div><div className="schedule-payment-legend"><span className="schedule-tone-paid">● Оплачено</span><span className="schedule-tone-partial">● Предоплата</span><span className="schedule-tone-unpaid">● Не оплачено</span></div></div>}
+      {(grouping === 'calendar' || grouping === 'trainers') && <div className={`schedule-week-overview${showDayPanel?' schedule-day-overview':''}`}><div>
+        <strong>{mode === 'week' ? 'Обзор недели' : mode === 'trainers' ? 'Расписание по тренерам' : 'Рабочий день'} · {lessonCount(mode === 'week' ? entries.length : dayEntries.length)}</strong>
+        <small>{loading || triadLoading ? 'Загрузка расписания' : mode === 'week' ? 'Пересечения раскрываются одним нажатием' : mode === 'trainers' ? 'По одному столбцу на тренера' : 'Параллельные занятия — широкие карточки'}</small>
+      </div><div className="schedule-board-actions"><div className="schedule-payment-legend"><span className="schedule-tone-paid">● Оплачено</span><span className="schedule-tone-partial">● Предоплата</span><span className="schedule-tone-unpaid">● Не оплачено</span></div>
+        {showDayPanel && <Button className="schedule-desktop-windows" icon={<PlusOutlined />} aria-expanded={panelVisible} onClick={() => setMobileWindowsOpen(value => !value)}>Ближайшие окна{windows.length ? ` (${windows.length})` : ''}</Button>}
+      </div></div>}
       {grouping !== 'calendar' && schedule && <ResourceSchedule grouping={grouping} date={workloadDate} schedule={schedule} entries={entries}
-        windows={windows} compact={compactLayout} allTrainers={trainers} trainerFilter={trainerId} onTrainerFilter={setTrainerId} trainers={visibleTrainers} horses={horses.filter(h => !horseId || h.id === horseId)} arenas={arenas.filter(a => !arenaId || a.id === arenaId)}
+        windows={windows} density={density} compact={compactLayout} allTrainers={trainers} trainerFilter={trainerId} onTrainerFilter={setTrainerId} trainers={visibleTrainers} horses={horses.filter(h => !horseId || h.id === horseId)} arenas={arenas.filter(a => !arenaId || a.id === arenaId)}
         workloads={triadAvailability.data?.horseWorkloads ?? []} occupancy={triadAvailability.data?.arenaOccupancy} moving={moving} onMove={moveEntry} renderQuick={(values, close) => <QuickSlotBooking initial={{ trainerId, arenaId, ...values }} horses={horses} trainers={trainers} arenas={arenas} report={report}
           onAdvanced={seed => { close(); openTriad(seed) }} onSaved={() => { close(); setRevision(r => r + 1) }} />} canManage={canManage && ready} onBook={openBooking} onOpen={openEntry} />}
-      <div hidden={grouping !== 'calendar'} className="schedule-calendar-grid" style={{ '--schedule-week-width': `${56 + 7 * Math.max(105, parallelCount * 72)}px` } as React.CSSProperties}>
+      <div hidden={grouping !== 'calendar'} className="schedule-calendar-grid" style={{ '--schedule-week-width': `${56 + 7 * (compactLayout ? 110 : 92)}px`, '--schedule-day-width': `${56 + parallelCount * (compactLayout ? 132 : 220)}px` } as React.CSSProperties}>
       {schedule && <FullCalendar ref={calendarRef} plugins={[timeGridPlugin, dayGridPlugin, interactionPlugin, luxonPlugin]} locale={ruLocale}
         timeZone={CLUB_TIME_ZONE} initialView={calendarMode === 'day' ? 'timeGridDay' : 'timeGridWeek'}
-        headerToolbar={false} slotDuration="00:30:00" slotLabelInterval="01:00:00" dayHeaderFormat={{ weekday: 'short', day: 'numeric' }}
-        buttonText={{ today: 'Сегодня', week: 'Неделя', day: 'День' }} firstDay={1} allDaySlot={false} nowIndicator height="auto"
+        headerToolbar={false} slotDuration="00:30:00" slotLabelInterval="01:00:00" slotLabelFormat={{hour:"2-digit",minute:"2-digit",hour12:false}} dayHeaderFormat={{ weekday: 'short', day: 'numeric' }}
+        dayHeaderContent={arg => arg.view.type === 'timeGridWeek' ? <div className="schedule-week-header-cell"><strong>{arg.text}</strong>{!loading && !triadLoading && <small>{entriesForDay(entries,toLocalInput(arg.date).slice(0,10)).length} зан.</small>}</div> : <span>{arg.text}</span>}
+        buttonText={{ today: 'Сегодня', week: 'Неделя', day: 'День' }} firstDay={1} allDaySlot={false} nowIndicator height={density === 'detailed' && !compactLayout ? 520 : 'auto'}
         slotMinTime={schedule.openTime} slotMaxTime={schedule.closeTime} businessHours={clubWeekDays(schedule).filter(day => day.isWorkingDay).map(day => ({ daysOfWeek: [day.dayOfWeek % 7], startTime: day.openTime, endTime: day.closeTime }))}
         selectable={canManage && ready} selectMirror selectOverlap={true} slotEventOverlap={false} eventMinHeight={0} eventDisplay="block"
         datesSet={({ start, end, view }) => {
@@ -410,17 +427,30 @@ export function SchedulePage() {
             openBooking({ startTime: toLocalInput(start) }, Math.max(1, Math.round((end.getTime() - start.getTime()) / 60000)))
           view.calendar.unselect()
         }}
-        events={entries.map(entry => ({ id: entry.source === 'booking' ? `triad:${entry.id}` : entry.id,
-          title: eventSummary(entry), start: entry.startTime, end: entry.endTime,
+        events={blocks.map(block => ({ id: block.id,
+          title: block.entries.length === 1 ? eventSummary(block.entries[0]) : lessonCount(block.entries.length), start: block.start, end: block.end,
           backgroundColor: 'transparent', borderColor: 'transparent', textColor: 'var(--crm-ink)' }))}
         eventContent={({ event }) => {
-          const entry = entries.find(item => (item.source === 'booking' ? `triad:${item.id}` : item.id) === event.id)
-          return entry ? <ScheduleEventContent entry={entry} week={calendarMode === 'week'} /> : null
+          const block = blockById.get(event.id)
+          if (!block) return null
+          return block.entries.length === 1 ? <ScheduleEventContent entry={block.entries[0]} week={calendarMode === 'week'} /> :
+            <ScheduleGroupContent block={block} open={openGroup === block.id} onOpen={() => setOpenGroup(block.id)}
+              onClose={() => setOpenGroup(previous => previous === block.id ? undefined : previous)} onEntry={entry => {
+                if (entry.source === 'lesson') setWorkloadDate(toLocalInput(new Date(entry.startTime)).slice(0, 10))
+                openEntry(entry)
+              }} />
         }}
-        eventClick={({ event }) => { if (event.id.startsWith('triad:')) { setTriadDetail(triadBookings.find(b => `triad:${b.id}` === event.id)); return } setError(undefined); const lesson = lessons.find(lesson => lesson.id === event.id); setDetail(lesson); if (lesson) setWorkloadDate(toLocalInput(new Date(lesson.startTime)).slice(0, 10)) }} />}
+        eventClick={({ event }) => {
+          const block = blockById.get(event.id)
+          if (!block) return
+          if (block.entries.length > 1) { setOpenGroup(block.id); return }
+          const entry = block.entries[0]
+          if (entry.source === 'lesson') setWorkloadDate(toLocalInput(new Date(entry.startTime)).slice(0, 10))
+          openEntry(entry)
+        }} />}
       </div>
     </Spin></Card>
-    {showDayPanel && <div className={`schedule-day-panel-holder${mobileWindowsOpen ? ' is-mobile-open' : ''}`}><ScheduleDayPanel trainers={visibleTrainers} windows={windows} dayEntries={dayEntries} loading={overview.loading} error={overview.error} canBook={canManage && ready} onBook={window => openBooking({ trainerId: window.trainerId, startTime: windowStart(window) })} /></div>}
+    {panelVisible && <div className={`schedule-day-panel-holder${mobileWindowsOpen ? ' is-mobile-open' : ''}`}><ScheduleDayPanel trainers={visibleTrainers} windows={windows} dayEntries={dayEntries} loading={overview.loading} error={overview.error} canBook={canManage && ready} onBook={window => openBooking({ trainerId: window.trainerId, startTime: windowStart(window) })} /></div>}
     </div>
     {lessonSeed && canManage && <LessonDrawer {...lessonSeed} onClose={() => setLessonSeed(undefined)} onSaved={start => {
       setLessonSeed(undefined); setWorkloadDate(start.slice(0, 10)); calendarRef.current?.getApi().gotoDate(start.slice(0, 10)); setRevision(r => r + 1)

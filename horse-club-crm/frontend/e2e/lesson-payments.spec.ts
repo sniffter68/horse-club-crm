@@ -491,7 +491,23 @@ for (const width of [1440, 390]) for (const count of [2, 3]) test(`independent l
       await expect(detail).not.toBeVisible()
     }
   }
-  await verify(page.locator('.fc-event'))
+  if (width === 1440) {
+    await expect(page.locator('.schedule-overlap-block')).toHaveCount(1)
+    await expect(page.locator('.schedule-overlap-block')).toHaveAttribute('data-schedule-entry-count', String(count))
+    for (let i=0;i<count;i++) {
+      await page.locator('.fc-event').first().click()
+      const group = page.getByRole('dialog',{name:new RegExp(`· ${count} занятия`)})
+      const choice = group.getByRole('button',{name:new RegExp(`Всадник ${i+1}.*Конь ${i+1}`)})
+      await expect(choice).toContainText(i === 0 ? 'Оплачено' : 'Не оплачено')
+      await choice.click()
+      const detail = page.getByRole('dialog', { name: 'Карточка занятия', exact: true })
+      await expect(detail).toContainText(`Всадник ${i + 1}`)
+      await expect(detail).toContainText(`Конь ${i + 1}`)
+      await expect(detail).not.toContainText(`Всадник ${(i + 1) % count + 1}`)
+      await detail.getByRole('button', { name: 'Закрыть шторку' }).click()
+      await expect(detail).not.toBeVisible()
+    }
+  } else await verify(page.locator('.fc-event'))
   await page.screenshot({ path: `test-results/calendar-parallel-${count}-${width}.png`, animations: 'disabled' })
   if (width === 1440) {
     await page.getByRole('button', { name: 'День', exact: true }).click()

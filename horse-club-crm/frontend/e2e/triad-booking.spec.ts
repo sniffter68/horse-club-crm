@@ -27,6 +27,15 @@ for (const width of [1280, 375]) test(`parallel trainer cards remain separate an
   await page.route('**/api/bookings?*', route => route.fulfill({ json: [booking, second], headers: { 'x-total-count': '2' } }))
   await page.goto('/schedule')
   const calendar = page.locator('.fc-timegrid-event-harness')
+  if (width >= 768) {
+    await expect(page.locator('.schedule-overlap-block')).toHaveAttribute('data-schedule-entry-count','2')
+    await page.locator('.fc-event').first().click()
+    const group = page.getByRole('dialog',{name:/2 занятия/})
+    await expect(group.locator('.schedule-group-choice')).toHaveCount(2)
+    for (const id of [booking.id,second.id]) await expect(group.locator(`[data-schedule-entry-id="triad:${id}"]`)).toBeVisible()
+    await group.getByRole('button',{name:'Закрыть список занятий'}).click()
+    await page.getByRole('button',{name:'День',exact:true}).click()
+  }
   await expect(calendar).toHaveCount(2)
   const a = await calendar.nth(0).boundingBox(), b = await calendar.nth(1).boundingBox()
   expect(a && b && (a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1)).toBeTruthy()
@@ -137,7 +146,11 @@ async function openFilled(page: Page) {
 }
 async function openExisting(page: Page) {
   await page.goto('/schedule')
-  await page.locator('.fc-event').filter({ hasText: 'Анна Орлова' }).first().click()
+  const card = page.locator('.fc-event').filter({has:page.locator(`[data-schedule-entry-ids~="triad:${booking.id}"]`)})
+  await expect(card).toHaveCount(1)
+  const grouped = await card.locator('.schedule-overlap-block').count() > 0
+  await card.click()
+  if(grouped) await page.locator(`.schedule-overlap-popup [data-schedule-entry-id="triad:${booking.id}"]`).click()
   await page.getByRole('dialog', { name: 'Карточка бронирования', exact: true }).getByRole('button', { name: 'Редактировать бронирование', exact: true }).click()
   return page.getByRole('dialog', { name: 'Редактирование бронирования', exact: true })
 }

@@ -2,6 +2,7 @@ import { clubHoursForDate } from './clubHours'
 import { useRef, useState, type ReactNode } from 'react'
 import type { ScheduleMove } from './reschedule'
 import { parallelLayout } from './parallelLayout'
+import type { ScheduleDensity } from './calendarBlocks'
 import { Button, Empty, Progress, Tooltip, Popover } from 'antd'
 import { DateTime } from 'luxon'
 import type { Arena, Horse, Trainer } from '../catalogs/types'
@@ -13,11 +14,11 @@ import { dayClock, paymentCaption, paymentTone, trainerInitials, windowStart, ty
 import { peakOccupancy, type ScheduleEntry, type TriadValues } from './triad'
 
 export type ResourceGrouping = 'calendar' | 'trainers' | 'horses' | 'arenas'
-export function ResourceSchedule({ grouping, date, schedule, entries, trainers, horses, arenas, workloads, occupancy, windows = [], compact = false, allTrainers = trainers, trainerFilter, onTrainerFilter, canManage, onBook, onOpen, renderQuick, onMove, moving }: {
+export function ResourceSchedule({ grouping, date, schedule, entries, trainers, horses, arenas, workloads, occupancy, windows = [], density = 'compact', compact = false, allTrainers = trainers, trainerFilter, onTrainerFilter, canManage, onBook, onOpen, renderQuick, onMove, moving }: {
   grouping: Exclude<ResourceGrouping, 'calendar'>; date: string; schedule: ClubSchedule; entries: ScheduleEntry[];
   trainers: Trainer[]; horses: Horse[]; arenas: Arena[]; workloads: DailyHorseWorkload[];
   occupancy?: { arenaId: string; occupied: number; maxRidersCapacity: number }[];
-  windows?: TrainerWindow[]; compact?: boolean; allTrainers?: Trainer[]; trainerFilter?: string; onTrainerFilter?: (id: string | undefined) => void;
+  windows?: TrainerWindow[]; density?: ScheduleDensity; compact?: boolean; allTrainers?: Trainer[]; trainerFilter?: string; onTrainerFilter?: (id: string | undefined) => void;
   renderQuick: (values: Partial<TriadValues>, close: () => void) => ReactNode;
   onMove: (entry: ScheduleEntry, move: ScheduleMove) => void; moving: boolean;
   canManage: boolean; onBook: (values: Partial<TriadValues>) => void; onOpen: (entry: ScheduleEntry) => void;
@@ -29,7 +30,7 @@ export function ResourceSchedule({ grouping, date, schedule, entries, trainers, 
   const quickAnchor = useRef<HTMLButtonElement | null>(null)
   const hours = clubHoursForDate(schedule, date)
   const start = +new Date(toInstant(`${date}T${hours.openTime}`)), end = +new Date(toInstant(`${date}T${hours.closeTime}`))
-  const scale = grouping === 'trainers' ? 1 : 3 // compact trainer timeline; detailed horse/arena grid retains its scale.
+  const scale = grouping === 'trainers' ? density === 'detailed' ? 1.5 : 1 : 3 // compact trainer timeline; detailed horse/arena grid retains its scale.
   const height = (end - start) / 60000 * scale
   const resources = grouping === 'trainers' ? [...trainers.map(t => ({ id: t.id, name: t.fullName || t.name })), ...(!trainerFilter && entries.some(e => !e.trainerId && +new Date(e.startTime) < end && +new Date(e.endTime) > start) ? [{ id: 'unassigned', name: 'Без тренера' }] : [])] : grouping === 'horses' ? [...horses, { id: 'unassigned', name: 'Без лошади' }] : arenas
   const slots = Array.from({ length: Math.ceil((end - start) / 900000) }, (_, i) => start + i * 900000)
@@ -70,7 +71,7 @@ export function ResourceSchedule({ grouping, date, schedule, entries, trainers, 
           }) : []
           const window = grouping === 'trainers' ? windows.find(w => w.trainerId === resource.id) : undefined
           const minutes = rows.reduce((sum,e) => sum + (+new Date(e.endTime) - +new Date(e.startTime)) / 60000, 0)
-          const minCardWidth = grouping === 'trainers' ? 105 : 132
+          const minCardWidth = grouping === 'trainers' ? 220 : 132
           const parallelWidth = Math.max(0, ...placed.map(row => row.lanes)) * minCardWidth
           return <section key={resource.id} className={`resource-column resource-column--${grouping}`} style={parallelWidth > 260 ? { minWidth: parallelWidth } : undefined} aria-label={resource.name}>
             <header className="resource-header">{grouping === 'trainers' ? <div className="resource-trainer-head"><span className="schedule-initials">{trainerInitials(resource.name)}</span><div><strong>{resource.name}</strong><small>{rows.length} зан. · {Number((minutes/60).toFixed(1)).toLocaleString('ru-RU')} ч.</small><span className="resource-capacity" title="Пик числа одновременных всадников">{peakOccupancy(rows, start, end)} / {trainer?.maxParallelLessons ?? 4} всадников</span></div></div> : <strong>{resource.name}</strong>}
