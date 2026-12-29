@@ -190,6 +190,12 @@ async function setup(page: Page, role = 'ADMIN') {
   }, role)
   for (const resource of ['bookings', 'lessons', 'bookings/horse-issues']) await page.route(`**/api/${resource}?*`, route => route.fulfill({ json: [], headers: { 'x-total-count': '0' } }))
   const state = { lessons: 1, cash: 1000, completed: 0, failure: false, calls: 0 }
+  await page.route('**/api/dashboard/summary', route => route.fulfill({ json: {
+    generatedAt: '2026-10-20T08:00:00Z', workDay: {date:'2026-10-20',openAt:'2026-10-20T06:00:00Z',closeAt:'2026-10-20T18:00:00Z',timeZone:'Europe/Moscow'},
+    alerts:[],horseWorkloads:[],todayLessons:{total:state.lessons,completed:state.completed,cancelled:0},cashboxSummary:{cash:String(state.cash),card:'2000',bankAccount:'0',revenueToday:'0',expensesToday:'0'},
+    horsesStatus:{total:1,healthy:1,treatment:0,quarantine:0}, activeShifts:0,onDutyStaff:[],pendingVetAlerts:0,upcomingLessons:[],
+  } }))
+  await page.route('**/api/finance/closed-periods',route=>route.fulfill({json:[]}))
   await page.route('**/api/workspace/admin-summary', route => route.fulfill({ json: workspaceSummary({
     kpi: { lessonsToday: state.lessons, activeRiders: 3, awaitingConfirmation: 0, newLeads: 0 },
     finance: { accrued: '3000', paid: String(state.cash), debt: '2000', mainBalance: state.cash, boardingBalance: 2000, recognizedMembershipRevenue: '500' },
@@ -642,19 +648,12 @@ for (const width of [1440, 1024, 390]) test(`dashboard shift journal toggles ind
   await expect(toggle).toContainText('Администратор 19')
   await expect(list).toBeHidden()
   const expectSectionGaps = async () => {
-    const sections = page.locator('.admin-workspace > .shift-welcome, .admin-workspace > .workspace-kpis, .admin-workspace > .admin-workspace-columns, .admin-workspace > .workspace-actions-card, .admin-workspace > #pending-leads')
+    const sections = page.locator('.dashboard-v2 > .daily-command-grid, .dashboard-v2 > .daily-workloads, .dashboard-v2 > .daily-secondary-kpis, .dashboard-v2 > .workspace-finance-card, .dashboard-v2 > .workspace-actions-card')
     await expect(sections).toHaveCount(5)
     await expect.poll(async () => sections.evaluateAll(nodes => {
       const rects = nodes.map(node => node.getBoundingClientRect())
-      return rects.slice(1).map((rect, index) => rect.top - rects[index].bottom)
-    })).toEqual([16, 16, 16, 16])
-    const [topGap, bottomGap] = await sections.evaluateAll(nodes => {
-      const [, , columns, journal, leads] = nodes.map(node => node.getBoundingClientRect())
-      return [journal.top - columns.bottom, leads.top - journal.bottom]
-    })
-    expect(topGap).toBeGreaterThanOrEqual(16)
-    expect(bottomGap).toBeGreaterThanOrEqual(16)
-    expect(Math.abs(topGap - bottomGap)).toBeLessThanOrEqual(2)
+      return rects.slice(1).map((rect, index) => Math.round(rect.top - rects[index].bottom))
+    })).toEqual([12,12,12,12])
   }
   await expectSectionGaps()
   const mainCards = page.locator('.admin-workspace-columns .workspace-main-card')
@@ -672,8 +671,10 @@ for (const width of [1440, 1024, 390]) test(`dashboard shift journal toggles ind
   if (width > 1100) {
     expect(initialRects[0].bottom).toBeGreaterThan(initialRects[1].bottom + 100)
     expect(Math.abs(initialRects[0].top - initialRects[1].top)).toBeLessThanOrEqual(2)
+  } else if (width < 768) {
+    expect(initialRects[0].top - initialRects[2].bottom).toBeCloseTo(12, 0)
   } else {
-    expect(initialRects[1].top - initialRects[0].bottom).toBeCloseTo(24, 0)
+    expect(initialRects[1].top - initialRects[0].bottom).toBeCloseTo(12, 0)
   }
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -793,3 +794,136 @@ for (const width of [1440, 390]) {
     })
   }
 }
+
+function demoDaily() {
+  const horseNames = ['Эхо', 'Каштан', 'Альтаир', 'Рубин', 'Валдай', 'Мята', 'Ладога', 'Зефир']
+  const horseWorkloads = horseNames.map((horseName, i) => {
+    const usedMinutes = [225,180,135,120,90,30,25,15][i]
+    return { horseId: `00000002-1111-4111-8111-${String(i+1).padStart(12,'0')}`, horseName, usedMinutes, remainingMinutes: 240-usedMinutes, maxDailyMinutes:240, loadPercent: Math.round(100*usedMinutes/240) }
+  })
+  const trainer = { id: '00000003-1111-4111-8111-111111111111', name: 'Ольга Соколова' }
+  const people = ['Мария Орлова','Иван Белов','Анна Волкова','Алёна Котова','Алексей','Софья']
+  const rows = people.map((name,i) => {
+    const hh = [9,10,11,12,6,7][i]
+    return { id: `00000004-1111-4111-8111-${String(i+1).padStart(12,'0')}`, trainerId: trainer.id, trainer, arena: null, trainerNote: null, status:'SCHEDULED' as const,
+      startTime: `2026-10-20T${String(hh).padStart(2,'0')}:00:00Z`, endTime:`2026-10-20T${String(hh).padStart(2,'0')}:45:00Z`,
+      bookings:[{ id:`booking-${i}`, clientConfirmed: i!==3, client:{id:client.id,name}, horse:{ id:horseWorkloads[i].horseId,name:horseNames[i] } }] }
+  })
+  const paymentRows=rows.map((row,i)=>({...row,cost:1500,paymentStatus:(i===0?'PAID':i===1?'PAID_BY_MEMBERSHIP':'UNPAID') as 'PAID'|'PAID_BY_MEMBERSHIP'|'UNPAID',prepaymentAmount:0,finalPaymentAmount:i===0?1500:0,
+    service:{id:'00000005-1111-4111-8111-111111111111',name:'Индивидуальная',title:i===1?'Групповая тренировка':'Индивидуальная тренировка'},
+    bookings:row.bookings.map(b=>({...b,membershipId:i===1?'member':null,costAmount:1500,payments:[],client:{...b.client,firstName:b.client.name,lastName:''}}))}))
+  return { rows, summary: { generatedAt:'2026-10-20T08:00:00Z',workDay:{date:'2026-10-20',openAt:'2026-10-20T06:00:00Z',closeAt:'2026-10-20T15:00:00Z',timeZone:'Europe/Moscow'},
+    todayLessons:{total:16,completed:9,cancelled:1},cashboxSummary:{cash:'45000',card:'62000',bankAccount:'50500',revenueToday:'14200',expensesToday:'3500'},
+    horsesStatus:{total:15,healthy:12,treatment:2,quarantine:1},activeShifts:3,onDutyStaff:[
+      {id:'shift1',staffId:'staff1',fullName:'Ольга Соколова',roleTitle:'Тренер',startTime:'09:00',endTime:'17:00',status:'SCHEDULED'},
+      {id:'shift2',staffId:'staff2',fullName:'Анна Крылова',roleTitle:'Тренер',startTime:'10:00',endTime:'18:00',status:'SCHEDULED'},
+      {id:'shift3',staffId:'staff3',fullName:'Павел Морозов',roleTitle:'Конюх',startTime:'08:00',endTime:'18:00',status:'SCHEDULED'},
+    ],pendingVetAlerts:2,upcomingLessons:paymentRows.slice(0,4),alerts:paymentRows.slice(4),horseWorkloads } }
+}
+
+for (const width of [1440,1024,390,320]) test(`dashboard V2 daily command center at ${width}px`, async ({page},info)=>{
+  await setup(page); await page.setViewportSize({width,height:900}); await page.emulateMedia({reducedMotion:'reduce'})
+  const {rows,summary}=demoDaily()
+  await page.route('**/api/dashboard/summary',route=>route.fulfill({json:summary}))
+  await page.route('**/api/workspace/admin-summary',route=>route.fulfill({json:workspaceSummary({
+    kpi:{lessonsToday:16,activeRiders:52,awaitingConfirmation:1,newLeads:2},today:rows,week:rows,unconfirmed:[rows[3]],
+    finance:{accrued:'30000',paid:'20000',debt:'10000',mainBalance:125000,boardingBalance:32500,recognizedMembershipRevenue:'5000'},
+    leadRequests:[{id:'lead1',firstName:'Анастасия',phone:'+79000000001',email:null,preferences:null,createdAt:'2026-10-20T07:42:00Z',service:null},
+     {id:'lead2',firstName:'Дмитрий',phone:'+79000000002',email:null,preferences:null,createdAt:'2026-10-20T06:18:00Z',service:null}],
+  })}))
+  await page.route('**/api/cashbox/summary',route=>route.fulfill({json:{monthlyActivity:{main:{net:'125000',operationsCount:12},boarding:{net:'32500',operationsCount:3}}}}))
+  await page.goto('/dashboard')
+  const metrics=page.locator('.daily-metrics')
+  await expect(metrics.getByRole('link')).toHaveCount(4)
+  await expect(metrics.getByRole('link',{name:/Баланс кассы/})).toContainText(/45\s*000/)
+  await expect(metrics.getByRole('link',{name:/Баланс кассы/})).toHaveAttribute('href','/cash-desk')
+  await expect(metrics.getByText('Здоровы 12')).toBeVisible()
+  await expect(page.locator('.workspace-lesson')).toHaveCount(4)
+  await expect(page.locator('.workspace-lesson').first()).toContainText('Мария Орлова')
+  await expect(page.locator('.daily-alert')).toHaveCount(2)
+  await expect(page.locator('#pending-leads')).toContainText('Анастасия')
+  await expect(page.locator('.daily-load')).toHaveCount(6)
+  await expect(page.locator('.daily-load').first()).toContainText('Эхо')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  const [schedule, attention] = await Promise.all([page.locator('.workspace-schedule-card').boundingBox(),page.locator('.workspace-attention-card').boundingBox()])
+  if(width===1440) { expect(Math.abs(schedule!.y-attention!.y)).toBeLessThan(3); expect(schedule!.x).toBeLessThan(attention!.x) }
+  if(width<768) { expect(attention!.y).toBeLessThan(schedule!.y); await expect(page.getByRole('navigation',{name:'Быстрая навигация'})).toBeVisible() }
+  await page.screenshot({path:info.outputPath('dashboard-v2.png')})
+  if(width===1440) {
+    await page.locator('.workspace-actions-card').scrollIntoViewIfNeeded()
+    await page.screenshot({path:info.outputPath('dashboard-v2-lower.png')})
+  }
+  await page.locator('.workspace-schedule-card').getByRole('button',{name:'Показать все 6'}).click()
+  await expect(page.locator('.workspace-lesson')).toHaveCount(6)
+  await page.locator('.daily-workloads').getByRole('button',{name:'Показать все 8'}).click()
+  await expect(page.locator('.daily-load')).toHaveCount(8)
+  await page.getByText('Неделя',{exact:true}).click()
+  await expect(page.locator('.workspace-lesson')).toHaveCount(6)
+})
+
+test('dashboard V2 failed summary keeps original workspace and recovers without invented balances',async({page})=>{
+  await setup(page)
+  let failed=true
+  await page.route('**/api/dashboard/summary',route=>failed?route.fulfill({status:503,json:{message:'Сводка недоступна'}}):route.fulfill({json:demoDaily().summary}))
+  await page.goto('/dashboard')
+  await expect(page.getByText('Оперативная сводка недоступна',{exact:true})).toBeVisible()
+  await expect(page.locator('.daily-metric .daily-unavailable')).toHaveCount(4)
+  await expect(page.locator('.workspace-schedule-card')).toBeVisible()
+  await expect(page.locator('#pending-leads')).toBeVisible()
+  failed=false
+  await page.getByRole('alert').filter({hasText:'Оперативная сводка недоступна'}).getByRole('button',{name:'Повторить'}).click()
+  await expect(page.locator('.daily-metric .daily-unavailable')).toHaveCount(0)
+  await expect(page.locator('.daily-metrics')).toContainText(/45\s*000/)
+})
+
+test('dashboard V2 no-show uses existing status endpoint once and refreshes the alert', async ({page})=>{
+  await setup(page); const {summary}=demoDaily(); let saved=false; let calls=0
+  await page.route('**/api/dashboard/summary',route=>route.fulfill({json:{...summary,alerts:saved?summary.alerts.slice(1):summary.alerts}}))
+  await page.route('**/api/finance/closed-periods',route=>route.fulfill({json:[]}))
+  await page.route('**/api/lessons/*/status',route=>{calls++;expect(route.request().method()).toBe('PATCH');expect(route.request().postDataJSON()).toEqual({status:'NO_SHOW'});saved=true;return route.fulfill({json:{id:summary.alerts[0].id,bookings:[]}})})
+  await page.goto('/dashboard')
+  await expect(page.locator('.daily-alert')).toHaveCount(2)
+  await page.locator('.daily-alert').first().getByRole('button',{name:'Не явился'}).click()
+  await expect(page.locator('.daily-alert')).toHaveCount(1)
+  expect(calls).toBe(1)
+})
+
+test('dashboard V2 completion opens the existing settlement modal and completes only once',async({page})=>{
+  await setup(page); const {summary}=demoDaily();let saved=false;let calls=0
+  const row=summary.alerts[0]
+  const lesson={...row,service:{...row.service,allowMembership:false,price:1500},arena:null,paymentStatus:'PAID',finalPaymentAmount:1500,
+    bookings:row.bookings.map(b=>({...b,membership:null,client:{...b.client,firstName:'Алексей',lastName:''},horse:b.horse}))}
+  await page.route('**/api/dashboard/summary',route=>route.fulfill({json:{...summary,alerts:saved?summary.alerts.slice(1):summary.alerts}}))
+  await page.route(`**/api/lessons/${lesson.id}`,route=>route.fulfill({json:lesson}))
+  await page.route(`**/api/lessons/${lesson.id}/complete`,route=>{calls++;expect(route.request().method()).toBe('POST');expect(route.request().postDataJSON()).toEqual({payRemaining:false});saved=true;return route.fulfill({json:{...lesson,status:'COMPLETED'}})})
+  await page.goto('/dashboard')
+  await page.locator('.daily-alert').first().getByRole('button',{name:'Был',exact:true}).click()
+  const modal=page.getByRole('dialog',{name:'Занятие состоялось'})
+  await expect(modal).toBeVisible()
+  expect(calls).toBe(0)
+  await modal.getByRole('button',{name:'Завершить занятие',exact:true}).click()
+  await expect(modal).toBeHidden()
+  await expect(page.locator('.daily-alert')).toHaveCount(1)
+  expect(calls).toBe(1)
+})
+
+test('dashboard V2 closed financial period blocks both attendance controls',async({page})=>{
+  await setup(page); await page.route('**/api/dashboard/summary',route=>route.fulfill({json:demoDaily().summary}))
+  await page.route('**/api/finance/closed-periods',route=>route.fulfill({json:[{from:'2026-10-01',to:'2026-11-01'}]}))
+  await page.goto('/dashboard')
+  await expect(page.locator('.daily-alert').first().getByRole('button',{name:'Был',exact:true})).toBeDisabled()
+  await expect(page.locator('.daily-alert').first().getByRole('button',{name:'Не явился',exact:true})).toBeDisabled()
+})
+
+test('dashboard V2 permission gates hide daily cash, staff, horse data and attendance actions',async({page})=>{
+  await setup(page,'MANAGER')
+  await page.route('**/api/dashboard/summary',route=>route.fulfill({json:demoDaily().summary}))
+  await page.route('**/api/settings/my-permissions*',route=>route.fulfill({json:{role:'MANAGER',modules:modules.map(module=>({module,isEnabled:true,accessLevel:module==='SCHEDULE'?'READ_ONLY':'HIDDEN'}))}}))
+  await page.goto('/dashboard')
+  const metrics=page.locator('.daily-metrics')
+  await expect(metrics.getByRole('link')).toHaveCount(1)
+  await expect(metrics.getByRole('link',{name:/Тренировки сегодня/})).toBeVisible()
+  await expect(page.locator('.daily-alert').first().getByRole('button',{name:'Был',exact:true})).toHaveCount(0)
+  await expect(page.locator('.daily-workloads,.workspace-finance-card')).toHaveCount(0)
+  await expect(page.locator('.daily-quick-actions').getByRole('button')).toHaveCount(0)
+})

@@ -43,19 +43,19 @@ function ShiftsDrawer({ shifts, onClose, onSaved }: { shifts: Shift[]; onClose: 
 
 }
 
-export function QuickActions({ onSaved, shifts }: { onSaved: () => void; shifts: Shift[] }) {
+export function QuickActions({ onSaved, shifts, compact = false }: { onSaved: () => void; shifts: Shift[]; compact?: boolean }) {
   const permissions = usePermissions()
   const { permissions: { healthWrite } } = useRoleAccess()
   const [action, setAction] = useState<string>()
   const close = () => setAction(undefined)
   const saved = () => { close(); onSaved() }
   return <>
-    <section aria-label="Быстрые действия" className="dashboard-quick-actions">
-      {permissions.canWrite('SCHEDULE') && <Button type="primary" icon={<CalendarOutlined aria-hidden />} onClick={() => setAction('lesson')}>+ Записать на тренировку</Button>}
-      {permissions.canWrite('SCHEDULE') && <Button onClick={() => setAction('lesson')}>Быстрая запись</Button>}
+    <section aria-label="Быстрые действия" className={`dashboard-quick-actions${compact ? ' daily-quick-actions' : ''}`}>
+      {permissions.canWrite('SCHEDULE') && <Button type="primary" aria-label={compact ? '+ Создать запись' : undefined} icon={compact ? undefined : <CalendarOutlined aria-hidden />} onClick={() => setAction('lesson')}>+ Записать на тренировку</Button>}
+      {!compact && permissions.canWrite('SCHEDULE') && <Button onClick={() => setAction('lesson')}>Быстрая запись</Button>}
       {permissions.canWrite('CASHBOX') && <>
-        <Button className="quick-action-success" icon={<PlusOutlined aria-hidden />} onClick={() => setAction('payment')}>+ Принять оплату</Button>
-        <Button className="quick-action-warning" icon={<MinusOutlined aria-hidden />} onClick={() => setAction('expense')}>− Внести расход</Button>
+        <Button className="quick-action-success" icon={compact ? undefined : <PlusOutlined aria-hidden />} onClick={() => setAction('payment')}>+ Принять оплату</Button>
+        <Button className="quick-action-warning" icon={compact ? undefined : <MinusOutlined aria-hidden />} onClick={() => setAction('expense')}>− Внести расход</Button>
       </>}
       {permissions.canWrite('STABLES') && <Button className="quick-action-info" icon={<HomeOutlined aria-hidden />} onClick={() => setAction('boarding')}>+ Заселить лошадь</Button>}
       {healthWrite && <Button className="quick-action-vet" icon={<MedicineBoxOutlined aria-hidden />} onClick={() => setAction('vet')}>Ветпроцедура</Button>}

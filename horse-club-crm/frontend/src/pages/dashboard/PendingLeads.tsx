@@ -1,5 +1,7 @@
 import { isAdministrativeRole } from '../../administrativeRole'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ClubIcon } from '../../components/ClubIcon'
 import { useInvalidate, useOnError, usePermissions } from '@refinedev/core'
 import { Alert, App, Button, Card, Checkbox, Col, Divider, Form, Input, InputNumber, List, Modal, Row, Select, Space, Tag, Typography } from 'antd'
 import type { Role } from '../../authStorage'
@@ -25,10 +27,11 @@ const submittedAt = new Intl.DateTimeFormat('ru-RU', {
 })
 const stopPopupEscape = (event: { key: string; stopPropagation: () => void }) => { if (event.key === 'Escape') event.stopPropagation() }
 
-export function PendingLeads({ leads, loading, onProcessed }: {
+export function PendingLeads({ leads, loading, onProcessed, compact = false }: {
   leads: PendingLead[]
   loading: boolean
   onProcessed: (id: string) => void
+  compact?: boolean
 }) {
   const { data: role } = usePermissions<Role>({})
   const invalidate = useInvalidate()
@@ -140,11 +143,11 @@ export function PendingLeads({ leads, loading, onProcessed }: {
   }
 
   return <>
-    <Card id="pending-leads" title={<Space>Новые заявки <Tag className={leads.length ? 'crm-tag crm-tag--accent' : undefined}>{leads.length}</Tag></Space>}>
+    <Card id="pending-leads" className={compact ? 'workspace-main-card daily-leads-card' : undefined} title={<Space>{compact && <ClubIcon name="clients" width={17} height={17} />}Новые заявки <Tag className={leads.length ? 'crm-tag crm-tag--accent' : undefined}>{leads.length}</Tag></Space>} extra={compact && <Link to="/leads">Все заявки →</Link>}>
       <List<PendingLead> loading={loading} dataSource={leads} locale={{ emptyText: 'Необработанных заявок нет' }}
         renderItem={lead => <List.Item actions={[<Button type="primary" key="open" onClick={() => open(lead)}>Открыть</Button>]}>
-          <List.Item.Meta title={lead.firstName} description={<Space direction="vertical" size={2}>
-            <a href={`tel:${lead.phone}`}>{lead.phone}</a>
+          <List.Item.Meta avatar={compact ? <span className="daily-lead-avatar">{lead.firstName.slice(0, 1).toUpperCase()}</span> : undefined} title={compact ? <span className="daily-lead-name">{lead.firstName} <a href={`tel:${lead.phone}`}>{lead.phone}</a></span> : lead.firstName} description={<Space direction={compact ? 'horizontal' : 'vertical'} size={compact ? 5 : 2} wrap={compact}>
+            {!compact && <a href={`tel:${lead.phone}`}>{lead.phone}</a>}
             <Typography.Text>{lead.service?.title || lead.service?.name || 'Услуга не выбрана'}</Typography.Text>
             <Typography.Text type="secondary">{submittedAt.format(new Date(lead.createdAt))}</Typography.Text>
           </Space>} />

@@ -24,10 +24,10 @@ export function AppLayout({ children, darkMode, onToggleTheme }: {
   const header = <div className={`cash-desk-header${mobileDashboard ? ' cash-desk-header--mobile-dashboard' : ''}`}>
     <CashboxHeaderWidget compact={mobileDashboard} />
     {!mobileDashboard && !mobileCash && <LeadNotifications />}
-    <CashDeskButton />
+    {!mobileDashboard && <CashDeskButton />}
   </div>
   return <Layout className={`crm-app-layout${mobileDashboard ? ' crm-app-layout--mobile-dashboard' : ''}${schedulePage ? ' crm-app-layout--schedule' : ''}${mobileSchedule ? ' crm-app-layout--mobile-schedule' : ''}${mobileCash ? ' crm-app-layout--mobile-cash' : ''}`} hasSider={!mobileDashboard && !mobileSchedule && !mobileCash}>
-    <Sidebar darkMode={darkMode} onToggleTheme={onToggleTheme} mobileDashboard={mobileDashboard} mobileSchedule={mobileSchedule} mobileCash={mobileCash} mobileExtra={mobileSchedule ? header : undefined} />
+    <Sidebar darkMode={darkMode} onToggleTheme={onToggleTheme} mobileDashboard={mobileDashboard} mobileSchedule={mobileSchedule} mobileCash={mobileCash} mobileExtra={mobileSchedule ? header : undefined} mobileTopExtra={mobileDashboard ? <CashDeskButton /> : undefined} />
     <Layout className="crm-workspace">
       <DemoBanner />
       {!mobileDashboard && !mobileSchedule && header}

@@ -5,7 +5,12 @@ import { ChevronDown } from 'lucide-react'
 import { PendingLeads } from '../dashboard/PendingLeads'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePermissions } from '../../modulePermissions'
-import { QuickBookingModal } from '../../components/QuickBookingModal'
+import { QuickActions } from '../dashboard/QuickActions'
+import { PeriodClosingButton } from '../cash-desk/PeriodClosingModal'
+import { LessonPaymentBadge } from '../schedule/LessonPayments'
+import { DailyAlerts, DailyMetrics, DailyWorkloads } from './DailyDashboard'
+import { useDashboardDaily, useDailyLessonActions, dashboardTime } from './useDashboardDaily'
+import './dashboard-v2.css'
 import { useWorkspace } from './useWorkspace'
 import type { AdminSummary } from './types'
 import './workspace.css'
@@ -27,7 +32,10 @@ export function AdminDashboardPage() {
   const setPeriod = (value: string) => filter('period', value === 'Неделя' ? 'week' : undefined)
   const setTrainer = (value?: string) => filter('trainer', value)
   const setArena = (value?: string) => filter('arena', value)
-  const [booking, setBooking] = useState(false)
+  const daily = useDashboardDaily()
+  const [showAllToday, setShowAllToday] = useState(false)
+  const refreshAll = () => { refresh(); daily.refresh() }
+  const lessonActions = useDailyLessonActions(refreshAll, Boolean(daily.data && !daily.error))
   const [actionsExpanded, setActionsExpanded] = useState(false)
   const permissions = usePermissions()
   if (loading) return <div className="workspace-loading"><Spin aria-label="Загрузка сводки" /></div>
@@ -35,12 +43,48 @@ export function AdminDashboardPage() {
   const trainers = [...new Map(data.week.flatMap(({ trainer }) => trainer ? [[trainer.id, trainer] as const] : [])).values()]
   const arenas = [...new Map(data.week.flatMap(row => row.arena ? [[row.arena.id, row.arena] as const] : [])).values()]
   const lessons = (period === 'Сегодня' ? data.today : data.week).filter(row => (!trainer || row.trainer?.id === trainer) && (!arena || row.arena?.id === arena))
-  const finance = data.finance
+  const upcoming = new Map((daily.data?.upcomingLessons ?? []).map(row => [row.id, row]))
+  const ranked = period === 'Сегодня' ? [...lessons].sort((a,b) => Number(upcoming.has(b.id)) - Number(upcoming.has(a.id))) : lessons
+  const visibleLessons = period === 'Сегодня' && !showAllToday ? ranked.slice(0, 4) : ranked
+  const finance = permissions.canRead('CASHBOX') ? data.finance : null
   const latestAction = data.actions.reduce<AdminSummary['actions'][number] | undefined>((latest, row) => !latest || Date.parse(row.createdAt) > Date.parse(latest.createdAt) ? row : latest, undefined)
   const percent = finance && Number(finance.accrued) > 0 ? Math.min(100, Math.round(Number(finance.paid) / Number(finance.accrued) * 100)) : 0
-  return <section className="admin-workspace admin-workspace-v21 gap-6" aria-label="Рабочее место администратора">
-    <header className="workspace-toolbar shift-welcome"><Typography.Title level={2}>Хорошей смены!</Typography.Title><div className="workspace-welcome-meta"><ShiftConditions /><Button onClick={refresh}>Обновить сводку</Button></div></header>
-    <div className="workspace-kpis">{([
+  return <section className="admin-workspace admin-workspace-v21 dashboard-v2 gap-6" aria-label="Рабочее место администратора">
+    <header className="workspace-toolbar shift-welcome"><div className="daily-heading"><Typography.Title level={2}>Главная панель</Typography.Title><div className="daily-heading-meta"><ShiftConditions />{daily.data?.workDay && <span>Рабочий день {dashboardTime(daily.data.workDay.openAt)}–{dashboardTime(daily.data.workDay.closeAt)}</span>}{daily.data?.generatedAt && <span className="daily-updated">Обновлено {dashboardTime(daily.data.generatedAt)}</span>}</div></div><div className="workspace-welcome-meta"><PeriodClosingButton /><Button onClick={refreshAll}>Обновить сводку</Button></div></header>
+    <QuickActions compact onSaved={refreshAll} shifts={(daily.data?.onDutyStaff ?? []).map(row => ({ ...row, date: '' }))} />
+    {daily.error && <Alert showIcon type="warning" message="Оперативная сводка недоступна" description={daily.data ? 'Показаны данные последней успешной загрузки. Расписание и заявки доступны отдельно.' : 'Расписание, заявки и месячные показатели доступны отдельно.'} action={<Button size="small" onClick={() => daily.refresh()}>Повторить</Button>} />}
+    {lessonActions.feedback}
+    <DailyMetrics data={daily.data} loading={daily.loading} />
+    <div className="admin-workspace-columns daily-command-grid">
+      <Card className="workspace-main-card workspace-schedule-card" title={<div className="workspace-panel-heading"><ClubIcon name="calendar" width={24} height={24} /><div><span>{period === 'Сегодня' ? (upcoming.size ? 'Ближайшие тренировки на сегодня' : 'Тренировки на сегодня') : 'Тренировки на неделю'}</span><small>{DateTime.fromISO(data.date, { zone: 'Europe/Moscow' }).setLocale('ru').toFormat('d MMMM')} · {lessons.length} занятий по фильтру</small></div></div>} extra={<Link to="/schedule">Расписание →</Link>}>
+        <div className="workspace-schedule-controls">
+          <Segmented size="small" options={['Сегодня', 'Неделя']} value={period} onChange={setPeriod} />
+          <div className="workspace-schedule-filters">
+            <Select size="small" virtual={false} aria-label="Фильтр по тренерам" value={trainer ?? ''} options={[{ value: '', label: 'Все тренеры' }, ...trainers.map(row => ({ value: row.id, label: row.name }))]} onChange={value => setTrainer(value || undefined)} />
+            <Select size="small" virtual={false} aria-label="Фильтр по площадкам" value={arena ?? ''} options={[{ value: '', label: 'Все площадки' }, ...arenas.map(row => ({ value: row.id, label: row.name }))]} onChange={value => setArena(value || undefined)} />
+          </div>
+        </div>
+        {lessons.length ? <div className="workspace-lesson-list">
+          <div className="workspace-lesson-head" aria-hidden="true"><span>Время</span><span>Занятие / участники</span><span>Статус</span><span>Действие</span></div>
+          {visibleLessons.map(lesson => <article className="workspace-lesson" key={lesson.id}>
+            <time dateTime={lesson.startTime}>{period === 'Неделя' && <small>{DateTime.fromISO(lesson.startTime, { zone: 'Europe/Moscow' }).toFormat('dd.MM')}</small>}{DateTime.fromISO(lesson.startTime, { zone: 'Europe/Moscow' }).toFormat('HH:mm')}–{DateTime.fromISO(lesson.endTime, { zone: 'Europe/Moscow' }).toFormat('HH:mm')}</time>
+            <div className="workspace-lesson__details"><strong>{upcoming.get(lesson.id)?.service.title || upcoming.get(lesson.id)?.service.name || lesson.bookings.map(row => row.client?.name).filter(Boolean).join(', ') || 'Всадник не назначен'}</strong><div>{upcoming.has(lesson.id) && <>{lesson.bookings.map(row => row.client?.name).filter(Boolean).join(', ')} · </>}{lesson.trainer?.name ?? 'Без тренера'}{lesson.arena?.name ? ` · ${lesson.arena.name}` : ''} <span className="workspace-lesson-horse"><ClubIcon name="horse" /><span>{lesson.bookings.map(row => row.horse?.name).filter(Boolean).join(', ') || 'Без лошади'}</span></span></div></div>
+            <div className="workspace-lesson-status"><Tag color={lesson.status === 'COMPLETED' ? 'success' : lesson.status === 'CANCELLED' || lesson.status === 'NO_SHOW' ? 'error' : 'default'}>{statusNames[lesson.status]}</Tag>{lesson.status === 'SCHEDULED' && <Tag color={lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'success' : 'warning'}>{lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'Подтверждено' : 'Ждём подтверждения'}</Tag>}{permissions.canRead('CASHBOX') && upcoming.get(lesson.id) && <LessonPaymentBadge lesson={upcoming.get(lesson.id)!} />}</div><div className="daily-lesson-action">{upcoming.has(lesson.id) && lesson.status === 'SCHEDULED' && lessonActions.canWrite && <Button size="small" disabled={lessonActions.busy || lessonActions.isClosed(lesson.startTime)} loading={lessonActions.pending === lesson.id} onClick={() => void lessonActions.update(lesson.id, lesson.startTime, 'COMPLETED')}>Завершено</Button>}</div>
+          </article>)}
+        </div> : <Empty description="Нет занятий с выбранными фильтрами" />}
+        <div className="workspace-panel-footer">{period === 'Сегодня' && ranked.length > 4 && <Button type="link" size="small" aria-expanded={showAllToday} onClick={() => setShowAllToday(x => !x)}>{showAllToday ? 'Свернуть список' : `Показать все ${ranked.length}`}</Button>}<Link to="/schedule">Открыть расписание <span aria-hidden="true">→</span></Link></div>
+      </Card>
+      <div className="workspace-side">
+        <Card className="workspace-main-card workspace-attention-card" title={<div className="workspace-panel-heading"><ClubIcon name="tasks" width={24} height={24} /><span>Требуют внимания</span>{Boolean(daily.data?.alerts?.length) && <Tag color="warning">{daily.data?.alerts.length}</Tag>}</div>} extra={<Link to="/schedule">Расписание →</Link>}>
+          <DailyAlerts data={daily.data} actions={lessonActions} />
+          <Link className="workspace-attention-row" to="/schedule"><span className="workspace-attention-icon"><ClubIcon name="attendance" width={24} height={24} /></span><span><strong>Подтвердить записи</strong><small>Ближайшие 24 часа</small></span><b>{data.kpi.awaitingConfirmation}</b></Link>
+          {data.unconfirmed.length > 0 && <details className="workspace-attention-details"><summary>Без подтверждения в ближайшие 24 часа</summary>{data.unconfirmed.map(row => <p key={row.id}>{localTime(row.startTime)} · {row.trainer?.name ?? 'Без тренера'} · {row.bookings.filter(b => !b.clientConfirmed).map(b => b.client?.name).join(', ')}</p>)}</details>}
+        </Card>
+        <PendingLeads compact leads={data.leadRequests} loading={loading} onProcessed={refreshAll} />
+      </div>
+    </div>
+    <DailyWorkloads data={daily.data} loading={daily.loading} />
+    <div className="workspace-kpis daily-secondary-kpis">{([
       ['Занятий сегодня', data.kpi.lessonsToday, '/schedule', 'Открыть расписание', 'calendar'],
       ['Активных всадников', data.kpi.activeRiders, '/clients', 'Открыть клиентов', 'clients'],
       ['Ожидают подтверждения', data.kpi.awaitingConfirmation, '/schedule', 'Проверить записи', 'attendance'],
@@ -48,27 +92,6 @@ export function AdminDashboardPage() {
     ] as const).map(([title, value, to, hint, icon]) => <Link key={title} to={to} className="crm-card-link workspace-kpi-link" aria-label={`${title} — ${hint}`}>
       <Card><Statistic className="tabular-nums" title={<span className={`workspace-kpi-label${icon === 'attendance' ? ' workspace-kpi-label--confirmation' : ''}`}><span>{icon === 'attendance' ? <><span>Ожидают</span>{' '}<span className="workspace-kpi-confirmation-word">подтверждения</span></> : title}</span><span className="workspace-kpi-icon"><ClubIcon name={icon} width={26} height={26} /></span></span>} value={value} /><span className="workspace-kpi-hint">{hint}</span></Card>
     </Link>)}</div>
-    <div className={`admin-workspace-columns${finance ? '' : ' admin-workspace-columns-single'}`}>
-      <Card className="workspace-main-card workspace-schedule-card" title={<div className="workspace-panel-heading"><ClubIcon name="calendar" width={24} height={24} /><div><span>Сегодня и неделя</span><small>{DateTime.fromISO(data.date, { zone: 'Europe/Moscow' }).setLocale('ru').toFormat('d MMMM')} · {lessons.length} занятий по фильтру</small></div></div>} extra={permissions.canWrite('SCHEDULE') && <Button type="primary" className="workspace-create-booking" onClick={() => setBooking(true)}>+ Создать запись</Button>}>
-        <div className="workspace-schedule-controls">
-          <Segmented options={['Сегодня', 'Неделя']} value={period} onChange={setPeriod} />
-          <div className="workspace-schedule-filters">
-            <Select virtual={false} aria-label="Фильтр по тренерам" value={trainer ?? ''} options={[{ value: '', label: 'Все тренеры' }, ...trainers.map(row => ({ value: row.id, label: row.name }))]} onChange={value => setTrainer(value || undefined)} />
-            <Select virtual={false} aria-label="Фильтр по площадкам" value={arena ?? ''} options={[{ value: '', label: 'Все площадки' }, ...arenas.map(row => ({ value: row.id, label: row.name }))]} onChange={value => setArena(value || undefined)} />
-          </div>
-        </div>
-        {lessons.length ? <div className="workspace-lesson-list">
-          <div className="workspace-lesson-head" aria-hidden="true"><span>Время</span><span>Всадник / тренер</span><span>Лошадь</span><span>Статус</span></div>
-          {lessons.map(lesson => <article className="workspace-lesson" key={lesson.id}>
-            <time dateTime={lesson.startTime}>{period === 'Неделя' && <small>{DateTime.fromISO(lesson.startTime, { zone: 'Europe/Moscow' }).toFormat('dd.MM')}</small>}{DateTime.fromISO(lesson.startTime, { zone: 'Europe/Moscow' }).toFormat('HH:mm')}–{DateTime.fromISO(lesson.endTime, { zone: 'Europe/Moscow' }).toFormat('HH:mm')}</time>
-            <div className="workspace-lesson__details"><strong>{lesson.bookings.map(row => row.client?.name).filter(Boolean).join(', ') || 'Всадник не назначен'}</strong><div>{lesson.trainer?.name ?? 'Без тренера'}{lesson.arena?.name ? ` · ${lesson.arena.name}` : ''}</div></div>
-            <div className="workspace-lesson-horse"><ClubIcon name="horse" /><span>{lesson.bookings.map(row => row.horse?.name).filter(Boolean).join(', ') || 'Без лошади'}</span></div>
-            <div className="workspace-lesson-status"><Tag color={lesson.status === 'COMPLETED' ? 'success' : lesson.status === 'CANCELLED' || lesson.status === 'NO_SHOW' ? 'error' : 'default'}>{statusNames[lesson.status]}</Tag>{lesson.status === 'SCHEDULED' && <Tag color={lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'success' : 'warning'}>{lesson.bookings.length && lesson.bookings.every(row => row.clientConfirmed) ? 'Подтверждено' : 'Ждём подтверждения'}</Tag>}</div>
-          </article>)}
-        </div> : <Empty description="Нет занятий с выбранными фильтрами" />}
-        <div className="workspace-panel-footer"><Link to="/schedule">Открыть расписание <span aria-hidden="true">→</span></Link></div>
-      </Card>
-      <div className="workspace-side">
         {finance && <Card className="workspace-main-card workspace-finance-card" title={<div className="workspace-panel-heading"><ClubIcon name="wallet" width={24} height={24} /><div><span>Финансы за месяц</span><small>{DateTime.fromISO(data.date, { zone: 'Europe/Moscow' }).setLocale('ru').toFormat('LLLL yyyy')}</small></div></div>}>
           <div className="workspace-finance-body">
             <div className="workspace-finance-progress"><span>Собрано оплат</span><strong>{percent}%</strong></div><Progress className="monthly-payment-progress" percent={percent} showInfo={false} aria-label="Собрано оплат" />
@@ -77,13 +100,6 @@ export function AdminDashboardPage() {
           </div>
           {permissions.canRead('CASHBOX') && <div className="workspace-panel-footer"><Link to="/finance">Открыть финансы <span aria-hidden="true">→</span></Link></div>}
         </Card>}
-        <Card className="workspace-main-card workspace-attention-card" title={<div className="workspace-panel-heading"><ClubIcon name="tasks" width={24} height={24} /><span>Требуют внимания</span></div>}>
-          <Link className="workspace-attention-row" to="/schedule"><span className="workspace-attention-icon"><ClubIcon name="attendance" width={24} height={24} /></span><span><strong>Подтвердить записи</strong><small>Ближайшие 24 часа</small></span><b>{data.kpi.awaitingConfirmation}</b></Link>
-          <Link className="workspace-attention-row" to="/leads"><span className="workspace-attention-icon"><ClubIcon name="notifications" width={24} height={24} /></span><span><strong>Новые заявки</strong><small>{data.kpi.newLeads ? 'Ожидают обработки' : 'Нет новых обращений'}</small></span><b>{data.kpi.newLeads}</b></Link>
-          {data.unconfirmed.length > 0 && <details className="workspace-attention-details"><summary>Без подтверждения в ближайшие 24 часа</summary>{data.unconfirmed.map(row => <p key={row.id}>{localTime(row.startTime)} · {row.trainer?.name ?? 'Без тренера'} · {row.bookings.filter(b => !b.clientConfirmed).map(b => b.client?.name).join(', ')}</p>)}</details>}
-        </Card>
-      </div>
-    </div>
     <Card className="workspace-actions-card">
       <h3 className="workspace-actions-heading"><button type="button" id="shift-actions-toggle" className="workspace-actions-toggle" aria-expanded={actionsExpanded} aria-controls="shift-actions-list" onClick={() => setActionsExpanded(expanded => !expanded)}>
         <span className="workspace-actions-summary"><span className="club-icon-label"><ClubIcon name="tasks" />Журнал действий смены<Tag className="tabular-nums">{data.actions.length}</Tag></span>
@@ -95,8 +111,6 @@ export function AdminDashboardPage() {
         <List dataSource={data.actions} locale={{ emptyText: 'Действий пока нет' }} renderItem={row => <List.Item><div><strong>{actionNames[row.action] || row.action}</strong><div className="tabular-nums">{localTime(row.createdAt)} · {row.actorName}</div></div></List.Item>} />
       </div>
     </Card>
-    <PendingLeads leads={data.leadRequests} loading={loading} onProcessed={refresh} />
-    {booking && <QuickBookingModal onClose={() => setBooking(false)} onSaved={() => { setBooking(false); refresh() }} />}
   </section>
 }
 

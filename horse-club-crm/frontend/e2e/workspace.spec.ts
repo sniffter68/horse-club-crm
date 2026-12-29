@@ -87,7 +87,7 @@ test('admin shift summary, filters, week, finance and retry', async ({ page }) =
   await page.goto('/dashboard')
   await expect(page.getByRole('alert').filter({ hasText: 'Внутренняя ошибка сервера. Попробуйте позже' })).toBeVisible()
   failed = false; await page.getByRole('button', { name: 'Повторить', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Хорошей смены!' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Главная панель' })).toBeVisible()
   await expect(page.getByText('Финансы за месяц', { exact: true })).toBeVisible()
   await expect(page.locator('.workspace-lesson')).toHaveCount(1)
   await page.getByText('Неделя', { exact: true }).click()

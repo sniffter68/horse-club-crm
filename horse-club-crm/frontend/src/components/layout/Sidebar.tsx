@@ -56,7 +56,7 @@ function toCategorizedMenuItems(resources: TreeMenuItem[], showTrainerCatalog: b
   return result
 }
 
-export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, mobileSchedule = false, mobileCash = false, mobileExtra }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; mobileSchedule?: boolean; mobileCash?: boolean; mobileExtra?: ReactNode }) {
+export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, mobileSchedule = false, mobileCash = false, mobileExtra, mobileTopExtra }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; mobileSchedule?: boolean; mobileCash?: boolean; mobileExtra?: ReactNode; mobileTopExtra?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('horsecrm.sidebar-collapsed') === 'true' } catch { return false }
   })
@@ -121,6 +121,7 @@ export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, mobi
       {mobileDashboard || mobileSchedule || mobileCash ? <header className={`mobile-dashboard-topbar${mobileSchedule ? ' schedule-mobile-topbar' : ''}${mobileCash ? ' cash-v2-mobile-topbar' : ''}`}>
         <BrandMark />
         {!mobileSchedule && <LeadNotifications />}
+        {mobileTopExtra && <div className="dashboard-mobile-payment">{mobileTopExtra}</div>}
         {menuButton}
       </header> : menuButton}
       <Drawer
@@ -140,8 +141,8 @@ export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, mobi
           onClick={() => setMobileOpen(false)} />
         {mobileExtra && <div className="schedule-mobile-menu-extra">{mobileExtra}</div>}
       </Drawer>
-      {mobileSchedule && <nav className="schedule-mobile-bottom-nav" aria-label="Быстрая навигация">{dashboardItems.length > 0 && <Link to="/"><ClubIcon name="dashboard" /><span>Главная</span></Link>}
-        <Link aria-current="page" to="/schedule"><ClubIcon name="calendar" /><span>Занятия</span></Link>
+      {(mobileSchedule || mobileDashboard) && <nav className={mobileDashboard ? 'dashboard-mobile-bottom-nav' : 'schedule-mobile-bottom-nav'} aria-label="Быстрая навигация">{dashboardItems.length > 0 && <Link aria-current={mobileDashboard ? 'page' : undefined} to="/"><ClubIcon name="dashboard" /><span>Главная</span></Link>}
+        {(mobileSchedule || visibleMenuItems.some(item => item.name === 'lessons' || item.name === 'schedule')) && <Link aria-current={mobileSchedule ? 'page' : undefined} to="/schedule"><ClubIcon name="calendar" /><span>Занятия</span></Link>}
         {visibleMenuItems.some(item => item.name === 'clients') && <Link to="/clients"><ClubIcon name="clients" /><span>Клиенты</span></Link>}
         <button type="button" onClick={() => setMobileOpen(true)}><MenuOutlined /><span>Ещё</span></button></nav>}
     </>
