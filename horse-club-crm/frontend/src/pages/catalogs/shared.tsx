@@ -20,16 +20,17 @@ import { ConfigurableTable } from '../../components/ConfigurableTable'
 import { toHttpError } from '../../httpClient'
 import { notifyApiFailure } from '../../apiFeedback'
 
-export function CatalogList<T extends BaseRecord>({ resource, title, columns, extraActions, editAction, layout, toolbar, storageKey, defaultHiddenColumns, onSearchSelect, renderCard }: {
+export function CatalogList<T extends BaseRecord>({ resource, title, columns, extraActions, editAction, layout, toolbar, storageKey, defaultHiddenColumns, onSearchSelect, renderCard, presentation }: {
   resource: string; title: string; columns: TableColumnsType<T>; extraActions?: (record: T) => ReactNode; layout?: 'clients'; toolbar?: ReactNode
   storageKey?: string; defaultHiddenColumns?: readonly string[]; onSearchSelect?: (id: string) => void
   editAction?: (record: T) => ReactNode
   renderCard?: (record: T, actions: ReactNode) => ReactNode
+  presentation?: { pageSize: number; subtitle?: string; titleCreate?: boolean; filter?: (record: T) => boolean; summary?: (rows: readonly T[], total?: number) => ReactNode; onDataUpdated?: () => void }
 }) {
   const { canManage, role } = useCatalogPermissions(resource)
   const [view, setView] = useState<'cards' | 'table'>('cards')
   const { tableProps, searchFormProps, tableQuery, sorters, filters, currentPage, pageSize, setCurrentPage } = useTable<T, HttpError, { q?: string; clientType?: string; archive?: string; includeArchived?: boolean }>({
-    resource, pagination: { pageSize: 10 }, sorters: { mode: 'server' },
+    resource, pagination: { pageSize: presentation?.pageSize ?? 10 }, sorters: { mode: 'server' },
     queryOptions: { retry: (count, error) => (error.statusCode === 0 || error.statusCode >= 500) && count < 2 },
     onSearch: ({ q, clientType, archive, includeArchived }) => [{ field: 'q', operator: 'contains', value: q?.trim() ?? '' },
       ...(resource === 'clients' ? [{ field: 'clientType', operator: 'eq' as const, value: clientType || undefined },
@@ -38,6 +39,13 @@ export function CatalogList<T extends BaseRecord>({ resource, title, columns, ex
       ...(resource === 'horses' ? [{ field: 'includeArchived', operator: 'eq' as const, value: includeArchived ? 'true' : undefined }] : [])],
   })
   const total = tableQuery.data?.total
+  const lastPresentationData = useRef(0)
+  const onPresentationDataUpdated = presentation?.onDataUpdated
+  useEffect(() => {
+    if (!onPresentationDataUpdated || !tableQuery.dataUpdatedAt) return
+    if (lastPresentationData.current && lastPresentationData.current !== tableQuery.dataUpdatedAt) onPresentationDataUpdated()
+    lastPresentationData.current = tableQuery.dataUpdatedAt
+  }, [tableQuery.dataUpdatedAt, onPresentationDataUpdated])
   useEffect(() => {
     if (total === undefined || tableQuery.isFetching) return
     const lastPage = Math.max(1, Math.ceil(total / pageSize))
@@ -80,12 +88,15 @@ export function CatalogList<T extends BaseRecord>({ resource, title, columns, ex
         <Button type={view === 'cards' ? 'primary' : 'default'} aria-pressed={view === 'cards'} onClick={() => setView('cards')}>Карточки</Button>
         <Button type={view === 'table' ? 'primary' : 'default'} aria-pressed={view === 'table'} onClick={() => setView('table')}>Таблица</Button>
       </Space.Compact>}
-      {canManage && <CreateButton resource={resource} icon={<PlusOutlined />}>{resource === 'clients' ? 'Добавить клиента' : resource === 'horses' ? 'Добавить лошадь' : 'Создать'}</CreateButton>}
+      {canManage && !presentation?.titleCreate && <CreateButton resource={resource} icon={<PlusOutlined />}>{resource === 'clients' ? 'Добавить клиента' : resource === 'horses' ? 'Добавить лошадь' : 'Создать'}</CreateButton>}
     </Form>
   const cardView = Boolean(renderCard && view === 'cards')
-  const rows = tableProps.dataSource ?? []
-  return <List title={<Space size={8}><ClubHeading icon={clubResourceIcon(resource)}>{title}</ClubHeading>{total !== undefined && <Tag>{total}</Tag>}</Space>} canCreate={false}>
+  const allRows = tableProps.dataSource ?? []
+  const rows = presentation?.filter ? allRows.filter(presentation.filter) : allRows
+  return <List title={presentation?.subtitle ? <div><Space size={8}><ClubHeading icon={clubResourceIcon(resource)}>{title}</ClubHeading>{total !== undefined && <Tag>{total}</Tag>}</Space><div className="catalog-presentation-subtitle">{presentation.subtitle}</div></div> : <Space size={8}><ClubHeading icon={clubResourceIcon(resource)}>{title}</ClubHeading>{total !== undefined && <Tag>{total}</Tag>}</Space>} canCreate={false}
+    headerButtons={presentation?.titleCreate && canManage ? <CreateButton resource={resource} icon={<PlusOutlined />}>Добавить лошадь</CreateButton> : undefined}>
     {(!storageKey || cardView) && <div className="catalog-table-toolbar">{controls}</div>}
+    {presentation?.summary?.(allRows, total)}
     {tableQuery.error && <Alert type="error" showIcon message="Не удалось загрузить каталог" description={tableQuery.error.message} />}
     {cardView && renderCard ? <Spin spinning={tableQuery.isFetching}>
       {rows.length ? <div className="catalog-card-grid">{rows.map((row, index) => {
@@ -94,9 +105,9 @@ export function CatalogList<T extends BaseRecord>({ resource, title, columns, ex
       })}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Нет данных" />}
       <Pagination className="catalog-cards-pagination" current={currentPage} pageSize={pageSize} total={total ?? 0}
         showSizeChanger pageSizeOptions={[10, 20, 50]} hideOnSinglePage={(total ?? 0) <= pageSize}
-        onChange={(current, size) => tableProps.onChange?.({ current, pageSize: size }, {}, {}, { action: 'paginate', currentDataSource: [...rows] })}
+        onChange={(current, size) => tableProps.onChange?.({ current, pageSize: size }, {}, {}, { action: 'paginate', currentDataSource: [...allRows] })}
         showTotal={count => `Всего: ${count}`} />
-    </Spin> : storageKey ? <ConfigurableTable<T> {...tableProps} rowKey="id" storageKey={storageKey} defaultHiddenColumns={defaultHiddenColumns}
+    </Spin> : storageKey ? <ConfigurableTable<T> {...tableProps} dataSource={rows} rowKey="id" storageKey={storageKey} defaultHiddenColumns={defaultHiddenColumns}
       columns={[...sortedColumns, ...actions]} toolbar={controls}
       pagination={{ ...tableProps.pagination, showSizeChanger: true, pageSizeOptions: [10, 20, 50], showTotal: total => `Всего: ${total}` }} /> : <ResponsiveTable<T> {...tableProps} compact rowKey="id" columns={[...sortedColumns, ...actions]}
       className={layout === 'clients' ? 'clients-table' : undefined}

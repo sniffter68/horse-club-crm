@@ -86,7 +86,7 @@ for (const mode of ['light', 'dark']) for (const width of [390, 1440]) {
     await drawer.getByRole('button', { name: 'Сохранить', exact: true }).click()
     await expect(drawer).toBeHidden()
     await expect(card.getByText('Пони', { exact: true })).toBeVisible()
-    await expect(card.getByText('Прогулки и выезды', { exact: true })).toHaveCount(0)
+    await expect(card.getByText('— Прогулки и выезды', { exact: true })).toBeVisible()
     await expect(card.getByText('Групповые занятия', { exact: true })).toBeVisible()
     expect(errors).toEqual([])
   })

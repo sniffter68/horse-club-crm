@@ -52,7 +52,7 @@ for (const width of [320, 390, 1440]) {
     await card.getByRole('heading', { name, exact: true }).scrollIntoViewIfNeeded()
     await expect(card).not.toHaveClass(/ant-zoom-(appear|enter)/)
     await expect(card.getByRole('button', { name: 'Редактировать', exact: true })).toBeVisible()
-    await expect(card.locator('.profile-fields')).toHaveCount(client ? 3 : 2)
+    await expect(card.locator('.profile-fields')).toHaveCount(client ? 3 : 4)
     await expect(card.locator('.ant-descriptions-bordered')).toHaveCount(0)
     if (client) {
       await expect(card.getByRole('link', { name: row.phone })).toHaveAttribute('href', `tel:${row.phone}`)
@@ -68,7 +68,7 @@ for (const width of [320, 390, 1440]) {
       await expect(card.getByText('Ахалтекинская', { exact: true })).toBeVisible()
       await expect(card.getByText('Гнедой', { exact: true })).toBeVisible()
       await expect(card.getByRole('button', { name: 'Сменить статус', exact: true })).toBeVisible()
-      await card.getByRole('heading', { name: 'Предстоящие занятия и расписание', exact: true }).scrollIntoViewIfNeeded()
+      await card.getByRole('heading', { name: 'Предстоящие занятия', exact: true }).scrollIntoViewIfNeeded()
       await expect(card.getByText('Предстоящих занятий нет', { exact: true })).toBeVisible()
     }
     const geometry = await card.evaluate(el => {

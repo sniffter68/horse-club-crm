@@ -153,6 +153,7 @@ test('horse card opens its club stall sign with print access alone', async ({ pa
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/horses?horseId=${horseId}`)
   const card = page.getByRole('dialog', { name: 'Карточка лошади' })
+  await card.getByRole('button', { name: /Ещё/ }).click()
   const button = card.getByRole('button', { name: 'Печать таблички на денник' })
   await button.click()
   const preview = page.getByRole('dialog', { name: 'Табличка на денник' })
@@ -167,6 +168,7 @@ test('horse card opens its club stall sign with print access alone', async ({ pa
   expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
   await preview.locator('.ant-modal-close').click()
   await expect(card).toBeVisible()
+  if (!await button.isVisible()) await card.getByRole('button', { name: /Ещё/ }).click()
   await expect(button).toBeVisible()
 
   veterinaryAccess = 'HIDDEN'
@@ -544,6 +546,7 @@ test('saving castration refreshes sex in the open horse card', async ({ page }) 
   await editor.getByLabel('Врач / коваль / лаборатория').fill('Ветеринар')
   await editor.getByRole('button', { name: 'Сохранить ветзапись' }).click()
   await expect(editor).toHaveCount(0)
+  await card.getByRole('tab', { name: 'Обзор', exact: true }).click()
   await expect(card.getByText('Мерин', { exact: true })).toBeVisible()
 })
 test('admin edits a record and filters with a searchable horse select and Moscow date ranges', async ({ page }) => {

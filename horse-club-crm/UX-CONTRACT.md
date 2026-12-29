@@ -471,3 +471,8 @@ backend/test/vk-archive-rebinding.test.cjs. Архивирование осво�
 ### Client profile V2
 
 Keep the existing client deep link, edit and identity drawers, lazy balance ledger, archive confirmation, membership refund and shared access controls. Completed memberships remain hidden by default and accessible via disclosure inside the membership tab. The overview and detail tabs use only existing client detail data; deposit balances are displayed in rubles, fixed-lesson balances in lesson units. Boarding remains directly reachable from the overview and its own tab. Tab keyboard navigation supports arrow keys, Home and End. Respect existing permission gates; no backend, settlement, migration or write-path changes.
+
+
+### Horse catalog and profile V2
+
+Do not change booking restrictions, status editing, veterinary mutations and permissions, financial calculations, or boarding and feeding handlers. Load uses only the existing read endpoint for users permitted to view schedule; no speculative per-horse requests. The current horse status and server workload warnings remain authoritative; minutes remaining do not guarantee availability. Preserve genuine missing/error/loading states, the owner's link, stall link, quick boarding, archived history, future replacements, veterinary journal and printing. Actual preview uses the existing horse-issues API and enriches with matching details when available. Vet preview is read-only and requires existing veterinary access. Completed history and the horse's feeding editor remain reachable through their dedicated tabs; open feeding drafts survive tab switching.

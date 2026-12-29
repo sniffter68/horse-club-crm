@@ -48,7 +48,9 @@ async function setup(page: Page, { occupied = false, unavailable = false, role =
 async function openCard(page: Page, kind: 'horse' | 'stall') {
   await page.goto(kind === 'horse' ? '/horses' : '/stalls')
   await page.getByRole('button', { name: kind === 'horse' ? horse.name : stall.name, exact: true }).click()
-  return page.getByRole('dialog', { name: kind === 'horse' ? 'Карточка лошади' : 'Карточка денника', exact: true })
+  const card = page.getByRole('dialog', { name: kind === 'horse' ? 'Карточка лошади' : 'Карточка денника', exact: true })
+  if (kind === 'horse') await card.getByRole('tab', { name: 'Постой и расходы', exact: true }).click()
+  return card
 }
 async function select(page: Page, modal: Locator, name: string, label: string) {
   if (name === 'Владелец / клиент' && await modal.getByRole('checkbox', { name: 'Лошадь клуба' }).isChecked()) {
@@ -247,6 +249,7 @@ for (const width of [1280, 320]) test(`feeding edit preserves drafts on failure,
   const state = await setup(page)
   state.feedingNotes = '1\n1\n1'
   const card = await openCard(page, 'horse')
+  await card.getByRole('tab', { name: 'Кормление', exact: true }).click()
   const feeding = card.getByRole('region', { name: 'Режим кормления', exact: true })
   await expect(feeding.getByRole('term')).toHaveText(['Завтрак', 'Обед', 'Ужин'])
   await expect(feeding.getByRole('definition')).toHaveText(['1', '1', '1'])
@@ -304,6 +307,7 @@ test('stable worker can read feeding notes but cannot edit them', async ({ page 
   const state = await setup(page, { role: 'STABLE_WORKER' })
   state.feedingNotes = 'Утро: сено'
   const card = await openCard(page, 'horse')
+  await card.getByRole('tab', { name: 'Кормление', exact: true }).click()
   const feeding = card.getByRole('region', { name: 'Режим кормления', exact: true })
   await expect(feeding.getByRole('term').first()).toHaveText('Завтрак')
   await expect(feeding.getByRole('definition').first()).toHaveText('сено')

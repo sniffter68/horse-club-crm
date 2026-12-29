@@ -272,3 +272,10 @@ Compact UI (27.11.2026): page gutter 16px, section gap 12px, card padding 16px, 
 ### Client profile V2
 
 The profile uses the approved schedule/cash palette and a 1076px centered modal with 12px section radii, compact two-column overview, membership summary band, and five labelled tabs. At narrow widths the card becomes full-width and stacks sections; all five tabs may wrap rather than disappear. The overview previews three latest bookings and payments; the full loaded histories remain in their corresponding tabs. Notes are expandable, with an explicit indicator for medical notes. Status colors supplement readable labels, not replace them.
+
+
+### Horse catalog and profile V2
+
+The horse catalog shares the 215px shell, cream neutral backgrounds, 12px card radii and compact action bar. At 1440px the four-column grid fits 15 ordinary cards on a 900px display with short names. The selected workload date uses the existing Moscow-time daily workload endpoint; filters show status and type on the loaded page and explicitly label page-local counts when pagination applies. An unavailable or missing workload is not presented as a free slot or invented zero. Responsive layouts reduce the column count; existing table mode and column settings remain available.
+
+The 1076px profile mirrors Client V2: compact overview with identity, workload, rest, upcoming record, location and ownership, health, direction badges and feeding preview. On narrow screens the owner/location and health blocks follow identity. Full detail is available through five keyboard-accessible tabs with existing controls; print is in the additional actions menu.

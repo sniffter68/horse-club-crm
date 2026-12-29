@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/vet/events?*', route => {
     const params = new URL(route.request().url()).searchParams
     expect(params.get('offset')).toBe('0')
-    expect(params.get('limit')).toBe('20')
+    if (params.get('limit') === '1') expect(params.get('status')).toBe('scheduled'); else expect(params.get('limit')).toBe('20')
     expect(params.get('horseId')).toBe(horseId)
     return route.fulfill({ json: { data: [], total: 0 } })
   })
@@ -112,7 +112,7 @@ test('horse journal preserves the last type filter without an extra question mar
   let filtered = false
   await page.route('**/api/vet/events?*', route => {
     const params = new URL(route.request().url()).searchParams
-    expect(params.get('offset')).toBe('0'); expect(params.get('limit')).toBe('20')
+    expect(params.get('offset')).toBe('0'); if (params.get('limit') === '1') expect(params.get('status')).toBe('scheduled'); else expect(params.get('limit')).toBe('20')
     expect(params.get('horseId')).toBe(horseId)
     if (params.has('type')) { expect(params.get('type')).toBe('shoeing'); filtered = true }
     return route.fulfill({ json: { data: [], total: 0 } })
@@ -175,7 +175,7 @@ for (const [value, offset] of [['', 0], ['-5', 0], ['NaN', 0], ['Infinity', 0], 
       await page.route(`**/api/vet/${endpoint}?*`, route => {
         const params = new URL(route.request().url()).searchParams
         expect(params.get('offset')).toBe(String(offset))
-        expect(params.get('limit')).toBe('20')
+        if (params.get('limit') === '1') expect(params.get('status')).toBe('scheduled'); else expect(params.get('limit')).toBe('20')
         requests.push(endpoint)
         return route.fulfill({ json: { data: [], total: 0 } })
       })
@@ -190,7 +190,7 @@ for (const [value, offset] of [['', 0], ['-5', 0], ['NaN', 0], ['Infinity', 0], 
       // Period state and URL navigation can render separately; both requests
       // must be valid, and the settled request must use the first page.
       expect([String(offset), '0']).toContain(params.get('offset'))
-      expect(params.get('limit')).toBe('20')
+      if (params.get('limit') === '1') expect(params.get('status')).toBe('scheduled'); else expect(params.get('limit')).toBe('20')
       if (params.get('offset') === '0') requests.push('events')
       return route.fulfill({ json: { data: [], total: 0 } })
     })

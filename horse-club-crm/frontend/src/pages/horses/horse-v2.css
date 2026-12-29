@@ -1,0 +1,134 @@
+/* Horse catalog V2, scoped to this route; shared styles remain intact. */
+.horse-catalog-v2 .catalog-presentation-subtitle { font-size: 12px; color: var(--crm-text-secondary); font-weight: 400; margin: 4px 0 0; }
+.horse-catalog-v2 .ant-page-header-heading-title { font-size: 28px; line-height: 1.15; }
+.horse-catalog-v2 .catalog-table-toolbar { border: 1px solid var(--crm-border); background: var(--crm-paper); padding: 8px; border-radius: 12px; margin-bottom: 10px; }
+.horse-catalog-v2 .crm-list-toolbar { flex-wrap: wrap; gap: 8px; align-items: center; }
+.horse-catalog-v2 .crm-list-toolbar .ant-form-item { margin: 0; }
+.horse-catalog-v2 .crm-list-toolbar .ant-form-item:first-child { flex: 1 1 220px; width: auto !important; min-width: 180px; }
+.horse-catalog-v2 .crm-list-toolbar .ant-select { min-width: 112px; }
+.horse-catalog-v2 .crm-list-toolbar .ant-picker { width: 140px; }
+.horse-catalog-v2 .crm-list-toolbar .ant-btn { min-height: 34px; }
+.horse-catalog-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.horse-catalog-filters .ant-btn { min-height: 32px; height: auto; font-size: 12px; padding: 5px 10px; font-weight: 600; }
+.horse-catalog-filters .ant-btn[aria-pressed=true] { border-color: var(--crm-beige); background: color-mix(in srgb,var(--crm-saddle) 13%,var(--crm-paper)); color: var(--crm-text-accent); }
+.horse-filter-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--crm-text-secondary); display: inline-block; }
+.horse-filter-dot--available { background: var(--crm-success); }
+.horse-filter-dot--rest { background: var(--crm-warning); }
+.horse-filter-dot--health { background: var(--crm-danger); }
+.horse-filter-count { border-radius: 20px; padding: 0 5px; background: var(--crm-alabaster); font-size: 11px; }
+.horse-catalog-filter-hint { margin-left: auto; font-size: 12px; }
+.horse-catalog-v2 .catalog-card-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.horse-catalog-v2 .catalog-card-grid > div { min-width: 0; }
+.horse-catalog-v2 .horse-catalog-card { border: 1px solid var(--crm-border); border-radius: 12px; min-height: 145px; height: 100%; }
+.horse-catalog-v2 .horse-catalog-card .ant-card-body { padding: 9px 11px; display: flex; flex-direction: column; gap: 5px; height: 100%; }
+.horse-catalog-v2 .horse-catalog-card__identity { display: flex; align-items: start; gap: 9px; margin: 0; }
+.horse-catalog-v2 .horse-catalog-card__photo.ant-avatar { width: 53px !important; height: 53px !important; border-radius: 10px; flex: 0 0 53px; }
+.horse-catalog-v2 .horse-catalog-card__meta { display: flex; flex-direction: column; min-width: 0; flex: 1; align-items: start; gap: 3px; }
+.horse-catalog-v2 .horse-catalog-card__meta .ant-btn-link { max-width: 100%; white-space: normal; font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--crm-ink); overflow-wrap: anywhere; }
+.horse-catalog-v2 .horse-catalog-card__meta .ant-typography { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--crm-text-secondary); line-height: 1.2; }
+.horse-catalog-v2 .horse-catalog-card__meta .ant-tag { max-width: 100%; white-space: normal; line-height: 1.2; font-size: 11px; margin: 0; padding: 3px 7px; }
+.horse-catalog-v2 .horse-catalog-card__actions { flex: 0 0 auto; margin: 0; }
+.horse-catalog-v2 .horse-catalog-card__actions > .ant-btn { font-size: 0; padding: 0 5px; height: 26px; min-width: 27px; border-radius: 8px; gap: 0; }
+.horse-catalog-v2 .horse-catalog-card__actions > .ant-btn .anticon { font-size: 15px; }
+.horse-catalog-load { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.horse-load-line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; color: var(--crm-text-secondary); font-size: 11px; }
+.horse-load-line strong { color: var(--crm-ink); font-size: 12px; text-align: right; white-space: nowrap; }
+.horse-catalog-load .ant-progress, .horse-summary-load .ant-progress { line-height: 1; display: block; margin: 0; }
+.horse-catalog-load .ant-progress .ant-progress-inner, .horse-summary-load .ant-progress .ant-progress-inner { background: var(--crm-beige); }
+.horse-load-placeholder { height: 5px; border-radius: 6px; background: var(--crm-beige); opacity: .7; }
+.horse-catalog-card__bottom { border-top: 1px solid var(--crm-hairline); padding-top: 5px; margin-top: auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; font-size: 11px; color: var(--crm-text-secondary); }
+.horse-catalog-card__bottom strong { color: var(--crm-ink); }
+.horse-profile-v2.profile-modal { top: 0; padding-bottom: 0; }
+.horse-profile-v2.profile-modal .ant-modal-content { padding: 18px 22px 10px; border-radius: 18px; max-height: calc(100dvh - 32px); }
+.horse-profile-v2.profile-modal .ant-modal-header { margin-bottom: 12px; padding: 0 46px 12px 0; border-bottom: 1px solid var(--crm-border); }
+.horse-profile-v2.profile-modal .ant-modal-body { scrollbar-gutter: auto; overflow-x: hidden; }
+.horse-profile-v2 .ant-modal-footer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--crm-border); }
+.horse-profile-v2 .ant-modal-close { top: 24px; inset-inline-end: 20px; border: 1px solid var(--crm-border); border-radius: 8px; }
+.horse-profile-v2 .profile-header { gap: 12px 18px; }
+.horse-profile-v2 .profile-header__identity { flex: 1 1 240px; gap: 12px; }
+.horse-profile-v2 .profile-header__name { margin-top: 0; gap: 6px 10px; }
+.horse-profile-v2 .profile-header__name h2 { font: 700 24px/1.2 var(--crm-font-display); }
+.horse-profile-v2 .profile-header__eyebrow { font-size: 11px; }
+.horse-profile-v2 .profile-header__actions { gap: 8px; font-size: 13px; }
+.horse-profile-v2 .profile-header__actions > .ant-btn { height: 36px; border-radius: 9px; font-size: 12px; font-weight: 600; padding-inline: 14px; }
+.horse-profile-v2 .profile-header__actions > .ant-btn[aria-label="Редактировать"] { background: #241e1c; color: #fff; border-color: #241e1c; }
+.horse-profile-v2 .profile-header__badges .crm-tag { font-size: 11px; padding: 2px 8px; }
+.horse-profile-summary { display: grid; grid-template-columns: 1.25fr 1fr 1.15fr; align-items: center; gap: 18px; background: var(--crm-alabaster); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; }
+.horse-profile-summary > div { min-width: 0; }
+.horse-profile-summary > div:not(:first-child) { border-left: 1px solid var(--crm-border); padding-left: 16px; }
+.horse-profile-summary small { display: block; font-size: 12px; color: var(--crm-text-secondary); line-height: 1.4; }
+.horse-profile-summary > div > strong { display: block; font-size: 20px; margin: 3px 0; }
+.horse-profile-summary .horse-next-time { font-size: 16px; }
+.horse-summary-load .horse-load-line { display: block; }
+.horse-summary-load .horse-load-line > span { font-size: 12px; }
+.horse-summary-load .horse-load-line strong { display: block; text-align: left; font-size: 20px; white-space: normal; margin: 3px 0; }
+.horse-load-caption { display: block; color: var(--crm-text-secondary); font-size: 11px; margin-top: 3px; }
+.horse-profile-tabbar { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 0 0 8px; margin-bottom: 12px; border-bottom: 1px solid var(--crm-border); }
+.horse-profile-tabbar button { padding: 8px 14px; min-height: 34px; border: 0; background: transparent; border-radius: 8px; font: inherit; font-size: 12px; color: var(--crm-text-secondary); cursor: pointer; }
+.horse-profile-tabbar button[aria-selected="true"] { background: color-mix(in srgb,var(--crm-saddle) 13%,var(--crm-paper)); color: var(--crm-text-accent); font-weight: 700; }
+.horse-profile-overview { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.horse-profile-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.horse-overview-card { position: relative; min-width: 0; }
+.horse-profile-v2.profile-modal .profile-section { padding: 10px 13px; border-radius: 12px; }
+.horse-profile-v2 .profile-section h3 { font: 700 15px/1.35 var(--crm-font-display); margin: 0 0 8px; gap: 7px; }
+.horse-profile-v2 .profile-section h3 .club-icon { width: 16px; height: 16px; color: var(--crm-text-accent); }
+.horse-overview-card:has(.horse-profile-more) h3 { padding-right: 100px; }
+.horse-profile-more.ant-btn { position: absolute; top: 10px; right: 12px; height: 24px; padding: 0; font-size: 11px; font-weight: 650; color: var(--crm-text-accent); }
+.horse-profile-v2 .profile-fields { display: block; }
+.horse-profile-v2 .profile-fields__item { display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--crm-hairline); }
+.horse-profile-v2 .profile-fields__item:last-child { border-bottom: 0; padding-bottom: 0; }
+.horse-profile-v2 .profile-fields dt, .horse-profile-v2 .profile-fields dt .ant-typography { margin: 0; font-size: 12px; line-height: 1.45; color: var(--crm-text-secondary); }
+.horse-profile-v2 .profile-fields dd { text-align: right; font-size: 13px; font-weight: 550; line-height: 1.4; overflow-wrap: anywhere; }
+.horse-profile-v2 .profile-fields dd .ant-tag { margin: 0; font-size: 11px; padding: 1px 6px; }
+.horse-profile-v2 .horse-overview-card .ant-list-item { padding: 6px 0; }
+.horse-upcoming-row { width: 100%; display: grid; grid-template-columns: minmax(0, 116px) minmax(0, 1fr) auto; align-items: start; gap: 8px; font-size: 12px; }
+.horse-upcoming-row > span { color: var(--crm-text-secondary); font-size: 11px; }
+.horse-upcoming-row > div { min-width: 0; overflow-wrap: anywhere; }
+.horse-upcoming-meta { display: block; color: var(--crm-text-secondary); font-size: 11px; }
+.horse-upcoming-row .ant-tag { margin: 0; font-size: 11px; }
+.horse-profile-body > .ant-alert { margin-bottom: 12px; }
+.horse-catalog-v2 :is(button,a,[role=tab]):focus-visible,.horse-profile-v2 :is(button,a,[role=tab]):focus-visible { outline: 2px solid var(--crm-text-accent); outline-offset: 2px; }
+@media(max-width: 1359px){ .horse-catalog-v2 .catalog-card-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media(max-width: 1050px){ .horse-catalog-v2 .catalog-card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width: 767px) {
+  .horse-catalog-v2 .ant-page-header-heading-title { font-size: 24px; }
+  .horse-catalog-v2 .crm-list-toolbar .ant-form-item:first-child { flex-basis: 100%; }
+  .horse-catalog-v2 .catalog-card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .horse-profile-v2.profile-modal { width: 100% !important; max-width: 100%; margin: 0; }
+  .horse-profile-v2.profile-modal .ant-modal-content { max-height: 100dvh; min-height: min(100dvh, 660px); border-radius: 0; padding: 14px 16px 10px; }
+  .horse-profile-v2.profile-modal .ant-modal-header { padding: 0 0 10px; }
+  .horse-profile-v2 .ant-modal-close { top: 16px; inset-inline-end: 16px; }
+  .horse-profile-v2 .profile-header__identity { padding-right: 34px; }
+  .horse-profile-v2 .profile-header__name h2 { font-size: 21px; }
+  .horse-profile-v2 .profile-header__actions { flex-basis: 100%; gap: 6px; }
+  .horse-profile-v2 .profile-header__actions > .ant-btn { padding-inline: 9px; height: 34px; font-size: 11px; }
+  .horse-profile-v2 .profile-header__actions > .ant-btn > .anticon { display: none; }
+  .horse-profile-summary { grid-template-columns: 1.3fr 1fr; gap: 6px 12px; padding: 10px 12px; }
+  .horse-profile-summary > div:last-child:nth-child(3) { border-left: 0; padding-left: 0; grid-column: 1 / -1; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .horse-profile-summary > div > strong, .horse-summary-load .horse-load-line strong { font-size: 18px; }
+  .horse-profile-summary .horse-next-time { font-size: 14px; }
+  .horse-profile-overview { grid-template-columns: 1fr; gap: 10px; }
+  .horse-profile-stack { display: contents; }
+  .horse-overview-card--horse { order: 1; }
+  .horse-overview-card--stable { order: 2; }
+  .horse-overview-card--veterinary { order: 3; }
+  .horse-overview-card--calendar { order: 4; }
+  .horse-overview-card--riding { order: 5; }
+  .horse-overview-card--tasks { order: 6; }
+  .horse-load-disclaimer, .horse-profile-summary .horse-next-meta { display: none; }
+  .horse-profile-v2.profile-modal .profile-section { padding: 11px 12px; }
+  .horse-profile-v2 .profile-fields__item { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); }
+  .horse-profile-v2 .profile-fields dd { font-size: 12px; }
+  .horse-profile-tabbar { gap: 4px; }
+  .horse-profile-tabbar button { padding: 8px 9px; min-height: 36px; }
+  .horse-upcoming-row { grid-template-columns: minmax(0,1fr) auto; gap: 5px; }
+  .horse-upcoming-row > span:first-child { grid-column: 1 / -1; }
+  .horse-overview-card:has(.horse-profile-more) h3 { padding-right: 80px; }
+}
+@media(max-width: 520px){ .horse-catalog-v2 .catalog-card-grid { grid-template-columns: 1fr; } }
+@media(max-width: 359px) {
+  .horse-profile-v2 .profile-fields__item { grid-template-columns: 1fr; gap: 3px; }
+  .horse-profile-v2 .profile-fields dd { text-align: left; }
+  .horse-profile-summary { grid-template-columns: 1fr; }
+  .horse-profile-summary > div:not(:first-child) { border-left: 0; padding-left: 0; }
+}
