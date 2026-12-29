@@ -29,9 +29,11 @@ for (const readOnly of [false, true]) test(`empty client hard deletion, readOnly
   if (readOnly) {
     await expect(page.getByRole('button', { name: 'Удалить клиента', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Восстановить', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Карточка клиента' }).getByRole('button', { name: /Ещё/ })).toHaveCount(0)
     expect(deleted).toBe(false)
     return
   }
+  await page.getByRole('dialog', { name: 'Карточка клиента' }).getByRole('button', { name: /Ещё/ }).click()
   await page.getByRole('dialog', { name: 'Карточка клиента' }).getByRole('button', { name: 'Удалить', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Удалить клиента?', exact: true })
   await expect(dialog).toContainText('Клиент будет удален безвозвратно')
@@ -86,6 +88,7 @@ for (const width of [1280, 390]) test(`client archive, membership cancellation a
   await page.goto('/clients')
   await page.getByRole('button', { name: 'Анна Архивная', exact: true }).click()
   const card = page.getByRole('dialog', { name: 'Карточка клиента', exact: true })
+  await card.getByRole('tab', { name: /Абонементы/ }).click()
   await card.getByRole('button', { name: 'Удалить / аннулировать', exact: true }).click()
   const annul = page.getByRole('dialog', { name: 'Удалить / аннулировать?', exact: true })
   await expect(annul).toContainText('Сумма к возврату:')
@@ -94,6 +97,7 @@ for (const width of [1280, 390]) test(`client archive, membership cancellation a
   await annul.getByRole('button', { name: 'Удалить / аннулировать', exact: true }).click()
   await card.getByRole('button', { name: 'Показать завершённые (1)' }).click()
   await expect(card.getByText('В архиве', { exact: true })).toBeVisible()
+  await card.getByRole('button', { name: /Ещё/ }).click()
   await card.getByRole('button', { name: 'Удалить', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Удалить клиента?', exact: true })
   await expect(dialog).toContainText('3 занятий')

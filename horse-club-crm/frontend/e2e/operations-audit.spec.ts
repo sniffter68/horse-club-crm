@@ -47,6 +47,8 @@ test('client card preserves completed subscriptions and their chronological audi
   await page.goto('/clients')
   await page.getByRole('button', { name: client.name, exact: true }).first().click()
   const card = page.getByRole('dialog', { name: 'Карточка клиента' })
+  await card.getByRole('tab', { name: /Абонементы/ }).click()
+  await card.getByRole('button', { name: /Показать завершённые/ }).click()
   await expect(card.getByText('Завершённый абонемент', { exact: true })).toBeVisible()
   await expect(card.getByText('0 / 8 шт.', { exact: true })).toBeVisible()
   const history = card.getByLabel('История занятий абонемента')

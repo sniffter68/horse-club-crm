@@ -1,0 +1,107 @@
+.client-card-v2.profile-modal { top: 0; padding-bottom: 0; }
+.client-card-v2.profile-modal .ant-modal-content { padding: 18px 22px 10px; border-radius: 18px; max-height: calc(100dvh - 32px); }
+.client-card-v2.profile-modal .ant-modal-header { margin-bottom: 12px; padding: 0 46px 12px 0; border-bottom: 1px solid var(--crm-border); }
+.client-card-v2.profile-modal .ant-modal-body { scrollbar-gutter: auto; overflow-x: hidden; }
+.client-card-v2 .ant-modal-footer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--crm-border); }
+.client-card-v2 .ant-modal-close { top: 24px; inset-inline-end: 20px; border: 1px solid var(--crm-border); border-radius: 8px; }
+.client-card-v2 .profile-header { gap: 12px 18px; }
+.client-card-v2 .profile-header__identity { flex: 1 1 300px; gap: 12px; }
+.client-card-v2 .profile-header__name { margin-top: 0; gap: 6px 10px; }
+.client-card-v2 .profile-header__name h2 { font: 700 24px/1.2 var(--crm-font-display); }
+.client-card-v2 .profile-header__eyebrow { font-size: 11px; }
+.client-card-v2 .profile-header__actions { gap: 8px; font-size: 13px; }
+.client-card-v2 .profile-header__actions > .ant-btn { height: 36px; border-radius: 9px; font-size: 12px; font-weight: 600; padding-inline: 14px; }
+.client-card-v2 .profile-header__actions > .ant-btn[aria-label="Редактировать"] { background: var(--crm-chocolate); color: var(--crm-on-solid); border-color: var(--crm-chocolate); }
+html[data-theme='dark'] .client-card-v2 .profile-header__actions > .ant-btn[aria-label="Редактировать"] { background: var(--crm-saddle); border-color: var(--crm-saddle); }
+.client-card-v2 .profile-header__badges .crm-tag { font-size: 11px; padding: 2px 8px; }
+.client-card-membership-band { display: flex; align-items: center; gap: 12px 22px; background: var(--crm-alabaster); padding: 10px 14px; border-radius: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.client-card-membership-title { flex: 1 1 230px; min-width: 0; }
+.client-card-membership-band small { display: block; color: var(--crm-text-secondary); font-size: 12px; }
+.client-card-membership-title strong, .client-card-membership-remaining strong { display: block; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.client-card-membership-remaining { flex: 1 1 180px; min-width: 0; max-width: 260px; }
+.client-card-membership-remaining strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.client-card-membership-remaining .ant-progress { display: block; margin: 0; }
+.client-card-membership-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.client-card-membership-actions .ant-btn { height: 32px; }
+.client-card-issue { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 14px; border: 1px solid var(--crm-border); border-radius: 9px; background: var(--crm-paper); color: var(--crm-ink); font-size: 12px; font-weight: 650; }
+.client-card-issue:hover { color: var(--crm-text-accent); border-color: var(--crm-text-accent); }
+.client-card-tabbar { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 0 0 8px; margin-bottom: 12px; border-bottom: 1px solid var(--crm-border); }
+.client-card-tabbar button { padding: 8px 14px; min-height: 34px; border: 0; background: transparent; border-radius: 8px; font: inherit; font-size: 12px; color: var(--crm-text-secondary); cursor: pointer; }
+.client-card-tabbar button[aria-selected="true"] { background: color-mix(in srgb, var(--crm-saddle) 13%, var(--crm-paper)); color: var(--crm-text-accent); font-weight: 700; }
+.client-card-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.client-card-overview > div { min-width: 0; }
+.client-card-v2.profile-modal .profile-section { padding: 12px 14px; border-radius: 12px; }
+.client-card-v2 .profile-section h3 { font: 700 15px/1.35 var(--crm-font-display); margin: 0 0 8px; gap: 7px; }
+.client-card-v2 .profile-section h3 .club-icon { width: 16px; height: 16px; color: var(--crm-text-accent); }
+.client-card-contacts .profile-section { height: 100%; }
+.client-card-side { display: flex; flex-direction: column; gap: 12px; }
+.client-card-side > .profile-section:first-child { flex: 1; }
+.client-card-v2 .profile-fields { display: block; }
+.client-card-v2 .profile-fields__item { display: grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--crm-hairline); }
+.client-card-v2 .profile-fields__item:last-child { border-bottom: 0; padding-bottom: 0; }
+.client-card-v2 .profile-fields dt, .client-card-v2 .profile-fields dt .ant-typography { margin: 0; font-size: 12px; line-height: 1.45; color: var(--crm-text-secondary); }
+.client-card-v2 .profile-fields dd { text-align: right; font-size: 13px; font-weight: 550; line-height: 1.4; overflow-wrap: anywhere; }
+.client-card-v2 .profile-fields dd a { text-decoration: none; }
+.client-card-v2 .profile-fields dd > .ant-space { display: inline-flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px !important; }
+.client-card-v2 .profile-fields dd > .ant-space > .ant-space-item > .ant-tag { margin: 0; font-size: 11px; padding: 1px 5px; }
+.client-card-v2 .profile-fields dd > .ant-space > .ant-space-item > .ant-btn { height: 22px; font-size: 11px; color: var(--crm-text-accent); border: 0; box-shadow: none; background: transparent; padding: 0 4px; }
+.client-card-v2 .profile-fields dd > .ant-space .ant-btn svg { width: 14px; height: 14px; }
+.client-card-notes summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.client-card-note-hint { display: block; font-weight: 400; font-size: 11px; color: var(--crm-text-secondary); margin-top: 4px; }
+.client-card-notes[open] .profile-fields { margin-top: 10px; }
+.client-card-list { position: relative; }
+.client-card-list .profile-section { height: 100%; }
+.client-card-list:has(.client-card-more) h3 { padding-right: 100px; }
+.client-card-more.ant-btn { position: absolute; top: 10px; right: 12px; height: 24px; padding: 0; font-size: 11px; font-weight: 650; color: var(--crm-text-accent); }
+.client-card-v2 .client-card-list .ant-list .ant-list-item { padding: 5px 0; }
+.client-card-history-row { width: 100%; display: grid; grid-template-columns: minmax(0, 110px) minmax(0, 1fr) auto; gap: 8px; align-items: start; font-size: 12px; }
+.client-card-history-row time, .client-card-history-row small { color: var(--crm-text-secondary); font-size: 11px; }
+.client-card-history-row time { line-height: 1.45; }
+.client-card-history-main { display: grid; gap: 0; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
+.client-card-history-row .ant-tag { margin: 0; padding: 2px 7px; white-space: normal; font-size: 11px; }
+.client-card-history-row .client-card-paid { color: var(--crm-success); }
+.client-card-money { font-variant-numeric: tabular-nums; text-align: right; }
+.client-card-boarding-shortcut { width: 100%; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--crm-alabaster); border: 1px solid var(--crm-border); border-radius: 9px; color: var(--crm-text-secondary); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.client-card-boarding-shortcut span { color: var(--crm-text-accent); font-weight: 600; }
+.client-card-v2 :is(button,a,summary,[role="tab"]):focus-visible { outline: 2px solid var(--crm-text-accent); outline-offset: 2px; }
+@media (max-width: 767px) {
+  .client-card-v2.profile-modal { width: 100% !important; max-width: 100%; margin: 0; }
+  .client-card-v2.profile-modal .ant-modal-content { max-height: 100dvh; min-height: min(100dvh, 660px); border-radius: 0; padding: 14px 16px 10px; }
+  .client-card-v2.profile-modal .ant-modal-header { padding: 0 0 10px; }
+  .client-card-v2 .ant-modal-close { top: 16px; inset-inline-end: 16px; }
+  .client-card-v2 .profile-header__identity { padding-right: 34px; }
+  .client-card-v2 .profile-header__name h2 { font-size: 21px; }
+  .client-card-v2 .profile-header__actions { flex-basis: 100%; gap: 6px; }
+  .client-card-v2 .profile-header__actions > .ant-btn { padding-inline: 9px; height: 34px; font-size: 11px; }
+  .client-card-v2 .profile-header__actions > .ant-btn > .anticon { display: none; }
+  .client-card-membership-band { gap: 6px 12px; padding: 10px 12px; }
+  .client-card-membership-title { flex-basis: 100%; }
+  .client-card-membership-band--active { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 8px; }
+  .client-card-membership-band--active .client-card-membership-title { grid-column: 1; grid-row: 1; }
+  .client-card-membership-band--active > .ant-tag { grid-column: 2; grid-row: 1; justify-self: end; margin: 0; }
+  .client-card-membership-band--active .client-card-membership-remaining { grid-column: 1; grid-row: 2; }
+  .client-card-membership-band--active .client-card-membership-actions { grid-column: 2; grid-row: 2; align-self: center; justify-self: end; }
+  .client-card-membership-band--active .client-card-issue { padding-inline: 8px; font-size: 11px; }
+  .client-card-membership-band--active .client-card-membership-remaining strong { font-size: 18px; }
+  .client-card-membership-remaining { flex-basis: 120px; }
+  .client-card-membership-actions { margin-left: 0; }
+  .client-card-overview { grid-template-columns: 1fr; gap: 10px; }
+  .client-card-v2.profile-modal .profile-section { padding: 11px 12px; }
+  .client-card-v2 .profile-fields__item { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); }
+  .client-card-v2 .profile-fields__item:has(dd > .ant-space) { grid-template-columns: minmax(0, 22%) minmax(0, 1fr); }
+  .client-card-v2 .profile-fields dd { font-size: 12px; }
+  .client-card-tabbar { gap: 4px; }
+  .client-card-tabbar button { padding: 8px 9px; min-height: 36px; }
+  .client-card-history-row { grid-template-columns: minmax(0, 76px) minmax(0, 1fr) auto; gap: 6px; }
+  .client-card-history-row .ant-tag { max-width: 92px; }
+  .client-card-list:has(.client-card-more) h3 { padding-right: 86px; }
+}
+@media (max-width: 359px) {
+  .client-card-membership-band--active { display: flex; }
+  .client-card-membership-band--active .client-card-membership-actions { margin-left: 0; }
+  .client-card-v2 .profile-fields__item, .client-card-v2 .profile-fields__item:has(dd > .ant-space) { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .client-card-v2 .profile-fields dd { text-align: left; }
+  .client-card-v2 .profile-fields dd > .ant-space { justify-content: flex-start; }
+  .client-card-history-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .client-card-history-row time { grid-column: 1 / -1; }
+}

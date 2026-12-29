@@ -267,3 +267,8 @@ Compact UI (27.11.2026): page gutter 16px, section gap 12px, card padding 16px, 
 - Shared navigation keeps desktop width 215px (collapsed 80px). Preserve 12px panels, neutral warm cards, existing palette, and semantic payment/lifecycle indicators.
 - Compact = 60 CSS px/hour, detailed = 90 CSS px/hour. Default week compact, default day/trainer detailed, independent per-mode switch. Keep actual interval durations; never enlarge a booking into the next interval. In the day view each parallel lane needs at least 220px on desktop; trainer column minimum is 260px and expands for parallel records. Scroll horizontally rather than squeeze. The nearest-windows panel is collapsed by default and accessible by its button.
 - Week displays connected overlapping intervals as one full-column presentation group (actual union of timestamps), with counts, preview, and anchored list. Adjacent intervals remain separate. The list preserves all individual dates, times, names, trainers, horses, status and payment; clicking a record opens its original detail. No grouping is persisted to the backend.
+
+
+### Client profile V2
+
+The profile uses the approved schedule/cash palette and a 1076px centered modal with 12px section radii, compact two-column overview, membership summary band, and five labelled tabs. At narrow widths the card becomes full-width and stacks sections; all five tabs may wrap rather than disappear. The overview previews three latest bookings and payments; the full loaded histories remain in their corresponding tabs. Notes are expandable, with an explicit indicator for medical notes. Status colors supplement readable labels, not replace them.

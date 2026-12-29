@@ -466,3 +466,8 @@ backend/test/vk-archive-rebinding.test.cjs. Архивирование осво�
 - Density changes only the rendered geometry. The original start/end time, day bounds and 15-minute drag/drop offset calculation are retained. The trainer scale applies to both cards and slot interaction. Resource grouping by horses/arenas is unchanged.
 - Weekly overlaps are display-only: each original entry is still reachable by keyboard and pointer in a labelled popup, with an explicit close action. No duplicate operations, no merged lesson/payment entity. A group may include inactive/cancelled entries, which remain individually labelled. Short cards reserve the name and payment/time; complete details remain accessible.
 - Regression: check week group count and all constituent entries, adjacent intervals, 30-minute slots, density and trainer minimum width, native drawer controls, and mobile agenda. Existing guards and API/persistence semantics must not change.
+
+
+### Client profile V2
+
+Keep the existing client deep link, edit and identity drawers, lazy balance ledger, archive confirmation, membership refund and shared access controls. Completed memberships remain hidden by default and accessible via disclosure inside the membership tab. The overview and detail tabs use only existing client detail data; deposit balances are displayed in rubles, fixed-lesson balances in lesson units. Boarding remains directly reachable from the overview and its own tab. Tab keyboard navigation supports arrow keys, Home and End. Respect existing permission gates; no backend, settlement, migration or write-path changes.

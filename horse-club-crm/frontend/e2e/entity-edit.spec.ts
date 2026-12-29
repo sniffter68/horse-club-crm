@@ -58,7 +58,11 @@ for (const width of [320, 390, 1440]) {
       await expect(card.getByRole('link', { name: row.phone })).toHaveAttribute('href', `tel:${row.phone}`)
       await expect(card.getByRole('link', { name: row.email })).toHaveAttribute('href', `mailto:${row.email}`)
       await expect(card.getByText('Не назначена', { exact: true })).toBeVisible()
+      await card.getByRole('button', { name: /Ещё/ }).click()
       await expect(card.getByRole('button', { name: 'Удалить', exact: true })).toBeVisible()
+      await card.getByRole('button', { name: /Ещё/ }).click()
+      await card.getByText('Заметки и особенности', { exact: true }).click()
+      await expect(card.getByText('Нет противопоказаний', { exact: true })).toBeVisible()
       await expect(card.getByRole('button', { name: 'Привязать VK', exact: true })).toBeVisible()
     } else {
       await expect(card.getByText('Ахалтекинская', { exact: true })).toBeVisible()
