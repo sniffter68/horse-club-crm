@@ -35,7 +35,7 @@ export function WebsitePreview({content, openSaved=false}:{content:SiteContent;o
     </div>
     <div className="website-preview-stage" ref={stage}>
       <div className="website-preview-browser" style={{width:viewport*scale,height:height*scale+28}}>
-        <div className="website-preview-address">club.horseclub68.ru · черновик</div>
+        <div className="website-preview-address">horseclub68.ru · черновик</div>
         <div style={{width:viewport*scale,height:height*scale,overflow:'hidden'}}>
           <iframe ref={iframe} title="Предпросмотр сайта" src="/site-preview/" sandbox="allow-scripts allow-same-origin" onLoad={send}
             style={{width:viewport,height,border:0,transform:`scale(${scale})`,transformOrigin:'top left',display:'block'}}/>

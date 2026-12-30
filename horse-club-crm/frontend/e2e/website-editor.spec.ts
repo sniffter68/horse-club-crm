@@ -37,6 +37,7 @@ for(const width of [1440,390])test(`website editor draft preview and protected b
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto('/website')
   await expect(page.getByRole('heading',{name:'Управление сайтом'})).toBeVisible()
+  await expect(page.getByRole('link',{name:'Открыть сайт ↗'})).toHaveAttribute('href','https://horseclub68.ru/')
   const frame=page.frameLocator('iframe[title="Предпросмотр сайта"]').first()
   await expect(frame.getByRole('heading',{level:1})).toHaveText(DEFAULT_SITE.values['hero.title'] as string)
   await expect(page.getByRole('switch',{name:'Показывать блок Контакты и запись'})).toHaveCount(0)
