@@ -9,7 +9,8 @@ const { validateSiteContent }=require('../dist/website/website.validation');
 const { renderWebsiteHead }=require('../dist/website/website-seo');
 const { WebsiteModule }=require('../dist/website/website.module');
 const { WebsiteService }=require('../dist/website/website.service');
-const { JwtAuthGuard }=require('../dist/auth/guards/jwt-auth.guard');
+const { AUTH_OPTIONS }=require('../dist/auth/auth.config');
+const { sign }=require('jsonwebtoken');
 const { PrismaService }=require('../dist/prisma/prisma.service');
 
 test('website initial seed matches all fields and protects required sections and input boundaries',()=>{
@@ -45,21 +46,25 @@ test('website SEO is rendered in raw HTML, escapes markup and embeds only the pu
 });
 test('website admin API is administrator-only, published API never returns drafts or history',async()=>{
   const fake={published:async()=>({version:1,content:DEFAULT_SITE}),admin:async()=>({draft:'secret draft'}),saveDraft:async()=>({revision:2})};
+  const secret='website-test-secret-only-not-production-123456';
+  const roles=['MANAGER','TRAINER','VET','GROOM','STABLE_WORKER','ADMIN','OWNER'];
+  const users=Object.fromEntries(roles.map((role,index)=>{const id='00000000-0000-4000-8000-00000000000'+(index+1);return [id,{id,email:'fake@example.test',role,crmAccess:true,tokenVersion:1}]}));
+  const token=role=>{const user=Object.values(users).find(u=>u.role===role);return 'Bearer '+sign({sub:user.id,email:user.email,role,authVersion:'1'},secret,{expiresIn:60})};
   const module=await Test.createTestingModule({imports:[WebsiteModule]})
-    .overrideProvider(PrismaService).useValue({})
+    .overrideProvider(AUTH_OPTIONS).useValue({secret})
+    .overrideProvider(PrismaService).useValue({user:{findUnique:async({where})=>users[where.id]??null}})
     .overrideProvider(WebsiteService).useValue(fake)
-    .overrideGuard(JwtAuthGuard).useValue({canActivate(ctx){const req=ctx.switchToHttp().getRequest();const role=req.headers['x-test-role'];if(!role)return false;req.user={id:'00000000-0000-4000-8000-000000000001',role};return true;}})
     .compile();
   const app=module.createNestApplication();app.setGlobalPrefix('api');await app.init();
   try{
     const agent=request(app.getHttpServer());
     assert.deepEqual((await agent.get('/api/public/site').expect(200)).body,{version:1,content:DEFAULT_SITE});
     for(const role of ['MANAGER','TRAINER','VET','GROOM','STABLE_WORKER']) {
-      await agent.get('/api/website').set('x-test-role',role).expect(403);
-      await agent.put('/api/website/draft').set('x-test-role',role).send({}).expect(403);
-      await agent.post('/api/website/publish').set('x-test-role',role).send({}).expect(403);
+      await agent.get('/api/website').set('Authorization',token(role)).expect(403);
+      await agent.put('/api/website/draft').set('Authorization',token(role)).send({}).expect(403);
+      await agent.post('/api/website/publish').set('Authorization',token(role)).send({}).expect(403);
     }
-    await agent.get('/api/website').expect(403);
-    for(const role of ['ADMIN','OWNER']) assert.equal((await agent.get('/api/website').set('x-test-role',role).expect(200)).body.draft,'secret draft');
+    await agent.get('/api/website').expect(401);
+    for(const role of ['ADMIN','OWNER']) assert.equal((await agent.get('/api/website').set('Authorization',token(role)).expect(200)).body.draft,'secret draft');
   }finally{await app.close()}
 });
