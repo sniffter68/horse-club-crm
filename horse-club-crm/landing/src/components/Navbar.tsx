@@ -1,3 +1,4 @@
+import { useWebsite, websiteNavigation } from '../WebsiteContent';
 import {
   useEffect,
   useRef,
@@ -6,28 +7,17 @@ import {
   type ReactElement,
 } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { landingData } from '../data/landingContent';
 import { handleCatalogImageError } from '../catalogImage';
 import { Phone } from 'lucide-react';
 
-interface NavigationItem {
-  label: string;
-  href: string;
-}
 
-const navigationItems: NavigationItem[] = [
-  { label: 'О клубе', href: '#about' },
-  { label: 'Услуги', href: '#services' },
-  { label: 'Лошади', href: '#horses' },
-  { label: 'Тренеры', href: '#coaches' },
-  { label: 'Контакты', href: '#contacts' },
-];
 
 interface BrandProps {
   inverse?: boolean;
 }
 
 function Brand({ inverse = false }: BrandProps): ReactElement {
+  const { text, image } = useWebsite();
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <span
@@ -36,7 +26,7 @@ function Brand({ inverse = false }: BrandProps): ReactElement {
         }`}
       >
         <img
-          src={`${import.meta.env.BASE_URL}images/slks-logo-transparent.png`} onError={handleCatalogImageError}
+          src={image("chrome.logo")} onError={handleCatalogImageError}
           alt=""
           aria-hidden="true"
           className="h-8 w-8 object-contain"
@@ -47,13 +37,15 @@ function Brand({ inverse = false }: BrandProps): ReactElement {
           inverse ? 'text-club-sand' : 'text-club-ink'
         }`}
       >
-        СЛКС Тамбов
+        {text("chrome.brand")}
       </span>
     </span>
   );
 }
 
 export function Navbar({ onBookFirstLesson }: { onBookFirstLesson: () => void }): ReactElement {
+  const { text, enabled } = useWebsite();
+  const navigationItems = websiteNavigation(text, enabled, false);
   const reduceMotion = useReducedMotion();
   const [isScrolled, setIsScrolled] = useState<boolean>(false);
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -191,7 +183,7 @@ export function Navbar({ onBookFirstLesson }: { onBookFirstLesson: () => void })
                     onClick={event => { event.preventDefault(); onBookFirstLesson(); }}
                     className="rounded-full bg-club-ink px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-all hover:scale-105 hover:bg-club-action active:scale-95"
                   >
-                    Записаться
+                    {text("chrome.cta")}
                   </a>
                 </motion.nav>
               ) : (
@@ -228,8 +220,8 @@ export function Navbar({ onBookFirstLesson }: { onBookFirstLesson: () => void })
 
       {!isOpen && <nav aria-label="Быстрая запись" className="mobile-booking fixed inset-x-4 bottom-3 z-50 flex items-center gap-2 rounded-2xl border border-white/15 bg-club-deep p-2 text-white shadow-lg lg:hidden">
         <a href="#booking" onClick={event => { event.preventDefault(); onBookFirstLesson(); }}
-          className="flex min-h-11 flex-1 items-center justify-center rounded-xl bg-club-action px-4 font-semibold hover:bg-club-secondary">Записаться</a>
-        <a href={`tel:${landingData.contacts.phone.replace(/[^+\d]/g, '')}`} aria-label="Позвонить в клуб"
+          className="flex min-h-11 flex-1 items-center justify-center rounded-xl bg-club-action px-4 font-semibold hover:bg-club-secondary">{text("chrome.cta")}</a>
+        <a href={`tel:${text("contacts.phone").replace(/[^+\d]/g, '')}`} aria-label="Позвонить в клуб"
           className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/30 hover:bg-white/10"><Phone aria-hidden="true" size={20} /></a>
       </nav>}
       <AnimatePresence>
@@ -279,7 +271,7 @@ export function Navbar({ onBookFirstLesson }: { onBookFirstLesson: () => void })
                 whileTap={{ scale: 0.98 }}
                 className="mt-10 flex min-h-14 w-full items-center justify-between rounded-2xl bg-club-sand px-6 text-sm font-semibold text-club-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                <span>Записаться</span>
+                <span>{text("chrome.cta")}</span>
               </motion.a>
             </motion.div>
           </motion.div>

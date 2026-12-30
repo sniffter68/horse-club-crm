@@ -1,3 +1,4 @@
+import { WebsiteModule } from './website/website.module';
 import { DemoModule } from './demo/demo.module';
 import { PublicModule } from './public/public.module';
 import { WorkspaceModule } from './workspace/workspace.module';
@@ -41,7 +42,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
     BookingsModule,
     BoardingModule,
     LeadsModule,
-    PublicModule,
+    PublicModule, WebsiteModule,
     TelegramBotModule,
     VkBotModule,
     PrismaModule,

@@ -10,7 +10,7 @@
     "test": "playwright test",
     "dev": "vite",
     "dev:test": "vite --mode test",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && vite build --base=/site-preview/ --outDir dist/preview --emptyOutDir",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },

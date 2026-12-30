@@ -77,7 +77,7 @@ export function Sidebar({ newYear = false, darkMode, onToggleTheme, mobileDashbo
     item.name !== 'horse-health-logs' &&
     (!moduleForResource(item.name) || modules.canRead(moduleForResource(item.name)!)) &&
     (item.name !== 'settings' || isAdministrativeRole(role) || role === 'MANAGER') &&
-    (item.name !== 'users' || isAdministrativeRole(role)) &&
+    (!['users','website'].includes(item.name) || isAdministrativeRole(role)) &&
     (item.name !== 'memberships' || role !== 'TRAINER') &&
     (item.name !== 'pricing-plans' || role !== 'TRAINER') &&
     (item.name !== 'cash-desk' || isAdministrativeRole(role) || role === 'MANAGER') &&

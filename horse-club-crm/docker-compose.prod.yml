@@ -75,6 +75,7 @@ services:
       VK_RIDER_GUIDE: ${VK_RIDER_GUIDE:-}
       LEAD_CONSENT_VERSION: ${LEAD_CONSENT_VERSION:-2026-09-19}
       PUBLIC_LANDING_URL: https://${LANDING_SITE:?Set LANDING_SITE}
+      PUBLIC_LANDING_INDEX_FILE: /app/landing-dist/index.html
       ENABLE_MEDICAL_NOTES: ${ENABLE_MEDICAL_NOTES:-false}
       PUBLIC_LEADS_ENABLED: ${PUBLIC_LEADS_ENABLED:?Set PUBLIC_LEADS_ENABLED=true to accept landing applications or false for maintenance}
     depends_on:
@@ -83,6 +84,7 @@ services:
     read_only: true
     volumes:
       - backend_uploads:/app/uploads
+      - ./landing/dist:/app/landing-dist:ro
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]

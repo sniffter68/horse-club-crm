@@ -1,3 +1,4 @@
+import { useWebsite } from '../WebsiteContent';
 import { Carousel } from './Carousel';
 import { handleCatalogImageError } from '../catalogImage';
 import type { PublicHorse, PublicTrainer } from '../usePublicContent';
@@ -37,7 +38,7 @@ interface TrainerItem {
 
 type ModalItem = HorseItem | TrainerItem;
 
-interface CatalogProps { horses: PublicHorse[]; trainers: PublicTrainer[]; onChoose: ChooseBooking }
+interface CatalogProps { horses: PublicHorse[]; trainers: PublicTrainer[]; status:"loading"|"ready"|"error"; onChoose: ChooseBooking }
 
 export function HorsesCatalogSection(props: CatalogProps): ReactElement {
   return <CatalogSection {...props} catalog="horses" />;
@@ -47,7 +48,8 @@ export function CoachesSection(props: CatalogProps): ReactElement {
   return <CatalogSection {...props} catalog="trainers" />;
 }
 
-function CatalogSection({ horses, trainers, onChoose, catalog }: CatalogProps & { catalog: CatalogKind }): ReactElement {
+function CatalogSection({ horses, trainers, status, onChoose, catalog }: CatalogProps & { catalog: CatalogKind }): ReactElement {
+  const { text } = useWebsite();
   const horsesData: HorseItem[] = horses.map(item => ({
     id: item.id, type: 'horse', name: item.name, breed: item.breed, discipline: item.role,
     age: '', height: '', suit: '', character: item.description,
@@ -116,20 +118,19 @@ function CatalogSection({ horses, trainers, onChoose, catalog }: CatalogProps & 
         {/* Заголовок каталога */}
         <div className="flex flex-col items-start justify-between gap-4 md:gap-6 sm:flex-row sm:items-end">
           <div>
-            <span className="text-sm text-club-action">Команда клуба</span>
+            <span className="text-sm text-club-action">{text(catalog + ".eyebrow")}</span>
             <h2 className="leading-[1.125] mt-3 font-serif tracking-tight text-club-ink text-2xl sm:text-3xl lg:text-4xl font-normal">
-              {catalog === 'horses' ? 'Лошади клуба' : 'Тренеры и наставники'}
+              {text(catalog + ".title")}
             </h2>
           </div>
         </div>
 
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-club-secondary sm:text-base">
-          {catalog === 'horses'
-            ? 'Для первых шагов подбираем специально обученных, добрых лошадей, привыкших к детям и новичкам. Познакомиться поможет тренер.'
-            : 'Объясняем простыми словами и поддерживаем на каждом шагу. На первом занятии тренер держит лошадь под уздцы; вы всегда можете попросить паузу.'}
+          {text(catalog + ".description")}
         </p>
 
         {/* Сетка карточек с кликом для раскрытия */}
+        {(catalog==="horses"?horses.length:trainers.length)===0&&<p role="status" className="mt-6 rounded-2xl bg-white/80 p-4 text-club-secondary">{status==="loading"?"Загружаем каталог…":status==="error"?"Каталог временно недоступен":"Нет опубликованных карточек"}</p>}
         <AnimatePresence mode="wait">
           {catalog === 'horses' ? (
             <motion.div
@@ -179,7 +180,7 @@ function CatalogSection({ horses, trainers, onChoose, catalog }: CatalogProps & 
                       <div className="mt-6 flex items-center justify-between border-t border-black/5 pt-4 text-sm">
                         <span className="font-medium text-club-ink">{horse.discipline}</span>
                         <span className="inline-flex items-center gap-1 font-semibold text-club-action group-hover:translate-x-1 transition-transform">
-                          Подробнее
+                          {text(catalog + ".details")}
                         </span>
                       </div>
                     </div>
@@ -240,7 +241,7 @@ function CatalogSection({ horses, trainers, onChoose, catalog }: CatalogProps & 
                           Биография наставника
                         </span>
                         <span className="inline-flex items-center gap-1 font-semibold text-club-action group-hover:translate-x-1 transition-transform">
-                          Подробнее
+                          {text(catalog + ".details")}
                         </span>
                       </div>
                     </div>
@@ -389,7 +390,7 @@ function CatalogSection({ horses, trainers, onChoose, catalog }: CatalogProps & 
                     }}
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-club-ink px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:scale-105 hover:bg-club-secondary active:scale-95 sm:w-auto"
                   >
-                    <span>Записаться</span>
+                    <span>{text(catalog + ".cta")}</span>
                   </a>
                 </div>
               </div>

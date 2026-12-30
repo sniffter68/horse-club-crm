@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.route('**/api/public/content', route => route.fulfill({ json: { horses: [], trainers: [], services: [] } }));
+  await page.route('**/api/public/content', route => route.fulfill({ json: { horses: Array.from({length:3},(_,i)=>({id:'test-horse-'+i,name:'Тестовая лошадь '+(i+1),breed:'Орловская',role:'Для начинающих',imageUrl:null})), trainers:[{id:'test-trainer',name:'Тестовый инструктор',role:'Инструктор',imageUrl:null}], services:[] } }));
 });
 
 test('local assets load and broken catalog, logo and hero images recover once', async ({ page }) => {

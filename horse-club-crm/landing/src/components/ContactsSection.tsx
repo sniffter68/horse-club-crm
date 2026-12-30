@@ -1,3 +1,4 @@
+import { useWebsite } from '../WebsiteContent';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { phoneDigits, phoneMask, sendLead } from '../lead';
@@ -5,13 +6,13 @@ import { PrivacyPolicyLink } from './PrivacyPolicyLink';
 import { legal } from '../legal';
 import { firstLesson, otherServices, bookingNotes, type BookingSelection, type BookingKind, type ChooseBooking } from '../booking';
 import type { PublicService } from '../usePublicContent';
-import { landingData } from '../data/landingContent';
 
 export function ContactsSection({ services, selection, onChoose, onRemove, onReset, quickBookingOpen, onCloseQuickBooking }: {
   quickBookingOpen: boolean; onCloseQuickBooking: () => void;
   services: PublicService[]; selection: BookingSelection; onChoose: ChooseBooking;
   onRemove: (kind: BookingKind) => void; onReset: () => void;
 }): ReactElement {
+  const { text, preview } = useWebsite();
   const reducedMotion = useReducedMotion();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -49,6 +50,7 @@ export function ContactsSection({ services, selection, onChoose, onRemove, onRes
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (preview) { setError("Предпросмотр: реальная заявка не отправляется"); return; }
     if (submitting.current) return;
     const form = e.currentTarget;
     const invalid = !name.trim() ? ['Укажите имя', 'contact-name']
@@ -133,10 +135,10 @@ export function ContactsSection({ services, selection, onChoose, onRemove, onRes
                   Онлайн-запись
                 </div>
                 <h3 id="booking-heading" tabIndex={-1} className="font-serif text-club-deep text-lg sm:text-xl font-semibold">
-                  Запись на первое занятие
+                  {text("contacts.formHeadline")}
                 </h3>
                 <p className="mt-1 text-sm sm:text-base text-club-secondary">
-                  Оставьте контактные данные — администратор клуба перезвонит вам и поможет подобрать удобное время
+                  {text("contacts.formIntro")}
                 </p>
               </div>
 
@@ -263,11 +265,11 @@ export function ContactsSection({ services, selection, onChoose, onRemove, onRes
                   disabled={loading}
                   className="w-full cursor-pointer rounded-2xl bg-club-action py-4 text-sm font-semibold text-white shadow-lg transition-all hover:bg-club-deep hover:scale-[1.01] active:scale-[0.99] disabled:cursor-wait disabled:opacity-60 disabled:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-club-action"
                 >
-                  {loading ? 'Отправляем…' : 'Оставить заявку на первое занятие'}
+                  {loading ? 'Отправляем…' : text("contacts.submit")}
                 </button>
 
                 <div className="mt-3 text-center text-sm text-club-secondary">
-                  Перезвоним или напишем в течение 15 минут
+                  {text("contacts.formNote")}
                 </div>
               </div>
             </motion.form>
@@ -293,14 +295,14 @@ export function ContactsSection({ services, selection, onChoose, onRemove, onRes
         <div className="mb-6 md:mb-8 flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
           <div>
             <span className="text-sm font-semibold text-club-sand">
-              Связь и бронирование
+              {text("contacts.eyebrow")}
             </span>
             <h2 className="leading-[1.125] mt-3 font-serif tracking-tight text-club-sand text-2xl sm:text-3xl lg:text-4xl font-normal">
-              Визит в клуб
+              {text("contacts.title")}
             </h2>
           </div>
           <p className="max-w-md text-sm sm:text-base leading-relaxed text-club-sand">
-            Расскажите, кто приедет и что вас волнует. Поможем выбрать спокойный формат знакомства и согласуем время визита.
+            {text("contacts.description")}
           </p>
         </div>
 
@@ -313,15 +315,15 @@ export function ContactsSection({ services, selection, onChoose, onRemove, onRes
                 Локация клуба
               </span>
               <h3 className="mt-2 font-serif text-white text-lg sm:text-xl font-semibold">
-                Тамбов, ул. Бастионная, 22АС2
+                {text("contacts.address")}
               </h3>
               <p className="mt-2 text-sm sm:text-base leading-relaxed text-club-sand">
-                Удобный подъезд с закрытой охраняемой парковкой для гостей клуба.
+                {text("contacts.parking")}
               </p>
 
               <div className="mt-6 flex flex-wrap gap-2.5">
                 <a
-                  href="https://yandex.ru/maps/?text=Тамбов+ул+Бастионная+22АС2"
+                  href={text("contacts.map")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-medium text-club-sand transition-all hover:bg-white/20 active:scale-95"
@@ -329,7 +331,7 @@ export function ContactsSection({ services, selection, onChoose, onRemove, onRes
                   <span>Яндекс Карты</span>
                 </a>
                 <a
-                  href="https://2gis.ru/tambov"
+                  href={text("contacts.map2")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-medium text-club-sand transition-all hover:bg-white/20 active:scale-95"
@@ -346,13 +348,13 @@ export function ContactsSection({ services, selection, onChoose, onRemove, onRes
                   Прямой телефон
                 </span>
                 <a
-                  href={`tel:${landingData.contacts.phone.replace(/[^+\d]/g, '')}`}
+                  href={`tel:${text("contacts.phone").replace(/[^+\d]/g, '')}`}
                   className="mt-2 block whitespace-nowrap font-serif text-xl text-white transition-colors hover:text-club-sand"
                 >
-                  {landingData.contacts.phone}
+                  {text("contacts.phone")}
                 </a>
                 <span className="mt-1 block text-sm text-club-sand">
-                  {landingData.contacts.workingHours}
+                  {text("contacts.hours")}
                 </span>
               </div>
 
@@ -362,18 +364,18 @@ export function ContactsSection({ services, selection, onChoose, onRemove, onRes
                 </span>
                 <div className="mt-2 flex flex-wrap gap-3">
                   <a
-                    href={landingData.contacts.vkGroup}
+                    href={text("contacts.vk")}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-11 items-center font-serif text-base text-club-sand underline underline-offset-4 hover:text-white transition-colors"
                   >
                     ВКонтакте
                   </a>
-                  <a href={landingData.contacts.max} target="_blank" rel="noopener noreferrer"
+                  <a href={text("contacts.max")} target="_blank" rel="noopener noreferrer"
                     className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">MAX</a>
                 </div>
                 <span className="mt-1 block text-sm text-club-sand">
-                  События и жизнь клуба
+                  {text("contacts.news")}
                 </span>
               </div>
             </div>

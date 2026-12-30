@@ -58,8 +58,8 @@ test('first lesson submits without a discipline ID and policy opens with keyboar
   await page.getByLabel(/^Телефон/).fill('89991234567');
   await page.getByLabel('Я согласен на обработку персональных данных').check();
   await page.getByRole('button', { name: 'Оставить заявку на первое занятие', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Заявка принята!');
-  await expect(page.getByRole('status')).toContainText('чтобы согласовать дату и время первого занятия');
+  await expect(page.locator('#contacts').getByRole('status')).toContainText('Заявка принята!');
+  await expect(page.locator('#contacts').getByRole('status')).toContainText('чтобы согласовать дату и время первого занятия');
   expect(payload).toMatchObject({ direction: firstLesson, phone: '+79991234567', consentAccepted: true, source: 'landing' });
   expect(payload).not.toHaveProperty('serviceId');
 });

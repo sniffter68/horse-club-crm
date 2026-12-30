@@ -46,6 +46,19 @@
 
 {$CRM_SITE} {
 	import common
+
+	# Only the dedicated CRM-owned preview may be framed by its own origin.
+	# The real public site and the rest of the CRM retain DENY protection.
+	@sitePreview path /site-preview /site-preview/*
+	handle @sitePreview {
+		header X-Frame-Options SAMEORIGIN
+		header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'"
+		uri strip_prefix /site-preview
+		root * /var/www/landing-dist/preview
+		try_files {path} /index.html
+		header Cache-Control "no-store"
+		file_server
+	}
 	@trainerTma path /tma/trainer /tma/trainer/
 	handle @trainerTma {
 		header -X-Frame-Options
@@ -78,6 +91,17 @@
 
 {$LANDING_SITE} {
 	import common
+
+	# Render the current published SEO metadata and an inert JSON snapshot in initial HTML.
+	@landingEntry path / /index.html
+	handle @landingEntry {
+		rewrite * /api/public/site/html
+		reverse_proxy backend:3000
+	}
+	@previewBuild path /preview /preview/*
+	handle @previewBuild {
+		respond "Not Found" 404
+	}
 	@vkApp path /vk-app /vk-app/*
 	handle @vkApp {
 		header -X-Frame-Options

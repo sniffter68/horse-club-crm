@@ -1,42 +1,12 @@
+import { useWebsite } from '../WebsiteContent';
 import { otherServices, type ChooseBooking } from '../booking';
 import { Carousel } from './Carousel';
 import { type ReactElement } from 'react';
 import { motion } from 'framer-motion';
 
-interface StandardItem {
-  number: string;
-  category: string;
-  title: string;
-  description: string;
-  metricLabel: string;
-  metricValue: string;
-  tag: string;
-}
-
-const standards: StandardItem[] = [
-  {
-    number: '01', category: 'Поддержка', title: 'Лошадь держит тренер',
-    description: 'Новичка не оставляем одного ни на секунду. Тренер всё время держит лошадь под уздцы, объясняет, что делать, и помогает почувствовать себя увереннее.',
-    metricLabel: 'На первом занятии', metricValue: 'Всегда рядом', tag: 'Вы не одни',
-  },
-  {
-    number: '02', category: 'Экипировка', title: 'Шлем и экипировку выдаём бесплатно',
-    description: 'Ничего покупать заранее не нужно. Подберём шлем по размеру, поможем надеть и проверим посадку перед занятием.',
-    metricLabel: 'Для первого визита', metricValue: 'Всё подберём', tag: 'Без лишних покупок',
-  },
-  {
-    number: '03', category: 'Ваш темп', title: 'Занятия в спокойном шаговом ритме',
-    description: 'Первый урок — знакомство и спокойная прогулка. Никакой спешки: переходим на рысь только когда всадник сам готов. Можно остановиться и сделать паузу.',
-    metricLabel: 'Начинаем', metricValue: 'Со шага', tag: 'Без спешки',
-  },
-  {
-    number: '04', category: 'Знакомство', title: 'Специально обученные, добрые лошади',
-    description: 'Учебные лошади проходят отбор по характеру и привыкли к детям и первым шагам. Тренер покажет, как подойти, погладить и предложить угощение.',
-    metricLabel: 'Основа общения', metricValue: 'Доверие', tag: 'Привыкли к новичкам',
-  },
-];
-
 export function ClubStandardsSection({ onChoose }: { onChoose: ChooseBooking }): ReactElement {
+  const { text, list } = useWebsite();
+  const standards: Record<string,string>[] = list("about.cards").map((item, index) => ({...item, number: String(index + 1).padStart(2, "0")}));
   return (
     <section
       id="about"
@@ -53,20 +23,20 @@ export function ClubStandardsSection({ onChoose }: { onChoose: ChooseBooking }):
         <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
           <div>
             <span className="text-sm font-semibold text-club-action">
-              Первый раз в клубе
+              {text("about.eyebrow")}
             </span>
             <h2 className="leading-[1.125] mt-3 font-serif tracking-tight text-club-ink text-2xl sm:text-3xl lg:text-4xl font-normal">
-              С заботой о вашем спокойствии
+              {text("about.title")}
             </h2>
           </div>
           <p className="max-w-md text-sm sm:text-base leading-relaxed text-club-secondary">
-            Волноваться перед первым занятием нормально. Расскажите нам о своих опасениях — познакомимся с лошадьми в удобном для вас темпе.
+            {text("about.description")}
           </p>
         </div>
 
         {/* Карусель стандартов */}
         <div className="mt-6 md:mt-8">
-          <Carousel label="С заботой о вашем спокойствии">
+          <Carousel label={text("about.title")}>
             {standards.map((item, index) => (
               <motion.div
                 key={item.number}
@@ -118,10 +88,10 @@ export function ClubStandardsSection({ onChoose }: { onChoose: ChooseBooking }):
         <div className="mt-6 md:mt-8 rounded-[2.2rem] border border-black/5 bg-club-sand/50 p-5 md:p-6  backdrop-blur-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="max-w-2xl">
             <h4 className="font-serif text-xl sm:text-2xl font-normal text-club-ink">
-              Можно начать просто с общения
+              {text("about.calloutTitle")}
             </h4>
             <p className="mt-2 text-sm sm:text-base text-club-secondary leading-relaxed">
-              Приезжайте всей семьёй: погладим лошадь, угостим морковкой с разрешения тренера и сделаем фото. Садиться в седло сразу необязательно.
+              {text("about.calloutDescription")}
             </p>
           </div>
           <a
@@ -129,7 +99,7 @@ export function ClubStandardsSection({ onChoose }: { onChoose: ChooseBooking }):
             onClick={event => { event.preventDefault(); onChoose('service', otherServices[3]); }}
             className="shrink-0 rounded-full bg-club-ink px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-club-secondary hover:scale-105 active:scale-95"
           >
-            Приехать на экскурсию ↗
+            {text("about.cta")}
           </a>
         </div>
       </div>

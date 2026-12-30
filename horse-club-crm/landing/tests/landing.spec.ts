@@ -43,11 +43,11 @@ test('validates input, masks phone, sends real form data and waits for success w
   await expect(page.getByLabel(/^Телефон/)).toHaveValue('+7 (999) 123-45-67');
   await page.getByRole('button', { name: 'Оставить заявку на первое занятие' }).click();
   await expect(page.getByRole('button', { name: 'Отправляем…' })).toBeDisabled();
-  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.locator('#contacts').getByRole('status')).toHaveCount(0);
   await page.locator('form').dispatchEvent('submit');
   expect(requests).toBe(1);
   release();
-  await expect(page.getByRole('status')).toContainText('Заявка принята');
+  await expect(page.locator('#contacts').getByRole('status')).toContainText('Заявка принята');
   expect(sent).toEqual({ name: 'Анна', phone: '+79991234567', direction: 'Индивидуальная тренировка', source: 'landing',
     notes: 'Первое занятие', consentAccepted: true, consentVersion: expectedConsentVersion });
   expect(requests).toBe(1);
@@ -68,7 +68,7 @@ test('preserves form after server error and supports retry', async ({ page }) =>
   await expect(page.locator('#booking-form')).toContainText('Выбранная услуга: Индивидуальная тренировка');
   await page.screenshot({ path: test.info().outputPath('contacts-error.png') });
   await page.getByRole('button', { name: 'Оставить заявку на первое занятие' }).click();
-  await expect(page.getByRole('status')).toContainText('Заявка принята');
+  await expect(page.locator('#contacts').getByRole('status')).toContainText('Заявка принята');
   expect(requests).toBe(2);
 });
 
@@ -85,5 +85,5 @@ test('network failure never shows a success screen', async ({ page }) => {
   await fillForm(page);
   await page.getByRole('button', { name: 'Оставить заявку на первое занятие' }).click();
   await expect(page.getByRole('alert')).toContainText('Проверьте интернет');
-  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.locator('#contacts').getByRole('status')).toHaveCount(0);
 });

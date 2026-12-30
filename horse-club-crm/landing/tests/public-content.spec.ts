@@ -47,7 +47,7 @@ test('loads public records, updates service selection and opens real horse/train
 });
 
 for (const scenario of ['empty', 'error', 'malformed', 'partial']) {
-  test(`renders defaults for ${scenario} content at mobile width`, async ({ page }) => {
+  test(`never restores unpublished catalog records for ${scenario} content at mobile width`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route('**/api/public/content', route => route.fulfill({
       status: scenario === 'error' ? 503 : 200,
@@ -56,7 +56,8 @@ for (const scenario of ['empty', 'error', 'malformed', 'partial']) {
         : { horses: [], trainers: [], services: [] },
     }));
     await page.goto('/');
-    await expect(page.locator('#horses-trainers h3').first()).toBeVisible();
+    await expect(page.locator('#horses-trainers .club-carousel__slide > button')).toHaveCount(0);
+    await expect(page.locator('#horses-trainers')).toContainText(/Нет опубликованных карточек|Каталог временно недоступен/);
     await expect(page.locator('#services').getByRole('button').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Лошадь из CRM' })).toHaveCount(0);
     if (scenario === 'partial') await expect(page.locator('#services')).toContainText('Занятие из CRM');

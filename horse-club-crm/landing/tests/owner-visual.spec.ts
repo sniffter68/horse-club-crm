@@ -4,7 +4,7 @@ for (const width of [320, 375, 768, 1280, 1440]) {
   test(`service carousel, quick booking and contacts at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.route('**/api/public/content', route => route.fulfill({ json: {} }));
+    await page.route('**/api/public/content', route => route.fulfill({ json: { horses: [], trainers: [], services: Array.from({length:4},(_,i)=>({id:`demo-service-${i}`,name:`Тестовая услуга ${i+1}`,price:1200,durationMinutes:45,imageUrl:null})) } }));
     let payload: Record<string, unknown> = {};
     await page.route('**/api/leads', route => {
       payload = route.request().postDataJSON();

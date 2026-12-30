@@ -20,7 +20,7 @@ test('real API accepts a public lead from the landing form', async ({ page }) =>
     const saved = await response
     expect(saved.status()).toBe(201)
     expect(saved.request().headers()).not.toHaveProperty('authorization')
-    await expect(page.getByRole('status')).toContainText('Заявка принята')
+    await expect(page.locator('#contacts').getByRole('status')).toContainText('Заявка принята')
     const exists = execFileSync(process.execPath, ['--env-file=.env', '-e', `
       const {PrismaClient}=require('@prisma/client');const p=new PrismaClient();
       p.leadRequest.findFirst({where:{phone:process.argv[1],firstName:process.argv[2]}}).then(row=>process.stdout.write(String(row?.status==='PENDING'&&row.consentSource==='LANDING'))).finally(()=>p.$disconnect());

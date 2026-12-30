@@ -67,6 +67,7 @@ const catalogs = [
   { name: 'stalls', ListPage: StallList, CreatePage: StallCreate, EditPage: StallEdit, label: 'Денники' },
   { name: 'boarding-contracts', ListPage: BoardingContractList, CreatePage: BoardingContractCreate, EditPage: BoardingContractEdit, label: 'Договоры постоя' },
 ] as const
+const WebsitePage = lazy(() => import('./pages/website/WebsitePage').then(module => ({ default: module.WebsitePage })))
 const SchedulePage = lazy(() => import('./pages/schedule').then(module => ({ default: module.SchedulePage })))
 const THEME_STORAGE_KEY = 'horsecrm.color_mode'
 const resources: ResourceProps[] = [
@@ -77,6 +78,7 @@ const resources: ResourceProps[] = [
   { name: 'lesson-history', list: '/lesson-history', meta: { label: 'Журнал занятий' } },
   ...catalogs.map(({ name, label }) => ({ name, list: `/${name}`, create: `/${name}/new`, edit: `/${name}/edit/:id`, meta: { label } })),
   { name: 'settings', list: '/settings', meta: { label: 'Настройки' } },
+  { name: 'website', list: '/website', meta: { label: 'Управление сайтом' } },
   { name: 'memberships', list: '/memberships', create: '/memberships/new', meta: { label: 'Абонементы' } },
   { name: 'pricing-plans', list: '/pricing-plans', create: '/pricing-plans/new', edit: '/pricing-plans/edit/:id', meta: { label: 'Тарифы' } },
   { name: 'users', list: '/users', create: '/users/new', meta: { label: 'Пользователи' } },
@@ -207,6 +209,7 @@ export default function App() {
                 ))}
                 <Route path="schedule" element={<Suspense fallback={<LoadingPage />}><SchedulePage /></Suspense>} />
                 <Route path="lesson-history" element={<LessonHistoryPage />} />
+                <Route path="website" element={<Suspense fallback={<LoadingPage />}><WebsitePage /></Suspense>} />
                 <Route path="settings" element={<SettingsPage newYear={newYearTheme.enabled} onNewYearChange={newYearTheme.change} storageUnavailable={newYearTheme.storageUnavailable} />} />
                 <Route path="memberships"><Route index element={<MembershipList />} /><Route path="new" element={<MembershipCreate />} /></Route>
                 <Route path="pricing-plans"><Route index element={<PricingPlanList />} /><Route path="new" element={<PricingPlanCreate />} /><Route path="edit/:id" element={<PricingPlanEdit />} /></Route>

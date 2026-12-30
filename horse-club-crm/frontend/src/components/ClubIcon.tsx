@@ -36,7 +36,7 @@ const resourceIcons: Readonly<Record<string, ClubIconName>> = {
   vet: 'veterinary', 'vet/procedures': 'veterinary', 'vet/medications': 'veterinary',
   'vet-specialists': 'veterinary', 'vet-print': 'reports', 'horse-health-logs': 'veterinary',
   staff: 'trainer', trainers: 'trainer', services: 'riding', arenas: 'horseshoe',
-  users: 'clients', settings: 'settings', leads: 'notifications',
+  users: 'clients', settings: 'settings', leads: 'notifications', website: 'settings',
 }
 
 export function clubResourceIcon(resource: string): ClubIconName | undefined {

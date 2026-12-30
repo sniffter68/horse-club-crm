@@ -5,7 +5,7 @@ for (const width of [375, 390, 768, 1023, 1024, 1025, 1280, 1440, 1920]) {
   test(`hero text and photo stay separate at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 1280 ? 800 : 1080 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.route('**/api/public/content', route => route.fulfill({ json: {} }));
+    await page.route('**/api/public/content', route => route.fulfill({ json: { horses: Array.from({length:3},(_,i)=>({id:'test-horse-'+i,name:'Тестовая лошадь '+(i+1),breed:'Орловская',role:'Для начинающих',imageUrl:null})), trainers:[{id:'test-trainer',name:'Тестовый инструктор',role:'Инструктор',imageUrl:null}], services:[] } }));
     await page.goto('/');
     const heading = page.locator('#hero-heading');
     await expect(heading).toHaveText('Ваш первый шаг к лошадям — без страха и суеты');
@@ -23,7 +23,7 @@ for (const width of [375, 390, 768, 1023, 1024, 1025, 1280, 1440, 1920]) {
 }
 
 test('hero photo stays still and recovers to a local family image', async ({ page }) => {
-  await page.route('**/api/public/content', route => route.fulfill({ json: {} }));
+  await page.route('**/api/public/content', route => route.fulfill({ json: { horses: Array.from({length:3},(_,i)=>({id:'test-horse-'+i,name:'Тестовая лошадь '+(i+1),breed:'Орловская',role:'Для начинающих',imageUrl:null})), trainers:[{id:'test-trainer',name:'Тестовый инструктор',role:'Инструктор',imageUrl:null}], services:[] } }));
   await page.route('**/images/first-meeting.jpg', route => route.abort());
   await page.goto('/');
   const photo = page.locator('.landing-hero__photo');
@@ -38,7 +38,7 @@ test('hero photo stays still and recovers to a local family image', async ({ pag
 test('landing text meets AA contrast after reveals and in the booking form', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.route('**/api/public/content', route => route.fulfill({ json: {} }));
+  await page.route('**/api/public/content', route => route.fulfill({ json: { horses: Array.from({length:3},(_,i)=>({id:'test-horse-'+i,name:'Тестовая лошадь '+(i+1),breed:'Орловская',role:'Для начинающих',imageUrl:null})), trainers:[{id:'test-trainer',name:'Тестовый инструктор',role:'Инструктор',imageUrl:null}], services:[] } }));
   await page.goto('/');
   for (const id of ['services', 'horses-trainers', 'about', 'first-lesson', 'gift-certificates', 'contacts']) {
     await page.locator(`#${id}`).scrollIntoViewIfNeeded();

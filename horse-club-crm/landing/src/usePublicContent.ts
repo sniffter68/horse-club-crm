@@ -2,18 +2,14 @@ import { useEffect, useState } from 'react';
 import { resolveCatalogImage } from './catalogImage';
 import { catalogLabel, formatPrice } from './catalogFormat';
 import { API_BASE } from './apiBase';
-import { landingData, type HorseCard, type TrainerCard, type ServiceItem } from './data/landingContent';
+import type { HorseCard, TrainerCard, ServiceItem } from './data/landingContent';
 
 export interface PublicHorse extends HorseCard { description: string }
 export interface PublicTrainer extends TrainerCard { description: string; qualification: string; specializations: string[] }
 export interface PublicService extends ServiceItem { durationMinutes?: number }
-export interface PublicContent { horses: PublicHorse[]; trainers: PublicTrainer[]; services: PublicService[] }
+export interface PublicContent { horses: PublicHorse[]; trainers: PublicTrainer[]; services: PublicService[]; status: 'loading' | 'ready' | 'error' }
 
-export const fallbackContent: PublicContent = {
-  horses: landingData.horses.map(item => ({ ...item, description: '' })),
-  trainers: landingData.trainers.map(item => ({ ...item, description: '', qualification: '', specializations: [] })),
-  services: landingData.services,
-};
+export const fallbackContent: PublicContent = {horses:[],trainers:[],services:[],status:'loading'};
 
 type Row = Record<string, unknown>;
 function rows(value: unknown): Row[] {
@@ -27,7 +23,7 @@ function photo(value: unknown): string {
 }
 
 export function parsePublicContent(value: unknown): PublicContent {
-  if (!value || typeof value !== 'object') return fallbackContent;
+  if (!value || typeof value !== 'object') return {...fallbackContent,status:'error'};
   const data = value as Row;
   const horses = rows(data.horses).map(item => ({
     id: text(item.id), name: text(item.name), breed: text(item.breed),
@@ -47,9 +43,7 @@ export function parsePublicContent(value: unknown): PublicContent {
     };
   });
   return {
-    horses: horses.length ? horses : fallbackContent.horses,
-    trainers: trainers.length ? trainers : fallbackContent.trainers,
-    services: services.length ? services : fallbackContent.services,
+    horses, trainers, services, status: 'ready',
   };
 }
 
@@ -57,11 +51,11 @@ export function usePublicContent(): PublicContent {
   const [content, setContent] = useState(fallbackContent);
   useEffect(() => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    const timeout = window.setTimeout(() => { setContent({...fallbackContent,status:"error"}); controller.abort(); }, 8000);
     void fetch(`${API_BASE}/public/content`, { signal: controller.signal, credentials: 'omit' })
       .then(response => { if (!response.ok) throw new Error('Content unavailable'); return response.json() as Promise<unknown>; })
       .then(data => { if (!controller.signal.aborted) setContent(parsePublicContent(data)); })
-      .catch(() => { /* Keep the default content on network, timeout or JSON errors. */ })
+      .catch(() => { if (!controller.signal.aborted) setContent({...fallbackContent,status:'error'}); })
       .finally(() => window.clearTimeout(timeout));
     return () => { controller.abort(); window.clearTimeout(timeout); };
   }, []);

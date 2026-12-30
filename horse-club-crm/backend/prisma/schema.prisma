@@ -1409,3 +1409,25 @@ model FinancialPeriodClosing {
   closedAt DateTime @default(now()) @db.Timestamptz(6)
   @@unique([type, periodStart])
 }
+
+
+// Website content is separate from operational catalog and booking records.
+model WebsiteDraft {
+  id Int @id @default(1)
+  revision Int @default(1)
+  content Json
+  publishedVersion Int @default(1)
+  updatedById String? @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+}
+model WebsiteVersion {
+  version Int @id
+  content Json
+  authorId String? @db.Uuid
+  publishedAt DateTime @default(now()) @db.Timestamptz(6)
+}
+model WebsiteMedia {
+  url String @id
+  label String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+}

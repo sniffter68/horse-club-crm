@@ -63,7 +63,7 @@ for (const width of [390, 768, 1440]) {
 test('touch swipes advance without opening a card; vertical gestures stay available', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
-  await page.route('**/api/public/content', route => route.fulfill({ json: { horses: [], trainers: [], services: [] } }));
+  await page.route('**/api/public/content', route => route.fulfill({ json: { horses: Array.from({length:3},(_,i)=>({id:'test-horse-'+i,name:'Тестовая лошадь '+(i+1),breed:'Орловская',role:'Для начинающих',imageUrl:null})), trainers:[{id:'test-trainer',name:'Тестовый инструктор',role:'Инструктор',imageUrl:null}], services:[] } }));
   await page.goto('/');
   const carousel = page.getByRole('region', { name: 'Лошади клуба', exact: true });
   await carousel.scrollIntoViewIfNeeded();
