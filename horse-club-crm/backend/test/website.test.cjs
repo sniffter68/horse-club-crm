@@ -29,7 +29,7 @@ test('website initial seed matches all fields and protects required sections and
   assert.equal(validateSiteContent(next).values['faq.questions'].length,8);
 });
 test('website SEO is rendered in raw HTML, escapes markup and embeds only the published snapshot',()=>{
-  const template=fs.readFileSync('../landing/dist/index.html','utf8');
+  const template=fs.readFileSync(require('node:path').join(__dirname,'../../landing/index.html'),'utf8');
   const content=structuredClone(DEFAULT_SITE);
   content.values['seo.title']='Новый <script> & "заголовок"';
   content.values['seo.description']='Описание </script><script>alert(1)</script>';
