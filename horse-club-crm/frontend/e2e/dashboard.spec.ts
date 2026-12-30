@@ -927,3 +927,138 @@ test('dashboard V2 permission gates hide daily cash, staff, horse data and atten
   await expect(page.locator('.daily-workloads,.workspace-finance-card')).toHaveCount(0)
   await expect(page.locator('.daily-quick-actions').getByRole('button')).toHaveCount(0)
 })
+
+for (const width of [1440,390,320]) test(`new year theme toggle restores original appearance at ${width}px`, async ({page},info) => {
+  await setup(page)
+  await page.setViewportSize({width,height:900})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  const {rows,summary}=demoDaily()
+  await page.route('**/api/dashboard/summary',route=>route.fulfill({json:summary}))
+  await page.route('**/api/workspace/admin-summary',route=>route.fulfill({json:workspaceSummary({
+    kpi:{lessonsToday:16,activeRiders:52,awaitingConfirmation:1,newLeads:2},today:rows,week:rows,unconfirmed:[rows[3]],
+    finance:{accrued:'30000',paid:'20000',debt:'10000',mainBalance:125000,boardingBalance:32500,recognizedMembershipRevenue:'5000'},
+    leadRequests:[{id:'lead1',firstName:'Анастасия',phone:'+79000000001',email:null,preferences:null,createdAt:'2026-10-20T07:42:00Z',service:null},
+      {id:'lead2',firstName:'Дмитрий',phone:'+79000000002',email:null,preferences:null,createdAt:'2026-10-20T06:18:00Z',service:null}]
+  })}))
+  await page.route('**/api/cashbox/summary',route=>route.fulfill({json:{monthlyActivity:{main:{net:'125000',operationsCount:12},boarding:{net:'32500',operationsCount:3}}}}))
+  const writes:string[]=[]
+  page.on('request',req=>{ if(req.url().includes('/api/') && !['GET','HEAD','OPTIONS'].includes(req.method())) writes.push(req.method()+' '+req.url()) })
+  await page.goto('/settings?tab=themes')
+  const themeSwitch=page.getByRole('switch',{name:'Новогоднее оформление'})
+  await expect(themeSwitch).not.toBeChecked()
+  const original=await page.locator('html').evaluate(node=>getComputedStyle(node).getPropertyValue('--crm-alabaster').trim())
+  expect(original).toBe('#f7f4f0')
+  await themeSwitch.focus();await themeSwitch.press('Space')
+  await expect(themeSwitch).toBeChecked()
+  await expect(page.locator('html')).toHaveAttribute('data-seasonal','new-year')
+  expect(await page.evaluate(()=>localStorage.getItem('horsecrm.new_year_theme'))).toBe('true')
+  await page.screenshot({path:info.outputPath('new-year-settings.png')})
+  await page.goto('/dashboard')
+  await expect(page.locator('.new-year-greeting')).toContainText('С Новым 2027 годом!')
+  await expect(page.locator('.daily-metrics').getByRole('link')).toHaveCount(4)
+  await expect(page.locator('.daily-metrics')).toContainText('Здоровы 12')
+  await expect(page.locator('.workspace-lesson')).toHaveCount(4)
+  await expect(page.locator('.daily-alert')).toHaveCount(2)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  expect(await page.locator('.crm-main').evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true)
+  if(width===1440) {
+    await expect(page.locator('.new-year-garland img')).toBeVisible()
+    expect(await page.locator('.new-year-garland').evaluate(node=>node.getBoundingClientRect().height)).toBe(0)
+    await expect(page.locator('.new-year-sidebar-art')).toBeVisible()
+    await expect(page.locator('.crm-sidebar')).toHaveCSS('width','215px')
+    const garland=page.locator('.new-year-garland img')
+    await expect.poll(()=>garland.evaluate((img:HTMLImageElement)=>img.complete && img.naturalWidth>0)).toBe(true)
+  } else {
+    await expect(page.locator('.mobile-dashboard-topbar')).toBeVisible()
+    await expect(page.getByRole('navigation',{name:'Быстрая навигация'})).toBeVisible()
+  }
+  await page.screenshot({path:info.outputPath('new-year-dashboard.png')})
+  if(width===1440) {
+    await page.locator('.ant-layout-sider-trigger').click()
+    await expect(page.locator('.crm-sidebar')).toHaveCSS('width','80px')
+    await expect(page.locator('.new-year-sidebar-art')).toHaveCount(0)
+    await page.locator('.ant-layout-sider-trigger').click()
+    await expect(page.locator('.crm-sidebar')).toHaveCSS('width','215px')
+    await page.getByRole('button',{name:'Включить тёмную тему'}).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+    await expect(page.locator('html')).toHaveAttribute('data-seasonal','new-year')
+    const contrast = await page.locator('.daily-status-tags .ant-tag').evaluateAll(nodes=>nodes.map(node=>{
+      const style=getComputedStyle(node)
+      const luminance=(value:string)=>{const channels=value.match(/\d+(?:\.\d+)?/g)!.slice(0,3).map(Number).map(v=>{const s=v/255;return s<=0.04045?s/12.92:((s+0.055)/1.055)**2.4});return channels[0]*0.2126+channels[1]*0.7152+channels[2]*0.0722}
+      const colors=[luminance(style.color),luminance(style.backgroundColor)].sort((a,b)=>a-b)
+      return (colors[1]+0.05)/(colors[0]+0.05)
+    }))
+    expect(Math.min(...contrast)).toBeGreaterThanOrEqual(4.5)
+    await page.screenshot({path:info.outputPath('new-year-dark.png')})
+  }
+  await page.goto('/clients')
+  await expect(page.locator('html')).toHaveAttribute('data-seasonal','new-year')
+  await expect(page.locator('.new-year-greeting')).toHaveCount(0)
+  await page.goto('/settings?tab=themes')
+  await expect(themeSwitch).toBeChecked()
+  await themeSwitch.click()
+  await expect(themeSwitch).not.toBeChecked()
+  await expect(page.locator('html')).not.toHaveAttribute('data-seasonal','new-year')
+  expect(await page.evaluate(()=>localStorage.getItem('horsecrm.new_year_theme'))).toBe('false')
+  if(width===1440) {
+    await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+    await page.getByRole('button',{name:'Включить светлую тему'}).click()
+  }
+  expect(await page.locator('html').evaluate(node=>getComputedStyle(node).getPropertyValue('--crm-alabaster').trim())).toBe(original)
+  await page.reload()
+  await expect(themeSwitch).not.toBeChecked()
+  await expect(page.locator('.new-year-sidebar-art,.new-year-garland,.new-year-greeting')).toHaveCount(0)
+  expect(writes).toEqual([])
+})
+
+test('new year theme honours reduced motion in the vector garland',async({page,context})=>{
+  await setup(page)
+  await page.addInitScript(()=>localStorage.setItem('horsecrm.new_year_theme','true'))
+  await page.setViewportSize({width:1440,height:900})
+  await page.goto('/dashboard')
+  const src=await page.locator('.new-year-garland img').getAttribute('src')
+  expect(src).toBeTruthy()
+  const asset=await context.newPage()
+  await asset.emulateMedia({reducedMotion:'no-preference'})
+  await asset.goto(new URL(src!,page.url()).href)
+  await expect(asset.locator('.twinkle').first()).toHaveCSS('animation-name','seasonal-twinkle')
+  await asset.emulateMedia({reducedMotion:'reduce'})
+  await expect(asset.locator('.twinkle').first()).toHaveCSS('animation-name','none')
+  await asset.close()
+})
+
+test('new year theme propagates across tabs and keeps settings when storage fails', async({page,context})=>{
+  await setup(page)
+  await page.goto('/settings?tab=themes')
+  const other=await context.newPage()
+  await other.route('**/api/settings/access/me*',route=>route.fulfill({json:{role:'ADMIN',permissions:{lessonCreateOwn:true,lessonCreateAny:true,financeRead:true}}}))
+  await other.route('**/api/settings/my-permissions*',route=>route.fulfill({json:{role:'ADMIN',modules:modules.map(module=>({module,isEnabled:true,accessLevel:'FULL'}))}}))
+  await other.route('**/api/cashbox/summary',route=>route.fulfill({json:{mainBalance:0,boardingBalance:0}}))
+  await other.route('https://fonts.googleapis.com/**',route=>route.fulfill({contentType:'text/css',body:''}))
+  await other.goto(new URL('/settings?tab=themes',page.url()).href)
+  const control=page.getByRole('switch',{name:'Новогоднее оформление'})
+  const otherControl=other.getByRole('switch',{name:'Новогоднее оформление'})
+  await expect(otherControl).not.toBeChecked()
+  await control.click()
+  await expect(otherControl).toBeChecked()
+  await control.click()
+  await expect(otherControl).not.toBeChecked()
+  await other.close()
+  await page.evaluate(()=>{
+    const original=Storage.prototype.setItem
+    Storage.prototype.setItem=function(key,value){if(key==='horsecrm.new_year_theme')throw new Error('Storage disabled');return original.call(this,key,value)}
+  })
+  await control.click()
+  await expect(control).toBeChecked()
+  await expect(page.getByText('Браузер не разрешил сохранить выбор. Тема действует до перезагрузки.')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-seasonal','new-year')
+})
+
+test('new year theme preserves trainer access restrictions',async({page})=>{
+  await setup(page,'TRAINER')
+  await page.addInitScript(()=>localStorage.setItem('horsecrm.new_year_theme','true'))
+  await page.goto('/settings?tab=themes')
+  await expect(page).toHaveURL(/\/trainer$/)
+  await expect(page.locator('html')).not.toHaveAttribute('data-seasonal','new-year')
+  await expect(page.getByRole('switch',{name:'Новогоднее оформление'})).toHaveCount(0)
+})

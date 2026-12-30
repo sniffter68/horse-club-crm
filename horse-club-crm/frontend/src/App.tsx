@@ -4,6 +4,7 @@ import { StaffPage } from './pages/staff'
 import { CashDeskProvider } from './pages/cash-desk/CashDeskPaymentModal'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { SettingsPage } from './pages/settings'
+import { useNewYearTheme } from './seasonal/useNewYearTheme'
 import { PermissionGate } from './components/PermissionGate'
 import { FinancialReportsPage } from './pages/settings/FinancialReports'
 import { ClientList } from './pages/clients/list'
@@ -101,6 +102,7 @@ function DashboardRoute() {
   return <AdminDashboardPage />
 }
 export default function App() {
+  const newYearTheme = useNewYearTheme()
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem(THEME_STORAGE_KEY) === 'dark')
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'
@@ -188,7 +190,7 @@ export default function App() {
             options={{ syncWithLocation: true, disableTelemetry: true }}>
             <Routes>
               <Route element={<Authenticated key="private" fallback={<CatchAllNavigate to="/login" />} loading={<LoadingPage />}>
-                <PermissionsProvider><CashDeskProvider><AppLayout darkMode={darkMode} onToggleTheme={toggleTheme}><ModuleGuard><Outlet /></ModuleGuard></AppLayout></CashDeskProvider></PermissionsProvider>
+                <PermissionsProvider><CashDeskProvider><AppLayout darkMode={darkMode} onToggleTheme={toggleTheme} newYear={newYearTheme.enabled}><ModuleGuard><Outlet /></ModuleGuard></AppLayout></CashDeskProvider></PermissionsProvider>
               </Authenticated>}>
                 <Route index element={<DashboardRoute />} />
                 <Route path="dashboard" element={<DashboardRoute />} />
@@ -205,7 +207,7 @@ export default function App() {
                 ))}
                 <Route path="schedule" element={<Suspense fallback={<LoadingPage />}><SchedulePage /></Suspense>} />
                 <Route path="lesson-history" element={<LessonHistoryPage />} />
-                <Route path="settings" element={<SettingsPage />} />
+                <Route path="settings" element={<SettingsPage newYear={newYearTheme.enabled} onNewYearChange={newYearTheme.change} storageUnavailable={newYearTheme.storageUnavailable} />} />
                 <Route path="memberships"><Route index element={<MembershipList />} /><Route path="new" element={<MembershipCreate />} /></Route>
                 <Route path="pricing-plans"><Route index element={<PricingPlanList />} /><Route path="new" element={<PricingPlanCreate />} /><Route path="edit/:id" element={<PricingPlanEdit />} /></Route>
                 <Route path="users"><Route index element={<UserList />} /><Route path="new" element={<UserCreate />} /></Route>

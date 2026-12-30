@@ -15,6 +15,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useRoleAccess } from '../../access'
 import { ClubIcon, clubResourceIcon } from '../ClubIcon'
 import { LeadNotifications } from '../LeadNotifications'
+import { NewYearSidebar } from '../../seasonal/NewYearDecor'
 
 function BrandMark({ collapsed = false }: { collapsed?: boolean }) {
   return <Link className={`sidebar-brand${collapsed ? ' sidebar-brand--collapsed' : ''}`} to="/" aria-label="Horse Club OS — главная">
@@ -56,7 +57,7 @@ function toCategorizedMenuItems(resources: TreeMenuItem[], showTrainerCatalog: b
   return result
 }
 
-export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, mobileSchedule = false, mobileCash = false, mobileExtra, mobileTopExtra }: { darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; mobileSchedule?: boolean; mobileCash?: boolean; mobileExtra?: ReactNode; mobileTopExtra?: ReactNode }) {
+export function Sidebar({ newYear = false, darkMode, onToggleTheme, mobileDashboard = false, mobileSchedule = false, mobileCash = false, mobileExtra, mobileTopExtra }: { newYear?: boolean; darkMode: boolean; onToggleTheme: () => void; mobileDashboard?: boolean; mobileSchedule?: boolean; mobileCash?: boolean; mobileExtra?: ReactNode; mobileTopExtra?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('horsecrm.sidebar-collapsed') === 'true' } catch { return false }
   })
@@ -156,7 +157,8 @@ export function Sidebar({ darkMode, onToggleTheme, mobileDashboard = false, mobi
         <Button type="text" shape="circle" icon={darkMode ? <BulbOutlined /> : <MoonOutlined />}
           aria-label={darkMode ? 'Включить светлую тему' : 'Включить тёмную тему'} onClick={onToggleTheme} />
       </div>
-      <Menu className="no-scrollbar" theme="dark" mode="inline" items={items} selectedKeys={[activeKey]} defaultOpenKeys={initialOpenKeys} style={{ flex: 1, overflowY: 'auto' }} />
+      <Menu className="no-scrollbar" theme="dark" mode="inline" items={items} selectedKeys={[activeKey]} defaultOpenKeys={initialOpenKeys} style={{ flex: newYear && !collapsed ? '0 1 auto' : 1, overflowY: 'auto' }} />
+      {newYear && !collapsed && <NewYearSidebar />}
     </Layout.Sider>
   )
 }

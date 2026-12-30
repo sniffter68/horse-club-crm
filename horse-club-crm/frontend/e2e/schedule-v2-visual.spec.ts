@@ -89,7 +89,8 @@ test('three schedule views and compact lesson detail at desktop and mobile',asyn
 })
 
 
-for (const width of [1024, 1440, 1920]) test(`desktop sidebar is stable across dashboard, cash, schedule and catalog at ${width}px`, async ({ page }, info) => {
+for (const [width, seasonal] of [[1024,false],[1440,false],[1920,false],[1024,true],[1440,true]] as const) test(`${seasonal ? "new year theme" : "desktop"} sidebar is stable across dashboard, cash, schedule and catalog at ${width}px`, async ({ page }, info) => {
+  if(seasonal) await page.addInitScript(()=>localStorage.setItem("horsecrm.new_year_theme","true"))
   await page.setViewportSize({ width, height: 900 })
   await page.route('**/api/finance/summary?*', route => route.fulfill({ json: {
     cashboxes: { mainBalance: '4000', boardingBalance: '2000' }, balanceTotal: '6000',
@@ -101,6 +102,8 @@ for (const width of [1024, 1440, 1920]) test(`desktop sidebar is stable across d
   await page.goto('/clients')
   const sidebar = page.locator('.crm-sidebar')
   const check = async (targetWidth = 215) => {
+    if(seasonal) await expect(page.locator("html")).toHaveAttribute("data-seasonal","new-year")
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
     await expect(sidebar).toHaveCSS('width', `${targetWidth}px`)
     await expect(sidebar.locator('.ant-layout-sider-trigger')).toHaveCSS('width', `${targetWidth}px`)
     expect(await sidebar.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(targetWidth)
@@ -140,6 +143,13 @@ for (const width of [1024, 1440, 1920]) test(`desktop sidebar is stable across d
   await page.getByRole('dialog', { name: 'Касса клуба', exact: true }).getByRole('button', { name: 'Закрыть', exact: true }).click()
   await sidebar.locator('.ant-layout-sider-trigger').click()
   await check()
+  if (seasonal) {
+    await page.setViewportSize({width,height:600})
+    await expect(page.locator('.new-year-sidebar-art')).toBeHidden()
+    await sidebar.getByRole('menuitem',{name:'Администрирование',exact:true}).click()
+    await sidebar.getByRole('link',{name:'Настройки',exact:true}).click()
+    await expect(page).toHaveURL(/\/settings$/)
+  }
 })
 
 test('short simultaneous bookings have readable cards, precise density and individual group actions', async ({page},info) => {

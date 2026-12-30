@@ -1,0 +1,119 @@
+/* Seasonal layer is independent of the light/dark switch and only mounted in the CRM shell. */
+html[data-seasonal='new-year'] {
+  --crm-chocolate:#315447;
+  --crm-primary:#315447;
+}
+html[data-seasonal='new-year'][data-theme='light'] {
+  --crm-alabaster:#f5f5ee;
+  --crm-border:#dbe2d6;
+  --crm-hairline:#e6e9df;
+}
+html[data-seasonal='new-year'][data-theme='dark'] {
+  --crm-alabaster:#17231e;
+  --crm-paper:#24342d;
+  --crm-border:rgb(200 220 205 / 18%);
+  --crm-hairline:rgb(200 220 205 / 10%);
+  background:#17231e;
+}
+html[data-seasonal='new-year'][data-theme='dark'] body { background:var(--crm-alabaster); }
+html[data-seasonal='new-year'] .crm-sidebar,
+html[data-seasonal='new-year'] .crm-sidebar .ant-layout-sider-children {
+  background:radial-gradient(ellipse at 60% 83%,#315947 0%,transparent 55%),linear-gradient(145deg,#244837,#142f28 90%);
+}
+html[data-seasonal='new-year'] :is(.crm-sidebar,.mobile-navigation-drawer) .ant-menu-dark { background:transparent; }
+html[data-seasonal='new-year'] :is(.crm-sidebar,.mobile-navigation-drawer) .ant-menu-sub { background:#19382d; }
+html[data-seasonal='new-year'] :is(.crm-sidebar,.mobile-navigation-drawer) .ant-menu-item-selected {
+  background:#3d5d4d !important; color:#fff9e8 !important; box-shadow:inset 3px 0 #e9c67f;
+}
+html[data-seasonal='new-year'] .crm-sidebar .ant-layout-sider-trigger { background:#18382d;color:#f0d496;border-color:#78958140; }
+html[data-seasonal='new-year'] :is(.crm-sidebar,.mobile-navigation-drawer) .sidebar-brand__mark {background:#315447;border-color:#759280}
+html[data-seasonal='new-year'] .mobile-navigation-drawer :is(.ant-drawer-content,.ant-drawer-header,.ant-drawer-body) { background:#203e33; }
+html[data-seasonal='new-year'] .mobile-dashboard-topbar { background:#203e33;border-color:#78958160; }
+html[data-seasonal='new-year'] .mobile-dashboard-topbar .sidebar-brand { color:#fff; }
+html[data-seasonal='new-year'] .mobile-dashboard-topbar .sidebar-brand__mark { background:#315447;border-color:#759280; }
+html[data-seasonal='new-year'] .crm-workspace > .cash-desk-header {background:var(--crm-paper);}
+html[data-seasonal='new-year'] .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):is(:hover,:focus-visible) {background:#42634a;border-color:#42634a;color:#fff}
+html[data-seasonal='new-year'] .admin-workspace-v21.dashboard-v2 .workspace-create-booking.ant-btn-primary:not(:disabled) {background:#315447;color:#fff;border-color:#315447}
+html[data-seasonal='new-year'] .admin-workspace-v21.dashboard-v2 .workspace-create-booking.ant-btn-primary:not(:disabled):is(:hover,:focus-visible) {background:#42634a;border-color:#42634a}
+.new-year-sidebar-space { flex:1 1 0; min-height:0; overflow:hidden; position:relative; container-type:size; pointer-events:none; }
+.new-year-sidebar-art { display:none; position:absolute; bottom:10px; left:0; right:0; text-align:center; }
+.new-year-sidebar-art img { width:100%; display:block; height:auto; pointer-events:none; }
+.new-year-sidebar-art p { margin:-26px 0 2px;color:#ffe1a0;font-size:12px;line-height:1.2;font-weight:650;position:relative; }
+.new-year-sidebar-art strong {display:block;font:400 28px/1.1 Georgia,serif;letter-spacing:2px;margin:6px 0}
+.new-year-sidebar-art small {display:block;color:#d5e0d5;font-size:10px;font-weight:400}
+@container (min-height:285px) { .new-year-sidebar-art { display:block; } }
+.new-year-garland { position:relative;flex:0 0 0;width:100%;height:0;pointer-events:none;z-index:0;overflow:visible; }
+.new-year-garland img { position:absolute;display:block;width:100%;height:18px;top:-7px;left:0;pointer-events:none; }
+.new-year-badge { display:none;align-items:center;gap:6px;background:#89443f;color:#fff4db;border:1px solid #a45e53;border-radius:20px;padding:4px 10px;white-space:nowrap;font-size:11px;font-weight:650;line-height:1.45;flex:none }
+.new-year-badge span {color:#f5d490;font-size:13px}
+@container (min-width:1050px) { .new-year-badge { display:inline-flex; } }
+.new-year-greeting { position:relative; overflow:hidden;min-height:45px;border-radius:12px;background:linear-gradient(100deg,#315847,#1d4235);border:1px solid #47745b;display:flex;align-items:center;margin-bottom:12px;color:#fff0c8; }
+.new-year-greeting img {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:cover}
+.new-year-greeting > div {position:relative;display:flex;align-items:center;gap:12px;margin:0 18px 0 56px;min-width:0;}
+.new-year-greeting > div > span {color:#efcc78;font-size:21px;}
+.new-year-greeting strong {font:600 22px/1.15 Georgia,serif;white-space:nowrap;color:#fff0c8;}
+.new-year-greeting small {color:#dce7dc;font-size:12px;font-weight:500;line-height:1.35;}
+.new-year-greeting--compact {min-height:35px;border-radius:24px;margin:0 0 9px;}
+.new-year-greeting--compact img {display:none;}
+.new-year-greeting--compact::before,.new-year-greeting--compact::after {content:"❄";position:absolute;color:#baD3c0;font-size:17px;top:50%;transform:translateY(-50%);left:11px;pointer-events:none;}
+.new-year-greeting--compact::after {left:auto;right:11px;}
+.new-year-greeting--compact > div {margin:auto;gap:6px;padding:0 30px;}
+.new-year-greeting--compact strong {font:650 12px/1.3 var(--crm-font-body);white-space:normal;text-align:center;}
+.new-year-greeting--compact small {display:none;}
+.new-year-greeting--compact > div > span {font-size:13px}
+@media (max-width:1199px) { .new-year-greeting:not(.new-year-greeting--compact) small {display:none;} }
+@media (max-width:991px) { .new-year-garland {display:none;} }
+@media (prefers-reduced-motion:reduce) { .new-year-greeting, .new-year-badge { animation:none; } }
+@media print { .new-year-greeting,.new-year-garland,.new-year-badge,.new-year-sidebar-space { display:none!important } }
+
+/* The Themes settings card reuses the established accessible setting-row control. */
+.theme-settings {max-width:970px;color:var(--crm-ink);}
+.theme-settings-heading {margin-bottom:14px;}
+.theme-settings-heading h2{font-size:25px;line-height:1.25;margin:0 0 5px;font-weight:700;letter-spacing:-.4px;}
+.theme-settings-heading p,.theme-settings-card p{color:var(--crm-text-secondary);font-size:13px;line-height:1.55;margin:5px 0 10px;}
+.theme-settings-card {display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:24px;align-items:start;background:var(--crm-paper);border:1px solid var(--crm-border);border-radius:12px;padding:20px 22px;}
+.theme-settings-kicker {font-size:10px;color:#987642;font-weight:700;letter-spacing:1.2px;margin-bottom:8px;}
+html[data-theme='dark'] .theme-settings-kicker { color:#e7c68b; }
+.theme-settings-card h3 {font-size:18px;line-height:1.35;margin:0 0 7px;font-weight:700;}
+.theme-settings-toggle {margin-top:16px;border-top:1px solid var(--crm-hairline);padding-top:12px;}
+.theme-settings-toggle .toggle-setting-row { border:0;background:transparent;padding:0; }
+.theme-settings-toggle .toggle-setting-row__control { padding:0; }
+.theme-settings-card figure {margin:0;min-width:0;}
+.theme-settings-card figcaption {color:var(--crm-text-secondary);font-size:11px;text-align:center;margin-top:8px;}
+.theme-settings-note {display:flex;align-items:baseline;gap:8px;margin-top:12px;border:1px solid #e8dfc7;background:#fffdf7;color:#776549;border-radius:10px;padding:12px 15px;font-size:12px;line-height:1.5;}
+html[data-theme='dark'] .theme-settings-note{background:#332c21;color:#f0d7a5;border-color:#806945;}
+.new-year-preview {height:162px;display:grid;grid-template-columns:55px 1fr;border:1px solid #dbe2d6;border-radius:10px;background:#f5f5ee;overflow:hidden;}
+.new-year-preview-side {background:#203e33;padding:12px 8px;position:relative;overflow:hidden;}
+.new-year-preview-side i {height:17px;width:17px;background:#315447;border:1px solid #e5c27b;border-radius:5px;display:block;margin-bottom:12px;}
+.new-year-preview-side span {display:block;height:4px;background:#8ba898;border-radius:3px;margin:8px 0;}
+.new-year-preview-side img {position:absolute;width:100%;height:auto;bottom:0;left:0;}
+.new-year-preview-body {padding:8px 9px;min-width:0;}
+.new-year-preview-garland {height:9px;}
+.new-year-preview-garland img {width:100%;height:8px;}
+.new-year-preview-banner {font:600 8px/1.6 Georgia,serif;color:#f4d28e;background:#315447;padding:4px 6px;border-radius:4px;}
+.new-year-preview-title{height:6px;width:58%;border-radius:3px;background:#93aa99;margin:8px 0;}
+.new-year-preview-cards {display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:5px;}
+.new-year-preview-cards i {height:25px;background:#fff;border:1px solid #dbe2d6;border-radius:4px;}
+.new-year-preview-row {height:24px;border:1px solid #dbe2d6;border-radius:4px;background:#fff;padding:3px 5px;}
+.new-year-preview-row span {display:block;height:2px;background:#d3d9ce;border-radius:4px;margin:3px 0;}
+@media (max-width:640px) {
+  .theme-settings-card {grid-template-columns:1fr;padding:16px;gap:16px;}
+  .theme-settings-heading h2{font-size:23px}
+  .theme-settings-card figure{max-width:360px;width:100%}
+}
+
+.theme-settings-toggle .toggle-setting-row:not([data-disabled]):hover{background:transparent;}
+.theme-settings-toggle .toggle-setting-row .ant-switch.ant-switch-checked{background:#315447;}
+
+/* Keep functional colors distinguishable on both festive surfaces. */
+html[data-seasonal='new-year'][data-theme='light'] .ant-tag.ant-tag-success {color:#385c43;background:#e2eee3;border-color:#c7dccb;}
+html[data-seasonal='new-year'][data-theme='light'] .ant-tag.ant-tag-warning {color:#78551f;background:#f7ecd6;border-color:#ecd8af;}
+html[data-seasonal='new-year'][data-theme='light'] .ant-tag.ant-tag-error {color:#8c3838;background:#f8e4e3;border-color:#ecc9c6;}
+html[data-seasonal='new-year'][data-theme='dark'] .ant-tag.ant-tag-success {color:#b6e4c4;background:#264b37;border-color:#50775b;}
+html[data-seasonal='new-year'][data-theme='dark'] .ant-tag.ant-tag-warning {color:#f6d79a;background:#5e451d;border-color:#9c7941;}
+html[data-seasonal='new-year'][data-theme='dark'] .ant-tag.ant-tag-error {color:#ffd1cf;background:#642e30;border-color:#a56562;}
+html[data-seasonal='new-year'][data-theme='dark'] :is(.dashboard-v2 .daily-line b.daily-income,.cash-v2-page .cash-metric-card--income .ant-statistic-content,.cash-v2-page .cash-v2-income,.dashboard-v2 .daily-quick-actions .quick-action-success,.client-card-history-row .client-card-paid) {color:#b6e4c4;}
+html[data-seasonal='new-year'][data-theme='dark'] :is(.dashboard-v2 .daily-line b.daily-outcome,.cash-v2-page .cash-metric-card--expense .ant-statistic-content,.cash-v2-page .cash-v2-expense,.dashboard-v2 .daily-quick-actions .quick-action-warning) {color:#ffd1cf;}
+.new-year-preview-garland {height:9px;background:radial-gradient(circle at 5px 3px,#c49345 1.5px,transparent 2.4px) repeat-x;background-size:12px 8px;}
+html[data-seasonal='new-year'] :is(.schedule-mobile-topbar,.cash-v2-mobile-topbar) {position:relative;}
+html[data-seasonal='new-year'] :is(.schedule-mobile-topbar,.cash-v2-mobile-topbar)::after {content:"";position:absolute;left:2px;right:2px;bottom:0;height:5px;background:radial-gradient(circle at 5px 2px,#e6c576 1px,transparent 2px) repeat-x;background-size:18px 5px;pointer-events:none;}
